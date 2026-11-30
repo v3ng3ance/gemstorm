@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visualizer Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=Montserrat:wght@900&family=Bebas+Neue&family=Playfair+Display:ital,wght@1,700&family=Permanent+Marker&family=Oswald:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#09090e;--panel:#12121a;--line:#252534;--ink:#eceaf6;--mut:#9997ae;--acc:#ff3d7f;--acc2:#3fd0ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Manrope,system-ui,sans-serif;display:grid;grid-template-columns:380px 1fr;overflow:hidden}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:18px 18px 60px}
+main{display:flex;flex-direction:column;padding:16px;gap:12px;min-height:0}
+h1{font-size:21px;margin:0;font-weight:800;letter-spacing:-.01em}
+h1 b{color:var(--acc)}
+.sub{color:var(--mut);font-size:12.5px;margin:2px 0 12px}
+.sec{border-top:1px solid var(--line);padding:14px 0 10px}
+.sec h2{font-size:13px;margin:0 0 10px;font-weight:800;display:flex;gap:8px;align-items:center}
+.sec h2 i{font-style:normal;background:var(--acc);color:#fff;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;font-size:11px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
+.row>span{color:var(--mut);font-size:12.5px;white-space:nowrap}
+.row input[type=range]{width:55%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+input[type=text],select,textarea{width:100%;background:#0b0b12;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font:inherit;font-size:13.5px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+textarea{height:150px;font:12px/1.45 ui-monospace,Consolas,monospace;resize:vertical}
+input[type=color]{width:44px;height:30px;border:1px solid var(--line);background:none;border-radius:6px;padding:0}
+input[type=range]{accent-color:var(--acc)}
+input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
+button{background:#1f1f2c;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 12px;font:700 13px Manrope,sans-serif;cursor:pointer;min-height:36px}
+button:hover{border-color:#4a4a62}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.on{border-color:var(--acc);background:#2b1420;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.grid button{padding:8px 4px;font-size:12.5px}
+.grid button small{display:block;color:var(--mut);font-weight:600;font-size:10.5px}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.btns button{flex:1}
+.drop{border:1.5px dashed #3a3a52;border-radius:12px;padding:16px;text-align:center;cursor:pointer;color:var(--mut);transition:.15s}
+.drop b{color:var(--ink)}
+.drop.hot{border-color:var(--acc);background:#1c1018;color:var(--ink)}
+.meta{display:flex;gap:10px;align-items:center;margin-top:10px}
+.meta canvas{width:52px;height:52px;border-radius:8px;background:#1d1d29;flex:none}
+.mut{color:var(--mut);font-size:12px}
+.status{font-size:12px;color:var(--acc2);min-height:18px;margin:6px 0}
+code{background:#0b0b12;border:1px solid var(--line);border-radius:6px;padding:6px 8px;display:block;font-size:11.5px;overflow-x:auto;white-space:nowrap;margin:6px 0}
+.stage{position:relative;flex:1 1 auto;min-height:260px;display:flex;align-items:center;justify-content:center;background:#000;border-radius:14px;overflow:hidden}
+#out{max-width:100%;max-height:100%;display:block}
+.stage:fullscreen #out{max-height:100vh}
+.hint{position:absolute;inset:auto 0 0 0;padding:10px;text-align:center;color:#ffffff88;font-size:12px;pointer-events:none}
+.transport{display:flex;gap:10px;align-items:center}
+.transport button{min-width:44px;min-height:40px;font-size:15px}
+#seek{flex:1}
+#time{font-variant-numeric:tabular-nums;color:var(--mut);font-size:12.5px;white-space:nowrap}
+.tapbox{display:none;margin:10px 0;padding:12px;border:1px solid var(--acc);border-radius:12px;background:#1c1018}
+.tapbox.show{display:block}
+.tapbox .next{font-weight:800;font-size:15px;margin:6px 0 10px}
+.tapbox button.tap{width:100%;min-height:64px;font-size:18px}
+.recbar{height:6px;background:#22222e;border-radius:3px;overflow:hidden;margin:8px 0}
+.recbar div{height:100%;width:0;background:var(--acc)}
+#dl{display:none;margin-top:8px;color:var(--acc2);font-weight:700}
+.keys{display:flex;gap:14px;flex-wrap:wrap;color:var(--mut);font-size:12px}
+.keys kbd{background:#1f1f2c;border:1px solid var(--line);border-radius:4px;padding:1px 6px;font:11px ui-monospace,monospace;color:var(--ink)}
+details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
+@media(max-width:900px){body{grid-template-columns:1fr;overflow:auto;height:auto}aside{border-right:0}main{min-height:70vh}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Visualizer <b>Studio</b></h1>
+  <p class="sub">MP3 / video → vizualizer HD reactiv la muzică, cu versuri sincronizate.</p>
+
+  <div class="sec">
+    <h2><i>1</i>Sursa</h2>
+    <div class="drop" id="drop"><b>Trage aici</b> un MP3 / MP4 / WAV / FLAC<br><span class="mut">sau click pentru a alege · merge și o imagine (copertă) sau un .lrc</span></div>
+    <input type="file" id="file" accept="audio/*,video/*,image/*,.lrc,.mp3,.m4a,.flac,.wav,.ogg,.opus,.webm,.mp4,.mkv" hidden multiple>
+    <div class="meta"><canvas id="coverThumb" width="104" height="104"></canvas>
+      <div style="flex:1"><div class="two" style="margin:0"><input type="text" id="artist" placeholder="Artist"><input type="text" id="title" placeholder="Titlu"></div>
+      <div class="mut" id="fileInfo">Niciun fișier încărcat</div></div></div>
+    <details><summary>Ai un link de YouTube?</summary>
+      <p class="mut">Browserul nu poate extrage sunetul direct de pe YouTube. Folosește scriptul <b>yt2mp3.py</b> (vine cu aplicația): descarcă MP3 320k cu titlu, artist și copertă încorporate, apoi trage MP3-ul aici.</p>
+      <input type="text" id="ytUrl" placeholder="https://www.youtube.com/watch?v=...">
+      <code id="ytCmd">python yt2mp3.py "LINK"</code>
+      <button id="ytCopy">Copiază comanda</button>
+    </details>
+  </div>
+
+  <div class="sec">
+    <h2><i>2</i>Scena</h2>
+    <div class="grid" id="scenes"></div>
+    <div class="row"><span>Schimbare automată pe beat</span><input type="checkbox" id="auto"></div>
+    <div class="row"><span>Paletă</span><select id="pal" style="width:55%"></select></div>
+    <div class="row"><span>Nuanță</span><input type="range" id="hue" min="0" max="1" step="0.01" value="0"></div>
+    <div class="row"><span>Reactivitate</span><input type="range" id="int" min="0.2" max="2" step="0.05" value="1"></div>
+    <div class="row"><span>Puls pe bas (zoom)</span><input type="range" id="zoom" min="0" max="1.5" step="0.05" value="0.6"></div>
+    <div class="row"><span>Particule pe beat</span><input type="checkbox" id="parts" checked></div>
+    <div class="row"><span>Nuanța curge în timp</span><input type="checkbox" id="drift" checked></div>
+  </div>
+
+  <div class="sec">
+    <h2><i>3</i>Versuri</h2>
+    <div class="btns"><button class="pri" id="lyrSearch">Caută versuri (LRCLIB)</button></div>
+    <select id="lyrResults" style="display:none"></select>
+    <div class="status" id="lyrStatus"></div>
+    <textarea id="lyrText" placeholder="Versurile apar aici. Poți lipi și tu text simplu sau format LRC:
+[00:12.50] Primul vers
+[00:16.20] Al doilea vers"></textarea>
+    <div class="btns"><button id="lyrApply">Aplică textul</button><button id="lyrSync">Sincronizare manuală</button><button id="lyrClear">Fără versuri</button></div>
+    <div class="tapbox" id="tapbox">
+      <div class="mut">Apasă <b>SPAȚIU</b> sau butonul exact când începe rândul:</div>
+      <div class="next" id="tapNext"></div>
+      <button class="pri tap" id="tapBtn">TAP</button>
+      <div class="btns"><button id="tapUndo">↶ Anulează ultimul</button><button id="tapDone">Gata</button></div>
+    </div>
+    <div class="row"><span>Decalaj versuri</span><input type="range" id="lyrOff" min="-3" max="3" step="0.05" value="0"><span id="lyrOffV" style="width:44px;text-align:right">0.00s</span></div>
+    <div class="row"><span>Font</span><select id="font" style="width:55%">
+      <option value="mont">Montserrat Black</option><option value="bebas">Bebas Neue</option><option value="play">Playfair italic</option><option value="marker">Permanent Marker</option><option value="osw">Oswald</option></select></div>
+    <div class="row"><span>Stil</span><select id="lstyle" style="width:55%"><option value="kara">Karaoke (umplere)</option><option value="pop">Cuvânt cu cuvânt</option><option value="plain">Simplu</option></select></div>
+    <div class="row"><span>Poziție</span><select id="lpos" style="width:55%"><option value="c">Centru</option><option value="b">Jos</option><option value="t">Sus</option></select></div>
+    <div class="row"><span>Mărime</span><input type="range" id="lsize" min="0.6" max="1.8" step="0.05" value="1"></div>
+    <div class="row"><span>Culoare evidențiere</span><input type="color" id="lcol" value="#ffd84d"></div>
+  </div>
+
+  <div class="sec">
+    <h2><i>4</i>Elemente</h2>
+    <div class="row"><span>Card titlu la început</span><input type="checkbox" id="tcard" checked></div>
+    <div class="row"><span>Bară de progres</span><input type="checkbox" id="pbar"></div>
+    <div class="row"><span>Fade in / out</span><input type="checkbox" id="fades" checked></div>
+    <div class="row"><span>Text în colț</span><input type="text" id="wm" placeholder="ex. numele canalului" style="width:55%"></div>
+  </div>
+
+  <div class="sec">
+    <h2><i>5</i>Export video</h2>
+    <div class="two">
+      <select id="res"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option><option value="2160">4K (greu)</option></select>
+      <select id="aspect"><option value="16:9">16:9 YouTube</option><option value="9:16">9:16 Shorts/TikTok</option><option value="1:1">1:1 Instagram</option></select>
+    </div>
+    <div class="two"><select id="fps"><option>30</option><option selected>60</option></select><select id="qual"><option value="1">Calitate normală</option><option value="1.8" selected>Calitate înaltă</option><option value="3">Maximă</option></select></div>
+    <div class="btns"><button class="pri" id="recBtn">● Exportă toată piesa</button><button id="recTest">Test 15s</button></div>
+    <div class="recbar"><div id="recProg"></div></div>
+    <div class="mut" id="recInfo">Exportul rulează în timp real (durata piesei). Ține tabul deschis; poți schimba scenele live cu tastele 1–6 în timpul înregistrării.</div>
+    <a id="dl" href="#">Descarcă din nou</a>
+  </div>
+</aside>
+
+<main>
+  <div class="stage" id="stage"><canvas id="out" width="1920" height="1080"></canvas><div class="hint" id="hint">Încarcă o piesă ca să pornească vizualizarea</div></div>
+  <div class="transport">
+    <button id="play" title="Play / pauză">▶</button>
+    <input type="range" id="seek" min="0" max="1000" value="0">
+    <span id="time">0:00 / 0:00</span>
+    <button id="fs" title="Ecran complet (F)">⛶</button>
+  </div>
+  <div class="keys"><span><kbd>Spațiu</kbd> play / tap sincronizare</span><span><kbd>1</kbd>–<kbd>6</kbd> scene</span><span><kbd>A</kbd> auto-scene</span><span><kbd>F</kbd> ecran complet</span><span><kbd>←</kbd><kbd>→</kbd> ±5s</span></div>
+</main>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const out=$('out'),ctx=out.getContext('2d'),audio=$('audio');
+const glc=document.createElement('canvas');
+const gl=glc.getContext('webgl',{antialias:false,alpha:false,premultipliedAlpha:false,preserveDrawingBuffer:false});
+
+/* ---------------- Shadere ---------------- */
+const HEAD=`precision highp float;
+uniform vec2 R;uniform float T,B,M,H,E,K,D,HUE,INT,HC;uniform vec3 PA,PB,PC,PD;uniform sampler2D F,C;
+#define PI 3.14159265
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<5;i++){v+=a*noise(p);p=m*p;a*=.5;}return v;}
+vec3 pal(float t){return PA+PB*cos(6.28318*(PC*t+PD+HUE));}
+float spec(float x){return texture2D(F,vec2(clamp(x,0.,1.)*.99+.005,.25)).r;}
+float wave(float x){return texture2D(F,vec2(clamp(x,0.,1.),.75)).r*2.-1.;}
+vec2 uvc(){return (gl_FragCoord.xy-.5*R)/min(R.x,R.y);}
+`;
+const SCENES=[
+{name:'Nebuloasă',tag:'fum cosmic',fs:`void main(){vec2 p=uvc();float t=T*.04;p*=1.-K*.04*INT;
+vec2 q=vec2(fbm(p*1.6+vec2(0.,t)),fbm(p*1.6+vec2(5.2,1.3)-t));
+vec2 r=vec2(fbm(p*1.6+(2.+B*INT*2.5)*q+vec2(1.7,9.2)+t*1.3),fbm(p*1.6+2.*q+vec2(8.3,2.8)-t));
+float f=fbm(p*1.6+2.2*r);
+vec3 col=pal(f*.8+length(q)*.6)*(f*f*2.2+.12);
+col+=pal(length(r)+.3)*pow(f,3.)*H*INT*1.6;
+col*=.6+E*INT*.9;
+vec2 sp=p*42.;float st=h21(floor(sp));
+col+=step(.985,st)*smoothstep(.5,0.,length(fract(sp)-.5))*(.5+.5*sin(T*3.+st*90.))*(.4+H*INT);
+col+=pal(.1)*K*INT*.18*smoothstep(1.,0.,length(p));
+col*=smoothstep(1.7,.3,length(p));
+gl_FragColor=vec4(col,1.);}`},
+{name:'Tunel',tag:'zbor prin beat',fs:`void main(){vec2 p=uvc();p+=vec2(sin(T*.31),cos(T*.23))*.07;
+float a=atan(p.y,p.x),r=length(p);float z=.4/max(r,.002)+D;
+float tex=fbm(vec2(cos(a),sin(a))*1.7+vec2(z*1.2,z*.3));
+float ring=pow(abs(sin(z*PI*1.5)),24.);
+float s=spec(abs(a)/PI*.8);
+float lines=pow(abs(sin(a*10.+z*.4)),40.);
+vec3 col=pal(z*.04+tex*.5)*(tex*tex*1.4+.06);
+col+=pal(z*.04+.5)*ring*(.3+B*INT*1.8);
+col+=pal(.7+z*.02)*lines*(.1+s*INT*2.2);
+col*=smoothstep(0.,.45,r)*1.25;
+col+=pal(.15)*exp(-r*7.)*(.5+K*INT*1.2);
+col*=1.+K*INT*.35;
+gl_FragColor=vec4(col,1.);}`},
+{name:'Spectru',tag:'cerc + copertă',fs:`void main(){vec2 p=uvc();float r=length(p);float a=atan(p.x,p.y);
+float R0=.2+B*INT*.035+K*INT*.015;
+vec3 col=mix(vec3(.015,.015,.03),pal(.55)*.2,fbm(p*2.5+vec2(T*.03,-T*.02)));
+col*=1.-smoothstep(.2,1.2,r)*.6;
+float x=abs(a)/PI;float N=60.;float cell=fract(x*N);float idx=(floor(x*N)+.5)/N;
+float s=spec(idx*.88);float h=.015+s*s*.38*INT;
+float gap=step(.2,cell)*step(cell,.8);float r1=R0+.02;
+float bar=gap*step(r1,r)*step(r,r1+h);
+vec3 bc=pal(idx*.6+T*.02);
+col=mix(col,bc*(.7+.7*s),bar);
+col+=bc*gap*exp(-abs(r-(r1+h))*45.)*.55*step(r1,r);
+float ib=gap*step(R0-.012-s*.05*INT,r)*step(r,R0-.012);
+col=mix(col,bc*.6,ib*.0);
+col+=pal(.1)*exp(-abs(r-R0)*140.)*(.7+K*INT);
+float sr=R0+(1.-K)*.9;col+=pal(.3)*exp(-abs(r-sr)*70.)*K*.6;
+if(r<R0){float an=T*.12;mat2 m=mat2(cos(an),-sin(an),sin(an),cos(an));vec2 q=m*p/(R0*2.)+.5;
+vec3 cv=HC>.5?texture2D(C,q).rgb:pal(fbm(p*8.+T*.2)+r*2.)*.8;
+cv*=.85+K*INT*.25;col=mix(col,cv,smoothstep(R0,R0-.004,r));}
+gl_FragColor=vec4(col,1.);}`},
+{name:'Synthwave',tag:'soare retro',fs:`void main(){vec2 p=uvc();float hz=-.08;vec3 col;float ps=1./min(R.x,R.y);
+vec2 sc=vec2(0.,hz+.2);float sr=.24+B*INT*.02;
+vec3 sun=mix(vec3(1.,.85,.35),vec3(1.,.2,.55),clamp((sc.y+sr-p.y)/(2.*sr),0.,1.));
+if(p.y>hz){float g=p.y-hz;
+col=mix(pal(.9)*.45+vec3(.25,.05,.2),vec3(.03,0.,.08),smoothstep(0.,.6,g));
+vec2 sp=p*50.;float st=h21(floor(sp));
+col+=step(.99,st)*smoothstep(.45,0.,length(fract(sp)-.5))*smoothstep(.1,.4,g)*(.6+H*INT);
+float d=length(p-sc);float gw=clamp((sc.y-p.y)/sr,0.,1.)*.6;
+float sm=smoothstep(sr,sr-.004,d)*step(gw,fract(p.y*26.-T*.4));
+col+=sun*exp(-max(d-sr,0.)*5.)*(.35+K*INT*.4);
+col=mix(col,sun*(1.+K*INT*.3),sm);
+float m=hz+.035+.09*fbm(vec2(p.x*2.5+3.,.5))*(1.+spec(clamp(abs(p.x)*.8,0.,1.))*INT*.9);
+if(p.y<m){col=vec3(.04,0.,.08)+pal(.85)*.06;col+=pal(.85)*exp(-(m-p.y)*120.)*.6;}
+}else{float d=hz-p.y;float z=.25/d;float x=p.x*z;float zz=z+D*1.5;
+float dx=(.5-abs(fract(x)-.5))/(z*ps);float dz=(.5-abs(fract(zz)-.5))/(z*z*4.*ps);
+float ln=max(1.-smoothstep(0.,2.,dx),1.-smoothstep(0.,2.,dz))+.22*max(exp(-dx*.12),exp(-dz*.12));
+float s=spec(clamp(abs(x)*.04,0.,1.));
+vec3 gc=pal(.85)*(1.1+B*INT*1.5)*(.6+s*INT*1.5);
+col=vec3(.03,0.,.06)+gc*ln*exp(-z*.1);
+col+=pal(.9)*.25*exp(-d*10.);
+col+=sun*exp(-abs(p.x)*5.)*exp(-d*14.)*.35;}
+gl_FragColor=vec4(col,1.);}`},
+{name:'Caleidoscop',tag:'simetrie vie',fs:`void main(){vec2 p=uvc();float r=length(p),a=atan(p.y,p.x);float N=8.;
+a=mod(a+T*.05,2.*PI/N);a=abs(a-PI/N);
+vec2 q=vec2(cos(a),sin(a))*r;q*=1.5-B*INT*.3;
+float f=fbm(q*3.+vec2(T*.1,D*.2));float g=fbm(q*6.-f*2.+T*.05);
+float s=spec(fract(r*.7));
+vec3 col=pal(f+g*.5+r*.3)*(g*1.5);
+col+=pal(g+.4)*pow(1.-abs(sin(r*20.-D*3.)),12.)*(.15+s*INT*1.5);
+col*=.5+E*INT;col*=smoothstep(1.4,.2,r);col+=K*INT*.12*pal(.3);
+gl_FragColor=vec4(col,1.);}`},
+{name:'Unde',tag:'formă de undă',fs:`void main(){vec2 uv=gl_FragCoord.xy/R;vec2 p=uvc();
+vec3 col=mix(vec3(.01,.01,.03),pal(.6)*.12,uv.y);
+col+=pal(.3)*.06*fbm(p*3.+T*.05);
+for(int i=0;i<5;i++){float fi=float(i);
+float w=wave(uv.x*(.55+fi*.1)+fi*.07)*(.22+B*INT*.3)*(1.-fi*.14);
+float y=p.y-w*sin(uv.x*PI);
+col+=pal(fi*.12+uv.x*.3+T*.01)*(.0025/(abs(y)+.002))*(.32-fi*.05)*(.6+E*INT);}
+float s=spec(abs(uv.x-.5)*1.9);
+col+=pal(.8)*step(uv.y,s*.22*INT)*.18*(1.-uv.y*3.);
+col*=1.+K*INT*.25;
+gl_FragColor=vec4(col,1.);}`}
+];
+const PALS={
+ 'Curcubeu neon':[[.5,.5,.5],[.5,.5,.5],[1,1,1],[0,.33,.67]],
+ 'Apus':[[.5,.5,.5],[.5,.5,.5],[1,.7,.4],[0,.15,.2]],
+ 'Foc':[[.5,.5,.5],[.5,.5,.5],[1,1,1],[0,.1,.2]],
+ 'Auriu':[[.5,.5,.5],[.5,.5,.5],[1,1,.5],[.8,.9,.3]],
+ 'Ocean':[[.5,.5,.5],[.5,.5,.5],[2,1,0],[.5,.2,.25]],
+ 'Coral':[[.8,.5,.4],[.2,.4,.2],[2,1,1],[0,.25,.25]],
+ 'Synthwave':[[.6,.35,.65],[.45,.35,.4],[1,1,1],[0,.12,.28]],
+ 'Gheață':[[.35,.55,.75],[.3,.35,.35],[1,1,1],[.55,.6,.65]],
+ 'Pastel':[[.5,.5,.5],[.5,.5,.5],[1,1,1],[.3,.2,.2]]
+};
+
+/* ---------------- WebGL setup ---------------- */
+let glOK=!!gl;
+const U=['R','T','B','M','H','E','K','D','HUE','INT','HC','PA','PB','PC','PD','F','C'];
+let fftTex,coverTex;
+function mkShader(t,src){const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+if(glOK){
+  const vs=mkShader(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}');
+  SCENES.forEach(sc=>{try{const p=gl.createProgram();gl.attachShader(p,vs);gl.attachShader(p,mkShader(gl.FRAGMENT_SHADER,HEAD+sc.fs));gl.bindAttribLocation(p,0,'a');gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));sc.prog=p;sc.u={};U.forEach(n=>sc.u[n]=gl.getUniformLocation(p,n));}catch(e){console.error('Scena',sc.name,e);sc.err=String(e)}});
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  const mkTex=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].forEach(w=>gl.texParameteri(gl.TEXTURE_2D,w,gl.CLAMP_TO_EDGE));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);return t};
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  fftTex=mkTex();gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,256,2,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,new Uint8Array(512));
+  coverTex=mkTex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([40,40,60,255]));
+}
+
+/* ---------------- Stare & setări ---------------- */
+const S={scene:0,pal:'Curcubeu neon',hue:0,int:1,zoom:.6,parts:true,drift:true,auto:false,font:'mont',lstyle:'kara',lpos:'c',lsize:1,lcol:'#ffd84d',lyrOff:0,tcard:true,pbar:false,fades:true,wm:'',res:'1080',aspect:'16:9',fps:'60',qual:'1.8'};
+try{Object.assign(S,JSON.parse(localStorage.getItem('vizstudio')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('vizstudio',JSON.stringify(S))}catch(e){}};
+let cover=null,hasCover=0,lyr=[],timed=[],syncing=false,syncIdx=0;
+
+/* ---------------- Audio ---------------- */
+let actx,analyser,dest;
+const fbin=new Uint8Array(1024),tbin=new Uint8Array(2048),texData=new Uint8Array(512);
+const A={b:0,m:0,h:0,e:0,k:0,bAvg:0,pk:[.3,.3,.3,.3],last:-9,beat:false};
+function ensureAudio(){
+  if(actx)return;
+  actx=new (window.AudioContext||window.webkitAudioContext)();
+  const src=actx.createMediaElementSource(audio);
+  analyser=actx.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=.78;
+  dest=actx.createMediaStreamDestination();
+  src.connect(analyser);analyser.connect(actx.destination);analyser.connect(dest);
+}
+function band(lo,hi){const ny=actx.sampleRate/2,n=fbin.length;const a=Math.max(1,Math.floor(lo/ny*n)),b=Math.min(n-1,Math.ceil(hi/ny*n));let s=0;for(let i=a;i<=b;i++)s+=fbin[i];return s/((b-a+1)*255)}
+function analyse(dt,now){
+  A.beat=false;
+  if(analyser){analyser.getByteFrequencyData(fbin);analyser.getByteTimeDomainData(tbin)}else{fbin.fill(0);tbin.fill(128)}
+  const ny=actx?actx.sampleRate/2:24000;
+  for(let i=0;i<256;i++){const f=30*Math.pow(16000/30,i/255),x=f/ny*1024,i0=Math.floor(x),fr=x-i0;
+    let v=fbin[Math.min(i0,1023)]*(1-fr)+fbin[Math.min(i0+1,1023)]*fr;v*=1+i/255*.5;texData[i]=Math.min(255,v);texData[256+i]=tbin[i*8];}
+  if(!actx)return;
+  const raw=[band(20,140),band(300,2500),band(4000,12000),band(20,16000)],keys=['b','m','h','e'];
+  raw.forEach((v,j)=>{A.pk[j]=Math.max(A.pk[j]*Math.pow(.93,dt),v);const nv=Math.min(1,v/Math.max(A.pk[j],.12));const tg=j===0?nv*nv:nv;const k=keys[j];A[k]+=(tg-A[k])*Math.min(1,dt*(tg>A[k]?18:6))});
+  const bb=raw[0];A.bAvg+=(bb-A.bAvg)*Math.min(1,dt*2.5);
+  if(!audio.paused&&bb>A.bAvg*1.18+.02&&bb>.25&&now-A.last>.27){A.beat=true;A.last=now;A.k=1}
+  A.k*=Math.exp(-dt*5);
+}
+
+/* ---------------- Paletă JS (pentru particule / UI) ---------------- */
+function palRGB(t){const P=PALS[S.pal];const h=S.hue+(S.drift?T*.01:0);return [0,1,2].map(i=>Math.max(0,Math.min(255,255*(P[0][i]+P[1][i]*Math.cos(6.28318*(P[2][i]*t+P[3][i]+h))))))}
+
+/* ---------------- Dimensiuni ---------------- */
+let W=1920,Hh=1080,sc=1,vign;
+function resize(){
+  const s=+S.res;let w,h;
+  if(S.aspect==='9:16'){w=s;h=Math.round(s*16/9)}else if(S.aspect==='1:1'){w=s;h=s}else{h=s;w=Math.round(s*16/9)}
+  w-=w%2;h-=h%2;W=out.width=glc.width=w;Hh=out.height=glc.height=h;sc=Math.min(w,h)/1080;
+  if(gl)gl.viewport(0,0,w,h);
+  vign=ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*.35,w/2,h/2,Math.hypot(w,h)/2);vign.addColorStop(0,'rgba(0,0,0,0)');vign.addColorStop(1,'rgba(0,0,0,.55)');
+}
+
+/* ---------------- Particule ---------------- */
+const parts=[];
+function emit(n,speed){for(let i=0;i<n&&parts.length<700;i++){const a=Math.random()*Math.PI*2,v=(1+Math.random()*speed)*sc*60,r0=(SCENES[S.scene].name==='Spectru'?.22:.05)*Math.min(W,Hh);
+  parts.push({x:W/2+Math.cos(a)*r0,y:Hh/2+Math.sin(a)*r0,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:0,max:1+Math.random()*1.8,s:(1+Math.random()*2.5)*sc,c:palRGB(Math.random())})}}
+function drawParts(dt){
+  if(S.parts){if(A.beat)emit(26+Math.round(A.b*40),5+A.e*6);if(Math.random()<A.h*.6)emit(1,2)}
+  ctx.globalCompositeOperation='lighter';
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.life+=dt;if(p.life>p.max){parts.splice(i,1);continue}
+    const boost=1+A.e*1.5;p.x+=p.vx*dt*boost;p.y+=p.vy*dt*boost;p.vx*=.99;p.vy*=.99;
+    const al=Math.sin(Math.PI*p.life/p.max)*.9;ctx.fillStyle=`rgba(${p.c[0]|0},${p.c[1]|0},${p.c[2]|0},${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.s*(1+A.k),0,7);ctx.fill()}
+  ctx.globalCompositeOperation='source-over';
+}
+
+/* ---------------- Versuri ---------------- */
+const FONTS={mont:s=>`900 ${s}px Montserrat,sans-serif`,bebas:s=>`${s*1.3}px "Bebas Neue",sans-serif`,play:s=>`italic 700 ${s}px "Playfair Display",serif`,marker:s=>`${s}px "Permanent Marker",cursive`,osw:s=>`600 ${s*1.1}px Oswald,sans-serif`};
+const fontOf=(s)=>FONTS[S.font](Math.round(s));
+function wrap(text,maxW){const words=text.split(/\s+/);const rows=[];let cur='';for(const w of words){const t=cur?cur+' '+w:w;if(ctx.measureText(t).width>maxW&&cur){rows.push(cur);cur=w}else cur=t}if(cur)rows.push(cur);return rows}
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>1-Math.pow(1-clamp(x),3);
+function lineAt(t){let lo=0,hi=timed.length-1,r=-1;while(lo<=hi){const m=(lo+hi)>>1;if(timed[m].t<=t){r=m;lo=m+1}else hi=m-1}return r}
+function drawText(text,size,y,alpha,prog,style,highlight){
+  ctx.font=fontOf(size);ctx.textBaseline='middle';ctx.textAlign='left';
+  const rows=wrap(text,W*.84),lh=size*1.18,total=text.replace(/\s+/g,' ').length||1;
+  let cum=0,wordIdx=0;const nWords=text.split(/\s+/).length,showW=Math.ceil(prog*nWords);
+  rows.forEach((row,j)=>{
+    const yy=y+(j-(rows.length-1)/2)*lh,w=ctx.measureText(row).width,x=W/2-w/2;
+    ctx.globalAlpha=alpha;ctx.shadowColor='rgba(0,0,0,.75)';ctx.shadowBlur=18*sc;ctx.shadowOffsetY=3*sc;
+    if(style==='pop'&&highlight){let xx=x;for(const word of row.split(' ')){const ww=ctx.measureText(word+' ').width;const on=wordIdx<showW,isLast=wordIdx===showW-1;
+        ctx.globalAlpha=alpha*(on?1:.22);ctx.fillStyle=on?'#fff':'#ddd';
+        if(isLast){const pop=1+.12*(1-clamp((prog*nWords-wordIdx+1)*1.5));ctx.save();ctx.translate(xx+ctx.measureText(word).width/2,yy);ctx.scale(pop,pop);ctx.fillStyle=S.lcol;ctx.shadowColor=S.lcol;ctx.shadowBlur=22*sc;ctx.fillText(word,-ctx.measureText(word).width/2,0);ctx.restore()}
+        else ctx.fillText(word,xx,yy);xx+=ww;wordIdx++}
+    }else{
+      ctx.fillStyle=(style==='kara'&&highlight)?'rgba(255,255,255,.5)':'#fff';ctx.fillText(row,x,yy);
+      if(style==='kara'&&highlight){const f=clamp((prog*total-cum)/row.length);if(f>0){ctx.save();ctx.beginPath();ctx.rect(x-30*sc,yy-size,w*f+30*sc,size*2);ctx.clip();ctx.shadowColor=S.lcol;ctx.shadowBlur=24*sc;ctx.shadowOffsetY=0;ctx.fillStyle=S.lcol;ctx.fillText(row,x,yy);ctx.restore()}}
+    }
+    cum+=row.length+1;
+  });
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.globalAlpha=1;return rows.length*lh;
+}
+function drawLyrics(ct){
+  if(!timed.length)return;
+  const t=ct+S.lyrOff,i=lineAt(t),base=Math.min(W,Hh)*.062*S.lsize;
+  const yc=S.lpos==='c'?Hh*.5:S.lpos==='b'?Hh*.8:Hh*.2;
+  const nextL=timed[i+1];
+  if(i<0){if(nextL&&nextL.t-t<3)drawText(nextL.text,base*.6,yc,.5*(1-(nextL.t-t)/3),0,'plain',false);return}
+  const L=timed[i],age=t-L.t,dur=nextL?nextL.t-L.t:5;
+  let alpha=ease(age/.28);
+  const hold=Math.max(6,L.text.length*.12);
+  if(age>hold&&(!nextL||dur>hold+1))alpha*=1-clamp((age-hold)/.6);
+  if(!L.text.trim())alpha=0;
+  if(age<.3&&timed[i-1]&&timed[i-1].text.trim()){const k=ease(age/.3);drawText(timed[i-1].text,base*(1-.35*k),yc-base*2.2*k,Math.pow(1-k,2)*.8,1,S.lstyle==='kara'?'kara':'plain',S.lstyle==='kara')}
+  if(alpha>0.01){
+    const fillDur=Math.min(dur*.92,Math.max(1.1,L.text.length*.075));
+    const rise=(1-ease(age/.35))*base*.35,beat=1+A.k*.03*S.int;
+    ctx.save();ctx.translate(W/2,yc+rise);ctx.scale(beat,beat);ctx.translate(-W/2,-yc);
+    const h=drawText(L.text,base,yc,alpha,clamp(age/fillDur),S.lstyle,true);ctx.restore();
+    if(nextL&&nextL.text.trim()&&nextL.t-t<dur)drawText(nextL.text,base*.5,yc+h/2+base*.75,alpha*.45,0,'plain',false);
+  }
+}
+function parseLRC(txt){const outL=[];for(const raw of txt.split(/\r?\n/)){const tags=[...raw.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];if(!tags.length)continue;
+  const text=raw.replace(/\[[^\]]*\]/g,'').replace(/<\d+:\d+(?:\.\d+)?>/g,'').trim();for(const m of tags)outL.push({t:+m[1]*60+parseFloat(m[2].replace(':','.')),text})}return outL.sort((a,b)=>a.t-b.t)}
+const fmtLRC=t=>{const m=Math.floor(t/60),s=t-m*60;return `[${String(m).padStart(2,'0')}:${s.toFixed(2).padStart(5,'0')}]`};
+const toLRC=L=>L.filter(l=>l.t!=null).map(l=>fmtLRC(l.t)+' '+l.text).join('\n');
+function setLyrics(L){lyr=L;timed=lyr.filter(l=>l.t!=null).sort((a,b)=>a.t-b.t)}
+function applyText(){const txt=$('lyrText').value;
+  if(/\[\d+:\d+/.test(txt)){setLyrics(parseLRC(txt));lstat(`${timed.length} rânduri sincronizate încărcate.`)}
+  else{const lines=txt.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);setLyrics(lines.map(text=>({t:null,text})));lstat(lines.length?`${lines.length} rânduri fără timp — apasă „Sincronizare manuală”.`:'Fără versuri.')}}
+const lstat=m=>$('lyrStatus').textContent=m;
+
+/* LRCLIB */
+let results=[];
+async function searchLyrics(){
+  const a=$('artist').value.trim(),t=$('title').value.trim();
+  if(!t){lstat('Completează titlul (și artistul) mai întâi.');return}
+  lstat('Caut pe lrclib.net…');
+  const base='https://lrclib.net/api/search?';
+  try{results=await (await fetch(base+new URLSearchParams(a?{track_name:t,artist_name:a}:{q:t}))).json();
+    if(!results.length)results=await (await fetch(base+new URLSearchParams({q:(a+' '+t).trim()}))).json();
+  }catch(e){lstat('Nu pot contacta lrclib.net ('+e.message+'). Lipește versurile manual.');return}
+  const d=audio.duration||0;
+  const score=r=>(r.syncedLyrics?1000:r.plainLyrics?500:0)-(d&&r.duration?Math.abs(r.duration-d)*4:0);
+  results.sort((x,y)=>score(y)-score(x));results=results.slice(0,12);
+  const sel=$('lyrResults');
+  if(!results.length){sel.style.display='none';lstat('Nu am găsit versuri. Încearcă alt titlu sau lipește-le manual.');return}
+  sel.innerHTML='';results.forEach((r,i)=>{const o=document.createElement('option');o.value=i;
+    o.textContent=`${r.artistName} — ${r.trackName} (${fmt(r.duration||0)}) · ${r.syncedLyrics?'sincronizat':r.instrumental?'instrumental':'doar text'}`;sel.appendChild(o)});
+  sel.style.display='block';pick(0);
+}
+function pick(i){const r=results[i];if(!r)return;
+  if(r.syncedLyrics){$('lyrText').value=r.syncedLyrics;applyText();lstat(`Versuri sincronizate găsite (${timed.length} rânduri). Ajustează „Decalaj” dacă e nevoie.`)}
+  else if(r.plainLyrics){$('lyrText').value=r.plainLyrics;applyText()}
+  else{$('lyrText').value='';setLyrics([]);lstat('Piesă instrumentală — fără versuri.')}}
+
+/* Sincronizare manuală */
+function startSync(){
+  const txt=$('lyrText').value.replace(/\[[^\]]*\]/g,'');const lines=txt.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  if(!lines.length){lstat('Lipește întâi versurile (text simplu) în căsuță.');return}
+  if(!audio.src){lstat('Încarcă întâi piesa.');return}
+  setLyrics(lines.map(text=>({t:null,text})));syncing=true;syncIdx=0;$('tapbox').classList.add('show');updTap();
+  audio.currentTime=0;playAudio();
+}
+function updTap(){$('tapNext').textContent=syncIdx<lyr.length?`${syncIdx+1}/${lyr.length}: ${lyr[syncIdx].text}`:'Toate rândurile sunt marcate.'}
+function tap(){if(!syncing||syncIdx>=lyr.length)return;lyr[syncIdx].t=Math.max(0,audio.currentTime-.12);syncIdx++;setLyrics(lyr);updTap();if(syncIdx>=lyr.length)endSync()}
+function untap(){if(!syncing||!syncIdx)return;syncIdx--;lyr[syncIdx].t=null;setLyrics(lyr);updTap()}
+function endSync(){syncing=false;$('tapbox').classList.remove('show');$('lyrText').value=toLRC(lyr);setLyrics(parseLRC($('lyrText').value));lstat(`Sincronizare salvată (${timed.length} rânduri) — textul LRC e în căsuță, poți să-l păstrezi.`)}
+
+/* ---------------- Fișiere & metadate ---------------- */
+function dec(enc,b){if(enc===1){const be=b[0]===0xFE;return new TextDecoder(be?'utf-16be':'utf-16le').decode(b.subarray(b[0]===0xFE||b[0]===0xFF?2:0))}
+  return new TextDecoder(enc===2?'utf-16be':enc===3?'utf-8':'windows-1252').decode(b)}
+const clean0=s=>s.split('\0')[0].trim();
+async function readID3(file){
+  const h=new Uint8Array(await file.slice(0,10).arrayBuffer());if(h[0]!==73||h[1]!==68||h[2]!==51)return{};
+  const ver=h[3],size=(h[6]<<21)|(h[7]<<14)|(h[8]<<7)|h[9];if(ver<3)return{};
+  const b=new Uint8Array(await file.slice(10,10+size).arrayBuffer());let p=0;const o={};
+  if(h[5]&0x40)p=ver===4?((b[0]<<21)|(b[1]<<14)|(b[2]<<7)|b[3]):(((b[0]<<24)>>>0)+(b[1]<<16)+(b[2]<<8)+b[3]+4);
+  while(p+10<b.length){const id=String.fromCharCode(b[p],b[p+1],b[p+2],b[p+3]);if(!/^[A-Z0-9]{4}$/.test(id))break;
+    const fs=ver===4?((b[p+4]<<21)|(b[p+5]<<14)|(b[p+6]<<7)|b[p+7]):(((b[p+4]<<24)>>>0)+(b[p+5]<<16)+(b[p+6]<<8)+b[p+7]);
+    const d=b.subarray(p+10,p+10+fs);p+=10+fs;
+    try{if(id==='TIT2')o.title=clean0(dec(d[0],d.subarray(1)));else if(id==='TPE1')o.artist=clean0(dec(d[0],d.subarray(1)));
+    else if(id==='APIC'&&!o.pic){const enc=d[0];let i=1;while(i<d.length&&d[i]!==0)i++;const mime=new TextDecoder('windows-1252').decode(d.subarray(1,i))||'image/jpeg';i+=2;
+      if(enc===1||enc===2){while(i+1<d.length&&!(d[i]===0&&d[i+1]===0))i+=2;i+=2}else{while(i<d.length&&d[i]!==0)i++;i++}
+      o.pic=new Blob([d.slice(i)],{type:mime.includes('/')?mime:'image/'+mime.toLowerCase()})}
+    else if((id==='USLT'||id==='SYLT')&&!o.lyrics&&id==='USLT'){const enc=d[0];let i=4;if(enc===1||enc===2){while(i+1<d.length&&!(d[i]===0&&d[i+1]===0))i+=2;i+=2}else{while(i<d.length&&d[i]!==0)i++;i++}o.lyrics=dec(enc,d.subarray(i)).replace(/\0/g,'').trim()}
+    }catch(e){}
+  }return o;
+}
+function cleanTitle(s){return s.replace(/\s*\[[A-Za-z0-9_-]{11}\]\s*$/,'').replace(/\s*[\(\[][^\)\]]*(official|video|lyric|audio|visuali[sz]er|clip|remaster|hd|4k|videoclip|versuri)[^\)\]]*[\)\]]/gi,'').replace(/\s+/g,' ').trim()}
+function setCover(img){
+  const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');const s=Math.min(img.width,img.height);
+  x.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,512,512);cover=c;hasCover=1;
+  if(gl){gl.bindTexture(gl.TEXTURE_2D,coverTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)}
+  const th=$('coverThumb').getContext('2d');th.drawImage(c,0,0,104,104);
+}
+function loadImageBlob(blob){const img=new Image();img.onload=()=>setCover(img);img.src=URL.createObjectURL(blob)}
+let objURL;
+async function handleFiles(files){
+  for(const f of files){
+    const n=f.name.toLowerCase();
+    if(f.type.startsWith('image/')){loadImageBlob(f);continue}
+    if(n.endsWith('.lrc')||n.endsWith('.txt')){$('lyrText').value=await f.text();applyText();continue}
+    if(f.type.startsWith('audio/')||f.type.startsWith('video/')||/\.(mp3|m4a|flac|wav|ogg|opus|webm|mp4|mkv|aac)$/.test(n)){
+      ensureAudio();if(objURL)URL.revokeObjectURL(objURL);objURL=URL.createObjectURL(f);audio.src=objURL;
+      hasCover=0;cover=null;$('coverThumb').getContext('2d').clearRect(0,0,104,104);
+      let base=f.name.replace(/\.[^.]+$/,''),artist='',title=base;
+      const m=cleanTitle(base).split(/\s+[-–—]\s+/);if(m.length>1){artist=m[0];title=m.slice(1).join(' - ')}else title=cleanTitle(base);
+      const id3=await readID3(f).catch(()=>({}));
+      if(id3.title)title=cleanTitle(id3.title);if(id3.artist)artist=id3.artist;if(id3.pic)loadImageBlob(id3.pic);
+      $('artist').value=artist;$('title').value=title;
+      $('fileInfo').textContent=`${f.name} · ${(f.size/1048576).toFixed(1)} MB`;
+      $('hint').style.display='none';setLyrics([]);$('lyrResults').style.display='none';
+      if(id3.lyrics){$('lyrText').value=id3.lyrics;applyText();lstat('Versuri găsite în fișier. '+$('lyrStatus').textContent)}
+      else{$('lyrText').value='';audio.addEventListener('loadedmetadata',()=>searchLyrics(),{once:true})}
+    }
+  }
+}
+const drop=$('drop');
+drop.onclick=()=>$('file').click();
+$('file').onchange=e=>handleFiles([...e.target.files]);
+['dragenter','dragover'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('hot')}));
+['dragleave','drop'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();if(ev==='drop'||!e.relatedTarget)drop.classList.remove('hot')}));
+document.addEventListener('drop',e=>{if(e.dataTransfer.files.length)handleFiles([...e.dataTransfer.files])});
+
+/* ---------------- Transport ---------------- */
+const fmt=s=>{s=Math.max(0,s|0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+async function playAudio(){ensureAudio();try{await actx.resume();await audio.play()}catch(e){console.warn(e)}}
+$('play').onclick=()=>{if(!audio.src)return drop.click();audio.paused?playAudio():audio.pause()};
+audio.onplay=()=>$('play').textContent='❚❚';audio.onpause=()=>$('play').textContent='▶';
+$('seek').oninput=e=>{if(audio.duration&&!recording)audio.currentTime=e.target.value/1000*audio.duration};
+$('fs').onclick=()=>{const st=$('stage');document.fullscreenElement?document.exitFullscreen():st.requestFullscreen().catch(()=>{})};
+
+/* ---------------- Randare ---------------- */
+let T=0,D=0,last=performance.now()/1000,flash=0,lastSwitch=0;
+function drawGL(){
+  const s=SCENES[S.scene];if(!glOK||!s.prog)return false;
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fftTex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,2,gl.LUMINANCE,gl.UNSIGNED_BYTE,texData);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,coverTex);
+  gl.useProgram(s.prog);const u=s.u,P=PALS[S.pal];
+  gl.uniform2f(u.R,W,Hh);gl.uniform1f(u.T,T);gl.uniform1f(u.B,A.b);gl.uniform1f(u.M,A.m);gl.uniform1f(u.H,A.h);gl.uniform1f(u.E,A.e);gl.uniform1f(u.K,A.k);gl.uniform1f(u.D,D);
+  gl.uniform1f(u.HUE,S.hue+(S.drift?T*.01:0));gl.uniform1f(u.INT,S.int);gl.uniform1f(u.HC,hasCover);
+  gl.uniform3fv(u.PA,P[0]);gl.uniform3fv(u.PB,P[1]);gl.uniform3fv(u.PC,P[2]);gl.uniform3fv(u.PD,P[3]);gl.uniform1i(u.F,0);gl.uniform1i(u.C,1);
+  gl.drawArrays(gl.TRIANGLES,0,3);return true;
+}
+function frame(){
+  const now=performance.now()/1000,dt=Math.min(.1,Math.max(.001,now-last));last=now;T+=dt;
+  analyse(dt,now);D+=dt*(.35+A.e*S.int*1.1+A.k*.5);
+  const ct=audio.currentTime||0,dur=audio.duration||0;
+  autoTick(ct);
+  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,W,Hh);
+  if(drawGL()){const z=1+A.k*.035*S.zoom*S.int,j=A.k*S.zoom*5*sc;ctx.drawImage(glc,(W-W*z)/2+(Math.random()-.5)*j,(Hh-Hh*z)/2+(Math.random()-.5)*j,W*z,Hh*z)}
+  else{ctx.fillStyle='#fff';ctx.font=`${30*sc}px Manrope`;ctx.textAlign='center';ctx.fillText('WebGL indisponibil sau scena are o eroare',W/2,Hh/2)}
+  drawParts(dt);
+  ctx.fillStyle=vign;ctx.fillRect(0,0,W,Hh);
+  drawLyrics(ct);
+  if(S.tcard&&dur&&ct<7.5)drawTitle(ct);
+  if(S.wm){ctx.font=`700 ${Math.round(24*sc)}px Manrope,sans-serif`;ctx.textAlign='right';ctx.textBaseline='bottom';ctx.globalAlpha=.75;ctx.fillStyle='#fff';ctx.shadowColor='#000';ctx.shadowBlur=8*sc;ctx.fillText(S.wm,W-36*sc,Hh-30*sc);ctx.shadowBlur=0;ctx.globalAlpha=1}
+  if(S.pbar&&dur){const c=palRGB(.2);ctx.fillStyle='rgba(255,255,255,.15)';ctx.fillRect(0,Hh-6*sc,W,6*sc);ctx.fillStyle=`rgb(${c})`;ctx.fillRect(0,Hh-6*sc,W*ct/dur,6*sc)}
+  if(flash>0){ctx.fillStyle=`rgba(255,255,255,${flash*.5})`;ctx.fillRect(0,0,W,Hh);flash=Math.max(0,flash-dt*2.5)}
+  if(S.fades&&dur){const f=Math.max(1-clamp(ct/1.2),clamp((ct-(dur-2.5))/2.5));if(f>0){ctx.fillStyle=`rgba(0,0,0,${f})`;ctx.fillRect(0,0,W,Hh)}}
+  if(dur){if(!recording)$('seek').value=ct/dur*1000;$('time').textContent=fmt(ct)+' / '+fmt(dur)}
+  if(recording){const endT=recLimit||dur;$('recProg').style.width=(clamp(ct/endT)*100)+'%';$('recInfo').textContent=`Înregistrez… ${fmt(ct)} / ${fmt(endT)} — nu închide tabul.`;if(recLimit&&ct>=recLimit)stopRec()}
+}
+let autoLast=0;
+function autoTick(ct){if(!S.auto||audio.paused)return;if(ct<autoLast)autoLast=ct;if(A.beat&&ct-autoLast>16){autoLast=ct;let n;do{n=Math.floor(Math.random()*SCENES.length)}while(n===S.scene&&SCENES.length>1);setScene(n);flash=1}}
+function drawTitle(ct){
+  const a=ease((ct-.4)/.8)*(1-clamp((ct-6)/1.2));if(a<=0)return;
+  const x0=W*.06,y=S.lpos==='b'?Hh*.16:Hh*.84,cs=Math.min(W,Hh)*.12,slide=(1-ease((ct-.4)/.9))*40*sc;
+  ctx.globalAlpha=a;ctx.shadowColor='rgba(0,0,0,.7)';ctx.shadowBlur=24*sc;
+  let x=x0-slide;
+  if(cover){ctx.drawImage(cover,x,y-cs/2,cs,cs);x+=cs+28*sc}
+  ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.fillStyle='rgba(255,255,255,.8)';
+  ctx.font=`700 ${Math.round(28*sc)}px Manrope,sans-serif`;ctx.fillText($('artist').value,x,y-cs*.12);
+  ctx.fillStyle='#fff';ctx.font=fontOf(Math.min(W,Hh)*.055);ctx.fillText($('title').value,x,y+cs*.32);
+  ctx.shadowBlur=0;ctx.globalAlpha=1;
+}
+function loop(){frame();requestAnimationFrame(loop)}
+let ticker;try{ticker=new Worker(URL.createObjectURL(new Blob(['let id;onmessage=e=>{clearInterval(id);id=setInterval(()=>postMessage(0),e.data)}'],{type:'text/javascript'})));ticker.onmessage=()=>{if(document.hidden)frame()};ticker.postMessage(1000/60)}catch(e){}
+
+/* ---------------- Export ---------------- */
+let rec,chunks=[],recording=false,recLimit=0,recMime='';
+function pickMime(){const c=['video/mp4;codecs=avc1.640033,mp4a.40.2','video/mp4;codecs=avc1.4d0033,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  return c.find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||''}
+async function startRec(limit){
+  if(!audio.src){drop.click();return}if(recording)return stopRec();
+  if(!window.MediaRecorder||!out.captureStream){$('recInfo').textContent='Browserul nu suportă exportul. Folosește Chrome sau Edge.';return}
+  ensureAudio();await actx.resume();
+  recMime=pickMime();recLimit=limit||0;
+  audio.pause();audio.currentTime=0;await new Promise(r=>{if(audio.readyState>=2&&audio.currentTime===0)r();else audio.addEventListener('seeked',r,{once:true});setTimeout(r,800)});
+  parts.length=0;A.k=0;autoLast=0;
+  const fps=+S.fps,px=W*Hh,vbr=Math.round(px*fps*.12*(+S.qual));
+  const stream=new MediaStream([...out.captureStream(fps).getVideoTracks(),...dest.stream.getAudioTracks()]);
+  rec=new MediaRecorder(stream,{mimeType:recMime||undefined,videoBitsPerSecond:Math.min(vbr,80e6),audioBitsPerSecond:320000});
+  chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  rec.onstop=()=>{const type=(rec.mimeType||recMime||'video/webm').split(';')[0],ext=type.includes('mp4')?'mp4':'webm';
+    const blob=new Blob(chunks,{type}),url=URL.createObjectURL(blob),name=(`${$('artist').value} - ${$('title').value}`.replace(/^ - /,'').replace(/[\\/:*?"<>|]+/g,'').trim()||'visualizer')+` (visualizer ${S.res}p).${ext}`;
+    const a=$('dl');a.href=url;a.download=name;a.style.display='inline-block';a.textContent=`Descarcă din nou: ${name} (${(blob.size/1048576).toFixed(0)} MB)`;a.click();
+    $('recInfo').textContent=`Gata! ${ext.toUpperCase()} · ${(blob.size/1048576).toFixed(1)} MB`+(ext==='webm'?' · pentru MP4 rulează: python yt2mp3.py --fix "fișier.webm"':'');
+    setRecUI(false)};
+  rec.start(1000);recording=true;setRecUI(true);
+  setTimeout(()=>playAudio(),150);
+}
+function stopRec(){if(!recording)return;recording=false;audio.pause();try{rec.stop()}catch(e){}}
+function setRecUI(on){$('recBtn').textContent=on?'■ Oprește exportul':'● Exportă toată piesa';$('recBtn').classList.toggle('on',on);
+  ['res','aspect','fps','qual','recTest'].forEach(id=>$(id).disabled=on);if(!on)$('recProg').style.width='0'}
+audio.addEventListener('ended',()=>{if(recording)setTimeout(stopRec,300)});
+$('recBtn').onclick=()=>recording?stopRec():startRec(0);
+$('recTest').onclick=()=>startRec(15);
+
+/* ---------------- UI ---------------- */
+function setScene(i){if(i<0||i>=SCENES.length)return;S.scene=i;save();[...$('scenes').children].forEach((b,j)=>b.classList.toggle('on',j===i))}
+SCENES.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML=`${s.name}<small>${s.err?'eroare':s.tag}</small>`;b.onclick=()=>setScene(i);$('scenes').appendChild(b)});
+Object.keys(PALS).forEach(k=>{const o=document.createElement('option');o.textContent=k;$('pal').appendChild(o)});
+if(!PALS[S.pal])S.pal='Curcubeu neon';
+const bind=[['pal','pal'],['hue','hue',1],['int','int',1],['zoom','zoom',1],['parts','parts',2],['drift','drift',2],['auto','auto',2],['font','font'],['lstyle','lstyle'],['lpos','lpos'],['lsize','lsize',1],['lcol','lcol'],['lyrOff','lyrOff',1],['tcard','tcard',2],['pbar','pbar',2],['fades','fades',2],['wm','wm'],['res','res'],['aspect','aspect'],['fps','fps'],['qual','qual']];
+bind.forEach(([id,k,t])=>{const el=$(id);if(t===2)el.checked=!!S[k];else el.value=S[k];
+  el.addEventListener('input',()=>{S[k]=t===2?el.checked:t===1?+el.value:el.value;save();
+    if(id==='res'||id==='aspect')resize();if(id==='font')loadFont();if(id==='lyrOff')$('lyrOffV').textContent=(+el.value).toFixed(2)+'s'})});
+$('lyrOffV').textContent=(+S.lyrOff).toFixed(2)+'s';
+function loadFont(){if(document.fonts)document.fonts.load(fontOf(60)).catch(()=>{})}
+loadFont();if(document.fonts)['900 20px Montserrat','20px "Bebas Neue"','italic 700 20px "Playfair Display"','20px "Permanent Marker"','600 20px Oswald','700 20px Manrope'].forEach(f=>document.fonts.load(f).catch(()=>{}));
+$('lyrSearch').onclick=searchLyrics;$('lyrResults').onchange=e=>pick(+e.target.value);
+$('lyrApply').onclick=applyText;$('lyrSync').onclick=startSync;$('lyrClear').onclick=()=>{setLyrics([]);$('lyrText').value='';lstat('Fără versuri.')};
+$('tapBtn').onclick=tap;$('tapUndo').onclick=untap;$('tapDone').onclick=endSync;
+$('ytUrl').oninput=e=>$('ytCmd').textContent=`python yt2mp3.py "${e.target.value.trim()||'LINK'}"`;
+$('ytCopy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText($('ytCmd').textContent).then(()=>$('ytCopy').textContent='Copiat ✓').catch(()=>{});
+document.addEventListener('keydown',e=>{
+  const tg=e.target.tagName;if((tg==='INPUT'&&e.target.type==='text')||tg==='TEXTAREA'||tg==='SELECT')return;
+  if(e.code==='Space'){e.preventDefault();if(syncing)tap();else $('play').click()}
+  else if(e.code==='Backspace'&&syncing){e.preventDefault();untap()}
+  else if(/^Digit[1-9]$/.test(e.code)){setScene(+e.code.slice(5)-1);flash=.6}
+  else if(e.code==='KeyF')$('fs').click();
+  else if(e.code==='KeyA'){S.auto=!S.auto;$('auto').checked=S.auto;save()}
+  else if(e.code==='ArrowRight'&&!recording)audio.currentTime=Math.min((audio.duration||0),audio.currentTime+5);
+  else if(e.code==='ArrowLeft'&&!recording)audio.currentTime=Math.max(0,audio.currentTime-5);
+});
+resize();setScene(S.scene);requestAnimationFrame(loop);
+window.__viz={S,A,SCENES,setScene,setLyrics,parseLRC};
+}
+</script>
+</body>
