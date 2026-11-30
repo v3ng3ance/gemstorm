@@ -1,4 +1,6 @@
-// Proxy HLS pentru TV România Live — Cloudflare Worker (gratuit)
+// Proxy HLS pentru TV România Live + subtitrări YouTube pentru Visualizer Studio — Cloudflare Worker (gratuit)
+//   ?url=...            -> proxy pentru stream-uri TV
+//   ?yt=ID_VIDEO&lang=ro -> subtitrările videoclipului YouTube (JSON), folosite ca versuri sincronizate
 // Rezolvă: CORS, stream-uri http pe pagini https, Referer / User-Agent cerute de unele canale.
 //
 // IMPORTANT: pune aici adresa site-ului tău, ca proxy-ul să nu poată fi folosit de alții.
@@ -28,6 +30,8 @@ export default {
     }
 
     const self = new URL(req.url);
+    const yt = self.searchParams.get("yt");
+    if (yt) return ytCaptions(yt, self.searchParams.get("lang"));
     const target = self.searchParams.get("url");
     if (!target) return new Response("Proxy TV funcționează", { headers: CORS });
 
@@ -97,3 +101,69 @@ export default {
     return new Response(r.body, { status: r.status, headers: out });
   },
 };
+
+// ---------------- Subtitrări YouTube (Visualizer Studio) ----------------
+const json = (o, st = 200) => new Response(JSON.stringify(o), {
+  status: st,
+  headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": st === 200 ? "public, max-age=3600" : "no-store" },
+});
+
+// Mai mulți clienți YouTube: dacă unul e refuzat, încercăm următorul.
+const YT_CLIENTS = [
+  { name: "ANDROID_VR", id: 28, version: "1.65.10",
+    ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+    extra: { androidSdkVersion: 32, osName: "Android", osVersion: "12L", deviceMake: "Oculus", deviceModel: "Quest 3" } },
+  { name: "IOS", id: 5, version: "20.10.4",
+    ua: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    extra: { deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.3.2.22D82" } },
+  { name: "TVHTML5", id: 7, version: "7.20250312.16.00", ua: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version", extra: {} },
+  { name: "WEB", id: 1, version: "2.20250312.04.00", ua: DEFAULT_UA, extra: {} },
+];
+
+function orderTracks(tracks, lang) {
+  const pref = [lang, "ro", "en"].filter(Boolean);
+  const score = (t) => { const i = pref.findIndex((p) => t.languageCode === p || t.languageCode.split("-")[0] === p); return i < 0 ? 99 : i; };
+  const manual = tracks.filter((t) => t.kind !== "asr").sort((a, b) => score(a) - score(b));
+  const asr = tracks.filter((t) => t.kind === "asr");
+  return [...manual, ...asr]; // întâi cele puse de autor (de obicei versurile), apoi cele automate
+}
+
+async function ytCaptions(id, lang) {
+  if (!/^[\w-]{11}$/.test(id)) return json({ error: "ID video invalid" }, 400);
+  const tried = [];
+  for (const c of YT_CLIENTS) {
+    try {
+      const r = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json", "User-Agent": c.ua, "Origin": "https://www.youtube.com",
+          "X-YouTube-Client-Name": String(c.id), "X-YouTube-Client-Version": c.version, "Cookie": "SOCS=CAI; CONSENT=YES+",
+        },
+        body: JSON.stringify({
+          context: { client: { clientName: c.name, clientVersion: c.version, hl: "en", gl: "US", ...c.extra } },
+          videoId: id, contentCheckOk: true, racyCheckOk: true,
+        }),
+      });
+      const j = await r.json();
+      const tracks = j?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+      tried.push(`${c.name}: ${j?.playabilityStatus?.status || r.status}, ${tracks.length} subtitrări`);
+      if (!tracks.length) continue;
+      for (const t of orderTracks(tracks, lang)) {
+        const u = new URL(t.baseUrl, "https://www.youtube.com");
+        u.searchParams.set("fmt", "json3");
+        const s = await fetch(u.href, { headers: { "User-Agent": c.ua, "Cookie": "SOCS=CAI" } });
+        const txt = await s.text();
+        if (s.ok && txt.includes('"events"')) {
+          return json({
+            lang: t.languageCode, auto: t.kind === "asr", client: c.name,
+            name: t.name?.simpleText || t.name?.runs?.[0]?.text || t.languageCode,
+            title: j?.videoDetails?.title || "", author: j?.videoDetails?.author || "",
+            length: +(j?.videoDetails?.lengthSeconds || 0), data: JSON.parse(txt),
+          });
+        }
+        tried.push(`${c.name} ${t.languageCode}: ${s.status}, ${txt.length} octeți`);
+      }
+    } catch (e) { tried.push(`${c.name}: ${e.message}`); }
+  }
+  return json({ error: "YouTube nu a dat subtitrările pentru acest videoclip", tried }, 404);
+}

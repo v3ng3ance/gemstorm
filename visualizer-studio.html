@@ -73,7 +73,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
 </head>
 <body>
 <aside>
-  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v6</span></h1>
+  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v7</span></h1>
   <p class="sub">MP3 / video → vizualizer HD reactiv la muzică, cu versuri sincronizate.</p>
 
   <div class="sec">
@@ -85,9 +85,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
       <div class="mut" id="fileInfo">Niciun fișier încărcat</div></div></div>
     <div class="ytrow"><input type="text" id="ytUrl" placeholder="sau lipește un link YouTube"><button class="pri" id="ytLoad">Încarcă</button></div>
     <div class="status" id="ytStatus"></div>
+    <div class="row" style="margin-top:0"><span>Proxy subtitrări</span><input type="text" id="ytProxy" placeholder="https://tv-proxy.xxx.workers.dev" style="width:62%"></div>
     <div id="ytBox" style="display:none"><div class="ytwrap"><div id="ytPlayer"></div></div><button id="ytCap" style="width:100%">Reconectează sunetul</button></div>
     <details id="ytHelp"><summary>Cum merge cu YouTube? · versuri exacte</summary>
-      <p class="mut">Videoclipul rulează în playerul de mai sus. La „Încarcă” Chrome te întreabă dacă partajezi <b>tabul acesta</b> — lasă bifat <b>„Partajează și sunetul tabului”</b>. Așa aplicația aude muzica, reacționează la ea și o înregistrează la export. Funcționează pe PC în Chrome/Edge. Reclamele YouTube s-ar înregistra și ele.</p><p class="mut"><b>Versuri exacte din subtitrările videoclipului:</b> rulează comanda de mai jos cu <b>--lrc</b> și trage fișierul .lrc aici (merge și peste videoclipul deschis). Fără <b>--lrc</b> primești și MP3-ul.</p>
+      <p class="mut">Videoclipul rulează în playerul de mai sus. La „Încarcă” Chrome te întreabă dacă partajezi <b>tabul acesta</b> — lasă bifat <b>„Partajează și sunetul tabului”</b>. Așa aplicația aude muzica, reacționează la ea și o înregistrează la export. Funcționează pe PC în Chrome/Edge. Reclamele YouTube s-ar înregistra și ele.</p>
+      <p class="mut"><b>Versuri exacte direct în browser:</b> completează „Proxy subtitrări” cu adresa Cloudflare Worker-ului tău (același ca la TV România Live, actualizat cu noul <b>worker.js</b>). Aplicația ia atunci subtitrările videoclipului și le folosește ca versuri, cu timpii exacți.</p>
+      <p class="mut"><b>Alternativ, fără proxy:</b> rulează comanda de mai jos cu <b>--lrc</b> și trage fișierul .lrc aici (merge și peste videoclipul deschis). Fără <b>--lrc</b> primești și MP3-ul.</p>
       <code id="ytCmd">python yt2mp3.py "LINK" --lrc</code>
       <button id="ytCopy">Copiază comanda yt2mp3</button>
     </details>
@@ -332,7 +335,7 @@ gl_FragColor=vec4(col,1.);}`,['S','R','T','K','G','CA','CAM']);
 }
 
 /* ---------------- Stare & setări ---------------- */
-const S={scene:0,pal:'Curcubeu neon',hue:0,int:1,zoom:.6,parts:true,drift:true,auto:false,font:'mont',lstyle:'kara',lpos:'c',lsize:1,lcol:'#ffd84d',lyrOff:0,tcard:true,pbar:false,fades:true,wm:'',res:'1080',aspect:'16:9',fps:'60',qual:'1.8',trail:.55,glitch:.5,cam:.6,autosync:true};
+const S={scene:0,pal:'Curcubeu neon',hue:0,int:1,zoom:.6,parts:true,drift:true,auto:false,font:'mont',lstyle:'kara',lpos:'c',lsize:1,lcol:'#ffd84d',lyrOff:0,tcard:true,pbar:false,fades:true,wm:'',res:'1080',aspect:'16:9',fps:'60',qual:'1.8',ytProxy:'',trail:.55,glitch:.5,cam:.6,autosync:true};
 try{Object.assign(S,JSON.parse(localStorage.getItem('vizstudio')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('vizstudio',JSON.stringify(S))}catch(e){}};
 let cover=null,hasCover=0,lyr=[],timed=[],syncing=false,syncIdx=0;
@@ -388,6 +391,19 @@ async function captureTab(){
   st.getAudioTracks()[0].addEventListener('ended',()=>{if(ytNode){ytNode.disconnect();ytNode=null}liveTap=null;ytStream=null;ystat('Captarea sunetului s-a oprit. Apasă „Reconectează sunetul”.')});
   return true;
 }
+const proxyURL=()=>($('ytProxy').value||'').trim().replace(/\/+$/,'');
+const ts2=t=>{t=Math.max(0,t);const m=Math.floor(t/60);return String(m).padStart(2,'0')+':'+(t-m*60).toFixed(2).padStart(5,'0')};
+const capClean=x=>x.replace(/\n/g,' ').replace(/\[[^\]]*\]|\([^)]*(?:music|muzic|instrumental|applause)[^)]*\)|[♪♫🎵🎶]+/gi,' ').replace(/\s+/g,' ').trim().replace(/^[-–—]\s*|\s*[-–—]$/g,'');
+function json3ToLRC(d,auto,tag){const lines=[];
+  for(const e of d.events||[]){if(!e.segs)continue;const t0=(e.tStartMs||0)/1000,words=[];
+    for(const sg of e.segs){const tx=capClean(sg.utf8||'');if(!tx)continue;const wt=t0+(sg.tOffsetMs||0)/1000;for(const w of tx.split(' '))words.push([wt,w])}
+    if(!words.length)continue;const last=lines[lines.length-1];if(auto&&last&&Math.abs(last[0]-t0)<.01){last[1].push(...words);continue}lines.push([t0,words])}
+  return `[re:yt2mp3 ${tag}]\n`+lines.map(([t0,w])=>`[${ts2(t0)}] `+(auto?w.map(([t,x])=>`<${ts2(t)}>${x}`).join(' '):w.map(x=>x[1]).join(' '))).join('\n')}
+let capP=null;
+async function fetchCaptions(id){const px=proxyURL();if(!px)return null;
+  try{const r=await fetch(`${px}/?yt=${id}`);const j=await r.json();if(!r.ok||!j.data){console.warn('subtitrări',j);return{err:j.error||('HTTP '+r.status)}}
+    const lrc=json3ToLRC(j.data,j.auto,`${j.lang}${j.auto?' auto':''}`);return(lrc.split('\n').length>2)?{lrc,auto:j.auto,lang:j.lang}:{err:'subtitrarea e goală'}}
+  catch(e){return{err:'proxy-ul nu răspunde ('+e.message+')'}}}
 async function loadYT(){
   const id=ytId($('ytUrl').value);if(!id){ystat('Link YouTube invalid.');return}
   if(recording)return;
@@ -397,6 +413,7 @@ async function loadYT(){
   setOff(0);resetSync();resetLive(0);switchKind('yt');$('ytHelp').open=true;$('ytBox').style.display='block';$('hint').style.display='none';
   hasCover=0;cover=null;$('coverThumb').getContext('2d').clearRect(0,0,104,104);
   setLyrics([]);$('lyrText').value='';$('lyrResults').style.display='none';lstat('');ytNeedMeta=true;
+  capP=fetchCaptions(id);if(proxyURL())lstat('Iau subtitrările videoclipului…');
   if(ytP&&ytReady){ytP.loadVideoById(id)}
   else{ytP=new YT.Player('ytPlayer',{videoId:id,playerVars:{playsinline:1,rel:0,autoplay:1},events:{
     onReady:()=>{ytReady=true;ytP.playVideo()},
@@ -409,7 +426,13 @@ function metaYT(){if(!ytNeedMeta||!ytP.getVideoData)return;const v=ytP.getVideoD
   const m=title.split(/\s+[-–—]\s+/);if(m.length>1){artist=m[0];title=m.slice(1).join(' - ')}
   $('artist').value=artist;$('title').value=title;$('fileInfo').textContent='YouTube · '+(v.video_id||'');
   loadThumb(v.video_id);if(liveN<100)resetLive(M.d());
-  let tries=0;const go=()=>{if(M.d()>0||tries++>20)searchLyrics();else setTimeout(go,400)};go();
+  (async()=>{const c=capP&&await capP;
+    if(c&&c.lrc){$('lyrText').value=c.lrc;applyText();lyrSource='yt';userOff=true;syncedOK=true;setOff(0);
+      lstat(`${timed.length} rânduri din subtitrările YouTube (${c.lang}${c.auto?', generate automat':''}).`);
+      sstat('✓ Versuri din subtitrările videoclipului — timpii sunt exacți.'+(c.auto?' Cuvintele recunoscute automat pot avea greșeli; le poți corecta în căsuță și apăsa „Aplică textul”.':''));return}
+    if(c&&c.err)sstat(`Subtitrări indisponibile (${c.err}) — folosesc LRCLIB și sincronizarea automată.`);
+    else if(!proxyURL())sstat('Fără proxy de subtitrări: folosesc LRCLIB; versurile apar după ce le sincronizez cu vocea (~30s).');
+    let tries=0;const go=()=>{if(M.d()>0||tries++>20)searchLyrics();else setTimeout(go,400)};go()})();
 }
 function loadThumb(id){if(!id)return;const list=[[`https://i.ytimg.com/vi/${id}/maxresdefault.jpg`,0],[`https://i.ytimg.com/vi/${id}/hqdefault.jpg`,.125]];
   const tryU=i=>{if(i>=list.length)return;const img=new Image();img.crossOrigin='anonymous';
@@ -494,6 +517,7 @@ function charProg(text,wr,age,er){const ws=text.split(' '),total=text.length||1;
   return clamp(pos/total)}
 function outLat(){return(recording||!actx)?0:(actx.outputLatency||actx.baseLatency||0)}
 function drawLyrics(ct){
+  if(M.kind==='yt'&&!syncedOK&&lyrSource!=='yt'&&!syncing)return;
   ct-=outLat();
   if(!timed.length)return;
   const t=ct+S.lyrOff,i=lineAt(t),base=Math.min(W,Hh)*.062*S.lsize;
@@ -528,7 +552,7 @@ function applyText(){const txt=$('lyrText').value;lyrSource='text';curPick=-1;
   else{const lines=txt.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);setLyrics(lines.map(text=>({t:null,text})));lstat(lines.length?`${lines.length} rânduri fără timp — apasă „Sincronizare manuală”.`:'Fără versuri.')}}
 const lstat=m=>$('lyrStatus').textContent=m;
 const HOP=.05,MAXO=1200,H10=.01;let cOff=null;
-let fileFeatP=null,userOff=false,liveMid=null,liveSide=null,liveTap=null,liveN=0,lastAlignN=0,lockZ=0,curPick=-1,userPicked=false,lyrSource='',aligning=false;
+let syncedOK=false,fileFeatP=null,userOff=false,liveMid=null,liveSide=null,liveTap=null,liveN=0,lastAlignN=0,lockZ=0,curPick=-1,userPicked=false,lyrSource='',aligning=false;
 const sstat=m=>$('syncStatus').textContent=m;
 function rmsOf(a){let q=0;for(let i=0;i<a.length;i++)q+=a[i]*a[i];return Math.sqrt(q/a.length)}
 function makeFeat(mid,side){const n=mid.length,raw=new Float32Array(n);
@@ -613,7 +637,7 @@ function buildLiveTap(node){
   const chain=(inp)=>{const a=actx.createBiquadFilter(),b=actx.createBiquadFilter(),c=actx.createBiquadFilter(),an=actx.createAnalyser();a.type=b.type='highpass';a.frequency.value=b.frequency.value=250;c.type='lowpass';c.frequency.value=3800;an.fftSize=512;inp.connect(a);a.connect(b);b.connect(c);c.connect(an);an.connect(sink);return an};
   liveTap={sp,ma:chain(mid),sa:chain(side),buf:new Float32Array(512)};node.connect(sp)}
 function resetLive(dur){cOff=null;const n=Math.ceil((dur||900)/H10)+100;liveMid=new Float32Array(n).fill(NaN);liveSide=new Float32Array(n).fill(NaN);liveN=0;lastAlignN=0;lockZ=0;liveLast=-1}
-function resetSync(){userOff=false;lockZ=0;lastAlignN=0;cOff=null;sstat('')}
+function resetSync(){syncedOK=false;userOff=false;lockZ=0;lastAlignN=0;cOff=null;sstat('')}
 let liveLast=-1,lastRefN=0;
 function liveSample(){
   if(M.kind!=='yt'||!liveTap||!ytNode||!liveMid||M.paused())return;
@@ -644,11 +668,11 @@ async function autoAlign(){
     if(!best){sstat('Încă nu am destule date pentru sincronizare…');return}
     if(best.sep<.8||best.z<2.8){sstat(`Nu sunt încă sigur de sincronizare. ${M.kind==='yt'?'Mai ascult…':'Apasă M când începe primul vers.'}`);return}
     if(best.i>=0&&best.i!==curPick)applyPick(best.i);
-    cOff=best.off;lockZ=best.sep>=2.5?1:0;
+    cOff=best.off;lockZ=best.sep>=2.5?1:0;syncedOK=true;
     const R=refineLines(D,base,best.off);if(R){timed=R.lines;setOff(R.off)}else setOff(best.off);
     sstat(`✓ Versuri sincronizate automat (decalaj ${S.lyrOff>0?'+':''}${S.lyrOff.toFixed(2)}s, încredere ${best.sep>=2?'mare':'medie'}${R?`, ${R.snapped} rânduri potrivite pe voce`:''}${M.kind==='yt'?' — continuu să ajustez pe măsură ce ascult':''})`);
   }finally{aligning=false}}
-function manualOff(v){userOff=true;setOff(v);sstat('Decalaj setat manual — sincronizarea automată e oprită pentru piesa asta.')}
+function manualOff(v){userOff=true;syncedOK=true;setOff(v);sstat('Decalaj setat manual — sincronizarea automată e oprită pentru piesa asta.')}
 function setOff(v){S.lyrOff=Math.round(clamp(v,-60,60)*100)/100;$('lyrOff').value=S.lyrOff;$('lyrOffV').textContent=(S.lyrOff>0?'+':'')+S.lyrOff.toFixed(2)+'s';save()}
 function markFirst(){if(!timed.length){lstat('Nu sunt versuri sincronizate de aliniat.');return}const first=timed.find(l=>l.text.trim())||timed[0];manualOff(first.t-M.t());lstat(`Aliniat: „${first.text.slice(0,40)}” începe la ${fmt(M.t())}.`)}
 function markNear(){if(!timed.length)return;const t=M.t()+S.lyrOff;let best=null,bd=1e9;for(const l of timed){if(!l.text.trim())continue;const d=Math.abs(l.t-t);if(d<bd){bd=d;best=l}}if(best){manualOff(best.t-M.t());lstat(`Aliniat pe „${best.text.slice(0,40)}”.`)}}
@@ -689,7 +713,7 @@ function startSync(){
 function updTap(){$('tapNext').textContent=syncIdx<lyr.length?`${syncIdx+1}/${lyr.length}: ${lyr[syncIdx].text}`:'Toate rândurile sunt marcate.'}
 function tap(){if(!syncing||syncIdx>=lyr.length)return;lyr[syncIdx].t=Math.max(0,M.t()-.12);syncIdx++;setLyrics(lyr);updTap();if(syncIdx>=lyr.length)endSync()}
 function untap(){if(!syncing||!syncIdx)return;syncIdx--;lyr[syncIdx].t=null;setLyrics(lyr);updTap()}
-function endSync(){syncing=false;userOff=true;setOff(0);$('tapbox').classList.remove('show');$('lyrText').value=toLRC(lyr);setLyrics(parseLRC($('lyrText').value));lstat(`Sincronizare salvată (${timed.length} rânduri) — textul LRC e în căsuță, poți să-l păstrezi.`)}
+function endSync(){syncing=false;userOff=true;syncedOK=true;setOff(0);$('tapbox').classList.remove('show');$('lyrText').value=toLRC(lyr);setLyrics(parseLRC($('lyrText').value));lstat(`Sincronizare salvată (${timed.length} rânduri) — textul LRC e în căsuță, poți să-l păstrezi.`)}
 
 /* ---------------- Fișiere & metadate ---------------- */
 function dec(enc,b){if(enc===1){const be=b[0]===0xFE;return new TextDecoder(be?'utf-16be':'utf-16le').decode(b.subarray(b[0]===0xFE||b[0]===0xFF?2:0))}
@@ -722,7 +746,7 @@ function loadImageBlob(blob){const img=new Image();img.onload=()=>setCover(img);
 let objURL;
 const isLrc=f=>/\.(lrc|txt)$/i.test(f.name);
 async function loadLrcFile(f){const txt=await f.text();$('lyrText').value=txt;applyText();$('lyrResults').style.display='none';
-  if(/\[re:yt2mp3/i.test(txt)){lyrSource='yt';userOff=true;setOff(0);sstat('✓ Versuri din subtitrările YouTube — timpii sunt exacți, nu mai e nevoie de sincronizare.')}
+  if(/\[re:yt2mp3/i.test(txt)){lyrSource='yt';userOff=true;syncedOK=true;setOff(0);sstat('✓ Versuri din subtitrările YouTube — timpii sunt exacți, nu mai e nevoie de sincronizare.')}
   else if(timed.length){resetSync();autoAlign()}}
 async function handleFiles(files){
   files=[...files].sort((a,b)=>isLrc(a)-isLrc(b));const hasLrc=files.some(isLrc);
@@ -857,7 +881,7 @@ function setScene(i){if(i<0||i>=SCENES.length)return;S.scene=i;save();[...$('sce
 SCENES.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML=`${s.name}<small>${s.err?'eroare':s.tag}</small>`;b.onclick=()=>setScene(i);$('scenes').appendChild(b)});
 Object.keys(PALS).forEach(k=>{const o=document.createElement('option');o.textContent=k;$('pal').appendChild(o)});
 if(!PALS[S.pal])S.pal='Curcubeu neon';
-const bind=[['pal','pal'],['hue','hue',1],['int','int',1],['zoom','zoom',1],['trail','trail',1],['glitch','glitch',1],['cam','cam',1],['autosync','autosync',2],['parts','parts',2],['drift','drift',2],['auto','auto',2],['font','font'],['lstyle','lstyle'],['lpos','lpos'],['lsize','lsize',1],['lcol','lcol'],['lyrOff','lyrOff',1],['tcard','tcard',2],['pbar','pbar',2],['fades','fades',2],['wm','wm'],['res','res'],['aspect','aspect'],['fps','fps'],['qual','qual']];
+const bind=[['pal','pal'],['hue','hue',1],['int','int',1],['zoom','zoom',1],['trail','trail',1],['glitch','glitch',1],['cam','cam',1],['autosync','autosync',2],['ytProxy','ytProxy'],['parts','parts',2],['drift','drift',2],['auto','auto',2],['font','font'],['lstyle','lstyle'],['lpos','lpos'],['lsize','lsize',1],['lcol','lcol'],['lyrOff','lyrOff',1],['tcard','tcard',2],['pbar','pbar',2],['fades','fades',2],['wm','wm'],['res','res'],['aspect','aspect'],['fps','fps'],['qual','qual']];
 bind.forEach(([id,k,t])=>{const el=$(id);if(t===2)el.checked=!!S[k];else el.value=S[k];
   el.addEventListener('input',()=>{S[k]=t===2?el.checked:t===1?+el.value:el.value;save();
     if(id==='res'||id==='aspect')resize();if(id==='font')loadFont();if(id==='lyrOff')manualOff(+el.value);if(id==='autosync'&&el.checked){resetSync();autoAlign()}})});
@@ -888,6 +912,7 @@ document.addEventListener('keydown',e=>{
   else if(e.code==='ArrowRight'&&!recording&&M.has())M.seek(Math.min(M.d(),M.t()+5));
   else if(e.code==='ArrowLeft'&&!recording&&M.has())M.seek(Math.max(0,M.t()-5));
 });
+if(!S.ytProxy){try{const tv=JSON.parse(localStorage.getItem('tvro_proxy')||'""');if(tv){S.ytProxy=tv;$('ytProxy').value=tv}}catch(e){}}
 resize();setScene(S.scene);requestAnimationFrame(loop);
 window.__viz={S,A,SCENES,setScene,setLyrics,parseLRC};
 }
