@@ -46,6 +46,8 @@ button.on{border-color:var(--acc);background:#2b1420;color:#fff}
 .meta{display:flex;gap:10px;align-items:center;margin-top:10px}
 .meta canvas{width:52px;height:52px;border-radius:8px;background:#1d1d29;flex:none}
 .mut{color:var(--mut);font-size:12px}
+.ytrow{display:flex;gap:6px;margin-top:10px}.ytrow input{flex:1}
+.ytwrap{aspect-ratio:16/9;border-radius:10px;overflow:hidden;margin:8px 0;background:#000}.ytwrap iframe,.ytwrap div{width:100%;height:100%;display:block;border:0}
 .status{font-size:12px;color:var(--acc2);min-height:18px;margin:6px 0}
 code{background:#0b0b12;border:1px solid var(--line);border-radius:6px;padding:6px 8px;display:block;font-size:11.5px;overflow-x:auto;white-space:nowrap;margin:6px 0}
 .stage{position:relative;flex:1 1 auto;min-height:260px;display:flex;align-items:center;justify-content:center;background:#000;border-radius:14px;overflow:hidden}
@@ -81,11 +83,13 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
     <div class="meta"><canvas id="coverThumb" width="104" height="104"></canvas>
       <div style="flex:1"><div class="two" style="margin:0"><input type="text" id="artist" placeholder="Artist"><input type="text" id="title" placeholder="Titlu"></div>
       <div class="mut" id="fileInfo">Niciun fișier încărcat</div></div></div>
-    <details><summary>Ai un link de YouTube?</summary>
-      <p class="mut">Browserul nu poate extrage sunetul direct de pe YouTube. Folosește scriptul <b>yt2mp3.py</b> (vine cu aplicația): descarcă MP3 320k cu titlu, artist și copertă încorporate, apoi trage MP3-ul aici.</p>
-      <input type="text" id="ytUrl" placeholder="https://www.youtube.com/watch?v=...">
+    <div class="ytrow"><input type="text" id="ytUrl" placeholder="sau lipește un link YouTube"><button class="pri" id="ytLoad">Încarcă</button></div>
+    <div class="status" id="ytStatus"></div>
+    <div id="ytBox" style="display:none"><div class="ytwrap"><div id="ytPlayer"></div></div><button id="ytCap" style="width:100%">Reconectează sunetul</button></div>
+    <details><summary>Cum merge cu YouTube?</summary>
+      <p class="mut">Videoclipul rulează în playerul de mai sus. La „Încarcă” Chrome te întreabă dacă partajezi <b>tabul acesta</b> — lasă bifat <b>„Partajează și sunetul tabului”</b>. Așa aplicația aude muzica, reacționează la ea și o înregistrează la export. Funcționează pe PC în Chrome/Edge. Reclamele YouTube s-ar înregistra și ele; pentru export curat poți folosi un MP3:</p>
       <code id="ytCmd">python yt2mp3.py "LINK"</code>
-      <button id="ytCopy">Copiază comanda</button>
+      <button id="ytCopy">Copiază comanda yt2mp3</button>
     </details>
   </div>
 
@@ -303,7 +307,7 @@ const save=()=>{try{localStorage.setItem('vizstudio',JSON.stringify(S))}catch(e)
 let cover=null,hasCover=0,lyr=[],timed=[],syncing=false,syncIdx=0;
 
 /* ---------------- Audio ---------------- */
-let actx,analyser,dest;
+let actx,analyser,dest,monitor;
 const fbin=new Uint8Array(1024),tbin=new Uint8Array(2048),texData=new Uint8Array(512);
 const A={b:0,m:0,h:0,e:0,k:0,bAvg:0,pk:[.3,.3,.3,.3],last:-9,beat:false};
 function ensureAudio(){
@@ -312,8 +316,67 @@ function ensureAudio(){
   const src=actx.createMediaElementSource(audio);
   analyser=actx.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=.78;
   dest=actx.createMediaStreamDestination();
-  src.connect(analyser);analyser.connect(actx.destination);analyser.connect(dest);
+  monitor=actx.createGain();src.connect(analyser);analyser.connect(monitor);monitor.connect(actx.destination);analyser.connect(dest);
+  if(M.kind==='yt'){monitor.gain.value=0}
 }
+/* ---------------- Sursă media unificată: fișier sau YouTube ---------------- */
+let ytP=null,ytReady=false,ytStream=null,ytNode=null,ytNeedMeta=false;
+const M={kind:'file',_raw:-1,_w:0,
+  t(){if(this.kind!=='yt')return audio.currentTime||0;if(!ytReady)return 0;const v=ytP.getCurrentTime()||0,now=performance.now()/1000;
+    if(v!==this._raw){this._raw=v;this._w=now}return this.paused()?v:v+Math.min(.5,now-this._w)},
+  d(){return this.kind==='yt'?(ytReady?(ytP.getDuration()||0):0):(audio.duration||0)},
+  paused(){return this.kind==='yt'?!(ytReady&&ytP.getPlayerState()===1):audio.paused},
+  has(){return this.kind==='yt'?ytReady:!!audio.src},
+  async play(){ensureAudio();try{await actx.resume()}catch(e){}if(this.kind==='yt'){if(ytReady)ytP.playVideo()}else{try{await audio.play()}catch(e){console.warn(e)}}},
+  pause(){if(this.kind==='yt'){if(ytReady)ytP.pauseVideo()}else audio.pause()},
+  seek(t){if(this.kind==='yt'){if(ytReady)ytP.seekTo(t,true)}else audio.currentTime=t}
+};
+const ystat=m=>$('ytStatus').textContent=m;
+function switchKind(k){ensureAudio();M.kind=k;
+  if(k==='yt'){audio.pause();monitor.gain.value=0;if(ytNode)ytNode.connect(analyser)}
+  else{if(ytReady)ytP.pauseVideo();monitor.gain.value=1;if(ytNode)ytNode.disconnect();$('ytBox').style.display='none'}}
+function ytId(u){u=u.trim();const m=u.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);return m?m[1]:(/^[A-Za-z0-9_-]{11}$/.test(u)?u:null)}
+let ytApi;
+function loadYTApi(){return ytApi||(ytApi=new Promise((res,rej)=>{if(window.YT&&YT.Player)return res();window.onYouTubeIframeAPIReady=res;
+  const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';sc.onerror=()=>{ytApi=null;rej(new Error('Nu pot încărca playerul YouTube (verifică internetul).'))};document.head.appendChild(sc)}))}
+async function captureTab(){
+  if(ytStream&&ytStream.getAudioTracks().some(t=>t.readyState==='live'))return true;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){ystat('Browserul nu poate capta sunetul tabului (pe telefon nu merge). Folosește Chrome sau Edge pe PC.');return false}
+  let st;
+  try{st=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:1},audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false},preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'include',surfaceSwitching:'exclude'})}
+  catch(e){ystat('Partajarea a fost anulată — fără ea aplicația nu „aude” videoclipul. Apasă „Reconectează sunetul”.');return false}
+  if(!st.getAudioTracks().length){st.getTracks().forEach(t=>t.stop());ystat('Nu am primit sunet: alege tabul ACESTA și bifează „Partajează și sunetul tabului”.');return false}
+  ensureAudio();if(ytNode)ytNode.disconnect();
+  ytStream=st;ytNode=actx.createMediaStreamSource(st);if(M.kind==='yt')ytNode.connect(analyser);
+  st.getAudioTracks()[0].addEventListener('ended',()=>{if(ytNode){ytNode.disconnect();ytNode=null}ytStream=null;ystat('Captarea sunetului s-a oprit. Apasă „Reconectează sunetul”.')});
+  return true;
+}
+async function loadYT(){
+  const id=ytId($('ytUrl').value);if(!id){ystat('Link YouTube invalid.');return}
+  if(recording)return;
+  const ok=await captureTab();
+  ystat('Încarc videoclipul…');
+  try{await loadYTApi()}catch(e){ystat(e.message);return}
+  switchKind('yt');$('ytBox').style.display='block';$('hint').style.display='none';
+  hasCover=0;cover=null;$('coverThumb').getContext('2d').clearRect(0,0,104,104);
+  setLyrics([]);$('lyrText').value='';$('lyrResults').style.display='none';lstat('');ytNeedMeta=true;
+  if(ytP&&ytReady){ytP.loadVideoById(id)}
+  else{ytP=new YT.Player('ytPlayer',{videoId:id,playerVars:{playsinline:1,rel:0,autoplay:1},events:{
+    onReady:()=>{ytReady=true;ytP.playVideo()},
+    onStateChange:e=>{if(e.data===1||e.data===5||e.data===2)metaYT();if(e.data===0&&recording)setTimeout(stopRec,300)},
+    onError:e=>ystat('YouTube nu permite redarea acestui video în alte site-uri (cod '+e.data+'). Folosește yt2mp3.py pentru el.')}})}
+  ystat(ok?'Sunet conectat ✓ — vizualizarea urmărește videoclipul.':'Videoclipul merge, dar fără sunet captat vizualizarea nu reacționează. Apasă „Reconectează sunetul”.');
+}
+function metaYT(){if(!ytNeedMeta||!ytP.getVideoData)return;const v=ytP.getVideoData();if(!v||!v.title)return;ytNeedMeta=false;
+  let artist=(v.author||'').replace(/\s*-\s*Topic$/i,'').replace(/VEVO$/i,'').trim(),title=cleanTitle(v.title);
+  const m=title.split(/\s+[-–—]\s+/);if(m.length>1){artist=m[0];title=m.slice(1).join(' - ')}
+  $('artist').value=artist;$('title').value=title;$('fileInfo').textContent='YouTube · '+(v.video_id||'');
+  loadThumb(v.video_id);
+  let tries=0;const go=()=>{if(M.d()>0||tries++>20)searchLyrics();else setTimeout(go,400)};go();
+}
+function loadThumb(id){if(!id)return;const list=[[`https://i.ytimg.com/vi/${id}/maxresdefault.jpg`,0],[`https://i.ytimg.com/vi/${id}/hqdefault.jpg`,.125]];
+  const tryU=i=>{if(i>=list.length)return;const img=new Image();img.crossOrigin='anonymous';
+    img.onload=()=>{if(img.naturalWidth<=120)return tryU(i+1);setCover(img,list[i][1])};img.onerror=()=>tryU(i+1);img.src=list[i][0]};tryU(0)}
 function band(lo,hi){const ny=actx.sampleRate/2,n=fbin.length;const a=Math.max(1,Math.floor(lo/ny*n)),b=Math.min(n-1,Math.ceil(hi/ny*n));let s=0;for(let i=a;i<=b;i++)s+=fbin[i];return s/((b-a+1)*255)}
 function analyse(dt,now){
   A.beat=false;
@@ -325,7 +388,7 @@ function analyse(dt,now){
   const raw=[band(20,140),band(300,2500),band(4000,12000),band(20,16000)],keys=['b','m','h','e'];
   raw.forEach((v,j)=>{A.pk[j]=Math.max(A.pk[j]*Math.pow(.93,dt),v);const nv=Math.min(1,v/Math.max(A.pk[j],.12));const tg=j===0?nv*nv:nv;const k=keys[j];A[k]+=(tg-A[k])*Math.min(1,dt*(tg>A[k]?18:6))});
   const bb=raw[0];A.bAvg+=(bb-A.bAvg)*Math.min(1,dt*2.5);
-  if(!audio.paused&&bb>A.bAvg*1.18+.02&&bb>.25&&now-A.last>.27){A.beat=true;A.last=now;A.k=1}
+  if(!M.paused()&&bb>A.bAvg*1.18+.02&&bb>.25&&now-A.last>.27){A.beat=true;A.last=now;A.k=1}
   A.k*=Math.exp(-dt*5);
 }
 
@@ -421,7 +484,7 @@ async function searchLyrics(){
   try{results=await (await fetch(base+new URLSearchParams(a?{track_name:t,artist_name:a}:{q:t}))).json();
     if(!results.length)results=await (await fetch(base+new URLSearchParams({q:(a+' '+t).trim()}))).json();
   }catch(e){lstat('Nu pot contacta lrclib.net ('+e.message+'). Lipește versurile manual.');return}
-  const d=audio.duration||0;
+  const d=M.d();
   const score=r=>(r.syncedLyrics?1000:r.plainLyrics?500:0)-(d&&r.duration?Math.abs(r.duration-d)*4:0);
   results.sort((x,y)=>score(y)-score(x));results=results.slice(0,12);
   const sel=$('lyrResults');
@@ -439,12 +502,12 @@ function pick(i){const r=results[i];if(!r)return;
 function startSync(){
   const txt=$('lyrText').value.replace(/\[[^\]]*\]/g,'');const lines=txt.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
   if(!lines.length){lstat('Lipește întâi versurile (text simplu) în căsuță.');return}
-  if(!audio.src){lstat('Încarcă întâi piesa.');return}
+  if(!M.has()){lstat('Încarcă întâi piesa.');return}
   setLyrics(lines.map(text=>({t:null,text})));syncing=true;syncIdx=0;$('tapbox').classList.add('show');updTap();
-  audio.currentTime=0;playAudio();
+  M.seek(0);M.play();
 }
 function updTap(){$('tapNext').textContent=syncIdx<lyr.length?`${syncIdx+1}/${lyr.length}: ${lyr[syncIdx].text}`:'Toate rândurile sunt marcate.'}
-function tap(){if(!syncing||syncIdx>=lyr.length)return;lyr[syncIdx].t=Math.max(0,audio.currentTime-.12);syncIdx++;setLyrics(lyr);updTap();if(syncIdx>=lyr.length)endSync()}
+function tap(){if(!syncing||syncIdx>=lyr.length)return;lyr[syncIdx].t=Math.max(0,M.t()-.12);syncIdx++;setLyrics(lyr);updTap();if(syncIdx>=lyr.length)endSync()}
 function untap(){if(!syncing||!syncIdx)return;syncIdx--;lyr[syncIdx].t=null;setLyrics(lyr);updTap()}
 function endSync(){syncing=false;$('tapbox').classList.remove('show');$('lyrText').value=toLRC(lyr);setLyrics(parseLRC($('lyrText').value));lstat(`Sincronizare salvată (${timed.length} rânduri) — textul LRC e în căsuță, poți să-l păstrezi.`)}
 
@@ -469,8 +532,8 @@ async function readID3(file){
   }return o;
 }
 function cleanTitle(s){return s.replace(/\s*\[[A-Za-z0-9_-]{11}\]\s*$/,'').replace(/\s*[\(\[][^\)\]]*(official|video|lyric|audio|visuali[sz]er|clip|remaster|hd|4k|videoclip|versuri)[^\)\]]*[\)\]]/gi,'').replace(/\s+/g,' ').trim()}
-function setCover(img){
-  const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');const s=Math.min(img.width,img.height);
+function setCover(img,inset=0){
+  const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');const s=Math.min(img.width,img.height*(1-2*inset));
   x.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,512,512);cover=c;hasCover=1;
   if(gl){gl.bindTexture(gl.TEXTURE_2D,coverTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)}
   const th=$('coverThumb').getContext('2d');th.drawImage(c,0,0,104,104);
@@ -483,7 +546,7 @@ async function handleFiles(files){
     if(f.type.startsWith('image/')){loadImageBlob(f);continue}
     if(n.endsWith('.lrc')||n.endsWith('.txt')){$('lyrText').value=await f.text();applyText();continue}
     if(f.type.startsWith('audio/')||f.type.startsWith('video/')||/\.(mp3|m4a|flac|wav|ogg|opus|webm|mp4|mkv|aac)$/.test(n)){
-      ensureAudio();if(objURL)URL.revokeObjectURL(objURL);objURL=URL.createObjectURL(f);audio.src=objURL;
+      switchKind('file');if(objURL)URL.revokeObjectURL(objURL);objURL=URL.createObjectURL(f);audio.src=objURL;
       hasCover=0;cover=null;$('coverThumb').getContext('2d').clearRect(0,0,104,104);
       let base=f.name.replace(/\.[^.]+$/,''),artist='',title=base;
       const m=cleanTitle(base).split(/\s+[-–—]\s+/);if(m.length>1){artist=m[0];title=m.slice(1).join(' - ')}else title=cleanTitle(base);
@@ -506,14 +569,12 @@ document.addEventListener('drop',e=>{if(e.dataTransfer.files.length)handleFiles(
 
 /* ---------------- Transport ---------------- */
 const fmt=s=>{s=Math.max(0,s|0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-async function playAudio(){ensureAudio();try{await actx.resume();await audio.play()}catch(e){console.warn(e)}}
-$('play').onclick=()=>{if(!audio.src)return drop.click();audio.paused?playAudio():audio.pause()};
-audio.onplay=()=>$('play').textContent='❚❚';audio.onpause=()=>$('play').textContent='▶';
-$('seek').oninput=e=>{if(audio.duration&&!recording)audio.currentTime=e.target.value/1000*audio.duration};
+$('play').onclick=()=>{if(!M.has())return drop.click();M.paused()?M.play():M.pause()};
+$('seek').oninput=e=>{const d=M.d();if(d&&!recording)M.seek(e.target.value/1000*d)};
 $('fs').onclick=()=>{const st=$('stage');document.fullscreenElement?document.exitFullscreen():st.requestFullscreen().catch(()=>{})};
 
 /* ---------------- Randare ---------------- */
-let T=0,D=0,last=performance.now()/1000,flash=0,lastSwitch=0;
+let lastPz=null,T=0,D=0,last=performance.now()/1000,flash=0,lastSwitch=0;
 function drawGL(){
   const s=SCENES[S.scene];if(!glOK||!s.prog)return false;
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fftTex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,2,gl.LUMINANCE,gl.UNSIGNED_BYTE,texData);
@@ -527,7 +588,7 @@ function drawGL(){
 function frame(){
   const now=performance.now()/1000,dt=Math.min(.1,Math.max(.001,now-last));last=now;T+=dt;
   analyse(dt,now);D+=dt*(.35+A.e*S.int*1.1+A.k*.5);
-  const ct=audio.currentTime||0,dur=audio.duration||0;
+  const ct=M.t(),dur=M.d();const pz=M.paused();if(pz!==lastPz){lastPz=pz;$('play').textContent=pz?'▶':'❚❚'}
   autoTick(ct);
   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,W,Hh);
   if(drawGL()){const z=1+A.k*.035*S.zoom*S.int,j=A.k*S.zoom*5*sc;ctx.drawImage(glc,(W-W*z)/2+(Math.random()-.5)*j,(Hh-Hh*z)/2+(Math.random()-.5)*j,W*z,Hh*z)}
@@ -544,7 +605,7 @@ function frame(){
   if(recording){const endT=recLimit||dur;$('recProg').style.width=(clamp(ct/endT)*100)+'%';$('recInfo').textContent=`Înregistrez… ${fmt(ct)} / ${fmt(endT)} — nu închide tabul.`;if(recLimit&&ct>=recLimit)stopRec()}
 }
 let autoLast=0;
-function autoTick(ct){if(!S.auto||audio.paused)return;if(ct<autoLast)autoLast=ct;if(A.beat&&ct-autoLast>16){autoLast=ct;let n;do{n=Math.floor(Math.random()*SCENES.length)}while(n===S.scene&&SCENES.length>1);setScene(n);flash=1}}
+function autoTick(ct){if(!S.auto||M.paused())return;if(ct<autoLast)autoLast=ct;if(A.beat&&ct-autoLast>16){autoLast=ct;let n;do{n=Math.floor(Math.random()*SCENES.length)}while(n===S.scene&&SCENES.length>1);setScene(n);flash=1}}
 function drawTitle(ct){
   const a=ease((ct-.4)/.8)*(1-clamp((ct-6)/1.2));if(a<=0)return;
   const x0=W*.06,y=S.lpos==='b'?Hh*.16:Hh*.84,cs=Math.min(W,Hh)*.12,slide=(1-ease((ct-.4)/.9))*40*sc;
@@ -564,11 +625,14 @@ let rec,chunks=[],recording=false,recLimit=0,recMime='';
 function pickMime(){const c=['video/mp4;codecs=avc1.640033,mp4a.40.2','video/mp4;codecs=avc1.4d0033,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   return c.find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||''}
 async function startRec(limit){
-  if(!audio.src){drop.click();return}if(recording)return stopRec();
+  if(!M.has()){drop.click();return}if(recording)return stopRec();
+  if(M.kind==='yt'&&!ytNode){const ok=await captureTab();if(!ok){$('recInfo').textContent='Pentru export din YouTube trebuie partajat sunetul tabului.';return}}
   if(!window.MediaRecorder||!out.captureStream){$('recInfo').textContent='Browserul nu suportă exportul. Folosește Chrome sau Edge.';return}
   ensureAudio();await actx.resume();
   recMime=pickMime();recLimit=limit||0;
-  audio.pause();audio.currentTime=0;await new Promise(r=>{if(audio.readyState>=2&&audio.currentTime===0)r();else audio.addEventListener('seeked',r,{once:true});setTimeout(r,800)});
+  M.pause();M.seek(0);
+  if(M.kind==='yt')await new Promise(r=>setTimeout(r,900));
+  else await new Promise(r=>{if(audio.readyState>=2&&audio.currentTime===0)r();else audio.addEventListener('seeked',r,{once:true});setTimeout(r,800)});
   parts.length=0;A.k=0;autoLast=0;
   const fps=+S.fps,px=W*Hh,vbr=Math.round(px*fps*.12*(+S.qual));
   const stream=new MediaStream([...out.captureStream(fps).getVideoTracks(),...dest.stream.getAudioTracks()]);
@@ -580,12 +644,12 @@ async function startRec(limit){
     $('recInfo').textContent=`Gata! ${ext.toUpperCase()} · ${(blob.size/1048576).toFixed(1)} MB`+(ext==='webm'?' · pentru MP4 rulează: python yt2mp3.py --fix "fișier.webm"':'');
     setRecUI(false)};
   rec.start(1000);recording=true;setRecUI(true);
-  setTimeout(()=>playAudio(),150);
+  setTimeout(()=>M.play(),150);
 }
-function stopRec(){if(!recording)return;recording=false;audio.pause();try{rec.stop()}catch(e){}}
+function stopRec(){if(!recording)return;recording=false;M.pause();try{rec.stop()}catch(e){}}
 function setRecUI(on){$('recBtn').textContent=on?'■ Oprește exportul':'● Exportă toată piesa';$('recBtn').classList.toggle('on',on);
   ['res','aspect','fps','qual','recTest'].forEach(id=>$(id).disabled=on);if(!on)$('recProg').style.width='0'}
-audio.addEventListener('ended',()=>{if(recording)setTimeout(stopRec,300)});
+audio.addEventListener('ended',()=>{if(recording&&M.kind==='file')setTimeout(stopRec,300)});
 $('recBtn').onclick=()=>recording?stopRec():startRec(0);
 $('recTest').onclick=()=>startRec(15);
 
@@ -604,6 +668,8 @@ loadFont();if(document.fonts)['900 20px Montserrat','20px "Bebas Neue"','italic 
 $('lyrSearch').onclick=searchLyrics;$('lyrResults').onchange=e=>pick(+e.target.value);
 $('lyrApply').onclick=applyText;$('lyrSync').onclick=startSync;$('lyrClear').onclick=()=>{setLyrics([]);$('lyrText').value='';lstat('Fără versuri.')};
 $('tapBtn').onclick=tap;$('tapUndo').onclick=untap;$('tapDone').onclick=endSync;
+$('ytLoad').onclick=loadYT;$('ytUrl').addEventListener('keydown',e=>{if(e.key==='Enter')loadYT()});
+$('ytCap').onclick=()=>captureTab().then(ok=>ok&&ystat('Sunet conectat ✓'));
 $('ytUrl').oninput=e=>$('ytCmd').textContent=`python yt2mp3.py "${e.target.value.trim()||'LINK'}"`;
 $('ytCopy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText($('ytCmd').textContent).then(()=>$('ytCopy').textContent='Copiat ✓').catch(()=>{});
 document.addEventListener('keydown',e=>{
@@ -613,8 +679,8 @@ document.addEventListener('keydown',e=>{
   else if(/^Digit[1-9]$/.test(e.code)){setScene(+e.code.slice(5)-1);flash=.6}
   else if(e.code==='KeyF')$('fs').click();
   else if(e.code==='KeyA'){S.auto=!S.auto;$('auto').checked=S.auto;save()}
-  else if(e.code==='ArrowRight'&&!recording)audio.currentTime=Math.min((audio.duration||0),audio.currentTime+5);
-  else if(e.code==='ArrowLeft'&&!recording)audio.currentTime=Math.max(0,audio.currentTime-5);
+  else if(e.code==='ArrowRight'&&!recording&&M.has())M.seek(Math.min(M.d(),M.t()+5));
+  else if(e.code==='ArrowLeft'&&!recording&&M.has())M.seek(Math.max(0,M.t()-5));
 });
 resize();setScene(S.scene);requestAnimationFrame(loop);
 window.__viz={S,A,SCENES,setScene,setLyrics,parseLRC};
