@@ -1,6 +1,7 @@
 // Proxy HLS pentru TV România Live + subtitrări YouTube pentru Visualizer Studio — Cloudflare Worker (gratuit)
 //   ?url=...            -> proxy pentru stream-uri TV
 //   ?yt=ID_VIDEO&lang=ro -> subtitrările videoclipului YouTube (JSON), folosite ca versuri sincronizate
+//   ?ytaudio=ID_VIDEO    -> sunetul videoclipului (fără partajarea tabului în browser)
 // Rezolvă: CORS, stream-uri http pe pagini https, Referer / User-Agent cerute de unele canale.
 //
 // IMPORTANT: pune aici adresa site-ului tău, ca proxy-ul să nu poată fi folosit de alții.
@@ -32,6 +33,8 @@ export default {
     const self = new URL(req.url);
     const yt = self.searchParams.get("yt");
     if (yt) return ytCaptions(yt, self.searchParams.get("lang"));
+    const ya = self.searchParams.get("ytaudio");
+    if (ya) return ytAudio(ya, req);
     const target = self.searchParams.get("url");
     if (!target) return new Response("Proxy TV funcționează", { headers: CORS });
 
@@ -166,4 +169,49 @@ async function ytCaptions(id, lang) {
     } catch (e) { tried.push(`${c.name}: ${e.message}`); }
   }
   return json({ error: "YouTube nu a dat subtitrările pentru acest videoclip", tried }, 404);
+}
+
+async function ytPlayer(id, c) {
+  const r = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json", "User-Agent": c.ua, "Origin": "https://www.youtube.com",
+      "X-YouTube-Client-Name": String(c.id), "X-YouTube-Client-Version": c.version, "Cookie": "SOCS=CAI; CONSENT=YES+",
+    },
+    body: JSON.stringify({
+      context: { client: { clientName: c.name, clientVersion: c.version, hl: "en", gl: "US", ...c.extra } },
+      videoId: id, contentCheckOk: true, racyCheckOk: true,
+    }),
+  });
+  return r.json();
+}
+
+// Sunetul videoclipului, ca fișier audio (m4a/webm) cu CORS — aplicația îl tratează ca pe un MP3.
+async function ytAudio(id, req) {
+  if (!/^[\w-]{11}$/.test(id)) return json({ error: "ID video invalid" }, 400);
+  const tried = [];
+  for (const c of YT_CLIENTS) {
+    if (c.name === "WEB") continue; // linkurile clientului web sunt criptate
+    try {
+      const j = await ytPlayer(id, c);
+      const st = j?.playabilityStatus?.status;
+      const fmts = (j?.streamingData?.adaptiveFormats || []).filter((f) => f.url && /^audio\//.test(f.mimeType || ""));
+      tried.push(`${c.name}: ${st}, ${fmts.length} formate audio`);
+      if (!fmts.length) continue;
+      fmts.sort((a, b) => (a.itag === 140 ? -1 : b.itag === 140 ? 1 : (b.bitrate || 0) - (a.bitrate || 0)));
+      for (const f of fmts.slice(0, 3)) {
+        const h = { "User-Agent": c.ua };
+        const range = req.headers.get("Range");
+        if (range) h.Range = range;
+        const r = await fetch(f.url, { headers: h });
+        if (!(r.ok || r.status === 206)) { tried.push(`${c.name} itag ${f.itag}: ${r.status}`); continue; }
+        const out = new Headers({ ...CORS, "Content-Type": (f.mimeType || "audio/mp4").split(";")[0], "Accept-Ranges": "bytes", "Cache-Control": "no-store",
+          "X-Title": encodeURIComponent(j?.videoDetails?.title || ""), "X-Author": encodeURIComponent(j?.videoDetails?.author || ""),
+          "X-Length": String(j?.videoDetails?.lengthSeconds || "") });
+        for (const k of ["content-length", "content-range"]) { const v = r.headers.get(k); if (v) out.set(k, v); }
+        return new Response(r.body, { status: r.status, headers: out });
+      }
+    } catch (e) { tried.push(`${c.name}: ${e.message}`); }
+  }
+  return json({ error: "YouTube nu a dat sunetul pentru acest videoclip", tried }, 404);
 }
