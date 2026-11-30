@@ -73,7 +73,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
 </head>
 <body>
 <aside>
-  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v7</span></h1>
+  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v9</span></h1>
   <p class="sub">MP3 / video → vizualizer HD reactiv la muzică, cu versuri sincronizate.</p>
 
   <div class="sec">
@@ -86,7 +86,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
     <div class="ytrow"><input type="text" id="ytUrl" placeholder="sau lipește un link YouTube"><button class="pri" id="ytLoad">Încarcă</button></div>
     <div class="status" id="ytStatus"></div>
     <div class="row" style="margin-top:0"><span>Proxy subtitrări</span><input type="text" id="ytProxy" placeholder="https://tv-proxy.xxx.workers.dev" style="width:62%"></div>
-    <div id="ytBox" style="display:none"><div class="ytwrap"><div id="ytPlayer"></div></div><button id="ytCap" style="width:100%">Reconectează sunetul</button></div>
+    <div id="ytBox" style="display:none"><div class="ytwrap"><div id="ytPlayer"></div></div><div id="plBar" class="btns" style="display:none;align-items:center"><button id="plPrev" style="flex:0 0 auto">⏮</button><span id="plPos" class="mut" style="flex:1;text-align:center"></span><button id="plNext" style="flex:0 0 auto">⏭</button></div><button id="ytCap" style="width:100%">Reconectează sunetul</button></div>
     <details id="ytHelp"><summary>Cum merge cu YouTube? · versuri exacte</summary>
       <p class="mut">Videoclipul rulează în playerul de mai sus. La „Încarcă” Chrome te întreabă dacă partajezi <b>tabul acesta</b> — lasă bifat <b>„Partajează și sunetul tabului”</b>. Așa aplicația aude muzica, reacționează la ea și o înregistrează la export. Funcționează pe PC în Chrome/Edge. Reclamele YouTube s-ar înregistra și ele.</p>
       <p class="mut"><b>Versuri exacte direct în browser:</b> completează „Proxy subtitrări” cu adresa Cloudflare Worker-ului tău (același ca la TV România Live, actualizat cu noul <b>worker.js</b>). Aplicația ia atunci subtitrările videoclipului și le folosește ca versuri, cu timpii exacți.</p>
@@ -113,6 +113,10 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
 
   <div class="sec">
     <h2><i>3</i>Versuri</h2>
+    <div class="row" style="margin-top:0"><span>Afișează versurile</span><input type="checkbox" id="showLyr" checked></div>
+    <div class="two"><select id="trLang" aria-label="Traducere"><option value="">Fără traducere</option><option value="ro">Traducere: Română</option><option value="en">Traducere: English</option><option value="de">Traducere: Deutsch</option><option value="fr">Traducere: Français</option><option value="es">Traducere: Español</option><option value="it">Traducere: Italiano</option><option value="hu">Traducere: Magyar</option><option value="pt">Traducere: Português</option><option value="ru">Traducere: Русский</option><option value="uk">Traducere: Українська</option><option value="tr">Traducere: Türkçe</option><option value="pl">Traducere: Polski</option><option value="ja">Traducere: 日本語</option><option value="ko">Traducere: 한국어</option></select>
+      <select id="trMode" aria-label="Mod traducere"><option value="under">Sub versul original</option><option value="only">Doar traducerea</option></select></div>
+    <div class="status" id="trStatus"></div>
     <div class="btns"><button class="pri" id="lyrSearch">Caută versuri (LRCLIB)</button></div>
     <select id="lyrResults" style="display:none"></select>
     <div class="status" id="lyrStatus"></div>
@@ -335,7 +339,7 @@ gl_FragColor=vec4(col,1.);}`,['S','R','T','K','G','CA','CAM']);
 }
 
 /* ---------------- Stare & setări ---------------- */
-const S={scene:0,pal:'Curcubeu neon',hue:0,int:1,zoom:.6,parts:true,drift:true,auto:false,font:'mont',lstyle:'kara',lpos:'c',lsize:1,lcol:'#ffd84d',lyrOff:0,tcard:true,pbar:false,fades:true,wm:'',res:'1080',aspect:'16:9',fps:'60',qual:'1.8',ytProxy:'',trail:.55,glitch:.5,cam:.6,autosync:true};
+const S={scene:0,pal:'Curcubeu neon',hue:0,int:1,zoom:.6,parts:true,drift:true,auto:false,font:'mont',lstyle:'kara',lpos:'c',lsize:1,lcol:'#ffd84d',lyrOff:0,tcard:true,pbar:false,fades:true,wm:'',res:'1080',aspect:'16:9',fps:'60',qual:'1.8',ytProxy:'',showLyr:true,trLang:'',trMode:'under',trail:.55,glitch:.5,cam:.6,autosync:true};
 try{Object.assign(S,JSON.parse(localStorage.getItem('vizstudio')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('vizstudio',JSON.stringify(S))}catch(e){}};
 let cover=null,hasCover=0,lyr=[],timed=[],syncing=false,syncIdx=0;
@@ -375,6 +379,8 @@ function needSource(){
 function switchKind(k){ensureAudio();M.kind=k;
   if(k==='yt'){audio.pause();monitor.gain.value=0;if(ytNode){ytNode.connect(analyser);if(liveTap)ytNode.connect(liveTap.sp)}}
   else{if(ytReady)ytP.pauseVideo();monitor.gain.value=1;if(ytNode)ytNode.disconnect();$('ytBox').style.display='none'}}
+function ytList(u){const m=(u||'').match(/[?&]list=([A-Za-z0-9_-]{10,})/);return m?m[1]:null}
+function ytIdx(u){const m=(u||'').match(/[?&]index=(\d+)/);return m?Math.max(0,+m[1]-1):0}
 function ytId(u){u=u.trim();const m=u.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);return m?m[1]:(/^[A-Za-z0-9_-]{11}$/.test(u)?u:null)}
 let ytApi;
 function loadYTApi(){return ytApi||(ytApi=new Promise((res,rej)=>{if(window.YT&&YT.Player)return res();window.onYouTubeIframeAPIReady=res;setTimeout(()=>{if(!(window.YT&&YT.Player)){ytApi=null;rej(new Error('Playerul YouTube nu s-a încărcat (blocat de un adblocker/rețea?).'))}},12000);
@@ -404,21 +410,39 @@ async function fetchCaptions(id){const px=proxyURL();if(!px)return null;
   try{const r=await fetch(`${px}/?yt=${id}`);const j=await r.json();if(!r.ok||!j.data){console.warn('subtitrări',j);return{err:j.error||('HTTP '+r.status)}}
     const lrc=json3ToLRC(j.data,j.auto,`${j.lang}${j.auto?' auto':''}`);return(lrc.split('\n').length>2)?{lrc,auto:j.auto,lang:j.lang}:{err:'subtitrarea e goală'}}
   catch(e){return{err:'proxy-ul nu răspunde ('+e.message+')'}}}
+let curVid=null,wantVid=null,endTimer=0;
+function ytVid(){try{const v=ytP.getVideoData();return v&&v.video_id}catch(e){return null}}
+function newTrack(vid){
+  curVid=vid;if(recording)return;
+  setOff(0);resetSync();resetLive(0);
+  hasCover=0;cover=null;$('coverThumb').getContext('2d').clearRect(0,0,104,104);
+  setLyrics([]);$('lyrText').value='';$('lyrResults').style.display='none';lstat('');ytNeedMeta=true;results=[];
+  capP=fetchCaptions(vid);if(proxyURL())lstat('Iau subtitrările videoclipului…');
+  updPl();metaYT();
+}
+function updPl(){let pl=null,ix=-1;try{pl=ytP.getPlaylist();ix=ytP.getPlaylistIndex()}catch(e){}
+  const on=pl&&pl.length>1;$('plBar').style.display=on?'flex':'none';if(on)$('plPos').textContent=`Playlist: piesa ${ix+1} / ${pl.length}`}
+function ytState(e){
+  if(wantVid&&(e.data===1||e.data===5||e.data===-1)){try{const pl=ytP.getPlaylist();if(pl&&pl.length){const k=pl.indexOf(wantVid);wantVid=null;if(k>=0&&k!==ytP.getPlaylistIndex()){ytP.playVideoAt(k);return}}}catch(_){}}
+  clearTimeout(endTimer);
+  if(e.data===0&&!recording){endTimer=setTimeout(()=>{try{const pl=ytP.getPlaylist();if(ytP.getPlayerState()===0&&pl&&pl.length>1)ytP.nextVideo()}catch(_){}},1500)}
+  const vid=ytVid();if(vid&&vid!==curVid&&(e.data===1||e.data===5||e.data===3||e.data===-1))newTrack(vid);
+  if(e.data===1||e.data===5||e.data===2)metaYT();
+  if(e.data===0&&recording)setTimeout(stopRec,300);
+}
 async function loadYT(){
-  const id=ytId($('ytUrl').value);if(!id){ystat('Link YouTube invalid.');return}
+  const url=$('ytUrl').value,id=ytId(url),list=ytList(url);if(!id&&!list){ystat('Link YouTube invalid.');return}
   if(recording)return;
   const ok=await captureTab();
-  ystat('Încarc videoclipul…');
+  ystat(list?'Încarc playlistul…':'Încarc videoclipul…');
   try{await loadYTApi()}catch(e){ystat(e.message);return}
-  setOff(0);resetSync();resetLive(0);switchKind('yt');$('ytHelp').open=true;$('ytBox').style.display='block';$('hint').style.display='none';
-  hasCover=0;cover=null;$('coverThumb').getContext('2d').clearRect(0,0,104,104);
-  setLyrics([]);$('lyrText').value='';$('lyrResults').style.display='none';lstat('');ytNeedMeta=true;
-  capP=fetchCaptions(id);if(proxyURL())lstat('Iau subtitrările videoclipului…');
-  if(ytP&&ytReady){ytP.loadVideoById(id)}
-  else{ytP=new YT.Player('ytPlayer',{videoId:id,playerVars:{playsinline:1,rel:0,autoplay:1},events:{
+  switchKind('yt');$('ytHelp').open=true;$('ytBox').style.display='block';$('hint').style.display='none';curVid=null;wantVid=list&&id?id:null;
+  if(ytP&&ytReady){if(list)ytP.loadPlaylist({list,listType:'playlist',index:ytIdx(url)});else ytP.loadVideoById(id)}
+  else{const pv={playsinline:1,rel:0,autoplay:1};if(list){pv.listType='playlist';pv.list=list;if(!id)pv.index=ytIdx(url)}
+    ytP=new YT.Player('ytPlayer',{...(id&&!list?{videoId:id}:{}),playerVars:pv,events:{
     onReady:()=>{ytReady=true;ytP.playVideo()},
-    onStateChange:e=>{if(e.data===1||e.data===5||e.data===2)metaYT();if(e.data===0&&recording)setTimeout(stopRec,300)},
-    onError:e=>ystat('YouTube nu permite redarea acestui video în alte site-uri (cod '+e.data+'). Folosește yt2mp3.py pentru el.')}})}
+    onStateChange:ytState,
+    onError:e=>{ystat('YouTube nu permite redarea acestui video în alte site-uri (cod '+e.data+').');try{if(ytP.getPlaylist()&&ytP.getPlaylist().length>1)setTimeout(()=>ytP.nextVideo(),1500)}catch(_){}}}})}
   ystat(ok?'Sunet conectat ✓ — vizualizarea urmărește videoclipul.':'Videoclipul merge, dar fără sunet captat vizualizarea nu reacționează. Apasă „Reconectează sunetul”.');
 }
 function metaYT(){if(!ytNeedMeta||!ytP.getVideoData)return;const v=ytP.getVideoData();if(!v||!v.title)return;ytNeedMeta=false;
@@ -517,25 +541,29 @@ function charProg(text,wr,age,er){const ws=text.split(' '),total=text.length||1;
   return clamp(pos/total)}
 function outLat(){return(recording||!actx)?0:(actx.outputLatency||actx.baseLatency||0)}
 function drawLyrics(ct){
+  if(!S.showLyr)return;
   if(M.kind==='yt'&&!syncedOK&&lyrSource!=='yt'&&!syncing)return;
   ct-=outLat();
   if(!timed.length)return;
+  const only=S.trMode==='only',disp=l=>(only&&trOf(l))||l.text;
   const t=ct+S.lyrOff,i=lineAt(t),base=Math.min(W,Hh)*.062*S.lsize;
-  const yc=S.lpos==='c'?Hh*.5:S.lpos==='b'?Hh*.8:Hh*.2;
+  const yc=S.lpos==='c'?Hh*.5:S.lpos==='b'?Hh*.75:Hh*.2;
   const nextL=timed[i+1];
-  if(i<0){if(nextL&&nextL.t-t<3)drawText(nextL.text,base*.6,yc,.5*(1-(nextL.t-t)/3),0,'plain',false);return}
-  const L=timed[i],age=t-L.t,dur=nextL?nextL.t-L.t:5;
+  if(i<0){if(nextL&&nextL.t-t<3)drawText(disp(nextL),base*.6,yc,.5*(1-(nextL.t-t)/3),0,'plain',false);return}
+  const L=timed[i],age=t-L.t,dur=nextL?nextL.t-L.t:5,txt=disp(L),isTr=txt!==L.text;
   let alpha=ease(age/.28);
   const hold=Math.max(6,L.text.length*.12);
   if(age>hold&&(!nextL||dur>hold+1))alpha*=1-clamp((age-hold)/.6);
   if(!L.text.trim())alpha=0;
-  if(age<.3&&timed[i-1]&&timed[i-1].text.trim()){const k=ease(age/.3);drawText(timed[i-1].text,base*(1-.35*k),yc-base*2.2*k,Math.pow(1-k,2)*.8,1,S.lstyle==='kara'?'kara':'plain',S.lstyle==='kara')}
+  if(age<.3&&timed[i-1]&&timed[i-1].text.trim()){const k=ease(age/.3);drawText(disp(timed[i-1]),base*(1-.35*k),yc-base*2.2*k,Math.pow(1-k,2)*.8,1,S.lstyle==='kara'?'kara':'plain',S.lstyle==='kara')}
   if(alpha>0.01){
-    const fillDur=L.er||Math.min(dur*.92,Math.max(1.1,L.text.length*.075)),wr=L.wr||estWR(L.text,fillDur);
+    const fillDur=L.er||Math.min(dur*.92,Math.max(1.1,L.text.length*.075)),wr=(!isTr&&L.wr)||estWR(txt,fillDur);
     const rise=(1-ease(age/.35))*base*.35,beat=1+A.k*.03*S.int;
     ctx.save();ctx.translate(W/2,yc+rise);ctx.scale(beat,beat);ctx.translate(-W/2,-yc);
-    const h=drawText(L.text,base,yc,alpha,charProg(L.text,wr,age,fillDur),S.lstyle,true,age,fillDur,wr);ctx.restore();
-    if(nextL&&nextL.text.trim()&&nextL.t-t<dur)drawText(nextL.text,base*.5,yc+h/2+base*.75,alpha*.45,0,'plain',false);
+    let h=drawText(txt,base,yc,alpha,charProg(txt,wr,age,fillDur),S.lstyle,true,age,fillDur,wr);ctx.restore();
+    const tr=!only&&trOf(L);
+    if(tr){const hs=base*.56,y2=yc+h/2+hs*.75;ctx.save();ctx.globalAlpha=1;drawText(tr,hs,y2,alpha*.92*ease(age/.4),1,'plain',false);ctx.restore();h+=hs*1.5}
+    if(nextL&&nextL.text.trim()&&nextL.t-t<dur)drawText(disp(nextL),base*.5,yc+h/2+base*.75,alpha*.45,0,'plain',false);
   }
 }
 function parseLRC(txt){const outL=[];for(const raw of txt.split(/\r?\n/)){const tags=[...raw.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];if(!tags.length)continue;
@@ -545,8 +573,27 @@ function parseLRC(txt){const outL=[];for(const raw of txt.split(/\r?\n/)){const 
   for(const m of tags){const t=+m[1]*60+parseFloat(m[2].replace(':','.'));outL.push(wabs?{t,text,wr:wabs.map(x=>Math.max(0,x-t)),wfix:1}:{t,text})}}return outL.sort((a,b)=>a.t-b.t)}
 const fmtLRC=t=>{const m=Math.floor(t/60),s=t-m*60;return `[${String(m).padStart(2,'0')}:${s.toFixed(2).padStart(5,'0')}]`};
 const toLRC=L=>L.filter(l=>l.t!=null).map(l=>fmtLRC(l.t)+' '+l.text).join('\n');
+let trMap=new Map(),trFor='',trTimer=0,trBusy=0;
+const trKey=(lang,x)=>lang+'|'+x;
+async function gtxFetch(u){try{const r=await fetch(u);if(r.ok)return await r.json()}catch(e){}
+  const px=proxyURL();if(!px)throw new Error('traducătorul nu răspunde direct și nu e setat un proxy');const r=await fetch(`${px}/?url=${encodeURIComponent(u)}`);return await r.json()}
+async function gtx(texts,tl){const out=[];let batch=[],len=0;
+  const run=async b=>{const u=`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${tl}&dt=t&q=${encodeURIComponent(b.join('\n'))}`;
+    const j=await gtxFetch(u);const t=(j&&j[0]||[]).map(x=>x[0]||'').join('').split('\n').map(x=>x.trim());
+    if(t.length===b.length)out.push(...t);else for(const x of b){const j1=await gtxFetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${tl}&dt=t&q=${encodeURIComponent(x)}`);out.push((j1&&j1[0]||[]).map(y=>y[0]||'').join('').trim())}};
+  for(const x of texts){if(len+x.length>1400&&batch.length){await run(batch);batch=[];len=0}batch.push(x);len+=x.length+1}
+  if(batch.length)await run(batch);return out}
+function translateLyrics(){clearTimeout(trTimer);trTimer=setTimeout(async()=>{
+  const tl=S.trLang,my=++trBusy;if(!tl){$('trStatus').textContent='';trFor='';return}
+  const todo=[...new Set(base.map(l=>l.text).filter(x=>x&&!trMap.has(trKey(tl,x))))];
+  if(!base.length){$('trStatus').textContent='';return}
+  if(todo.length){$('trStatus').textContent='Traduc versurile…';
+    try{const res=await gtx(todo,tl);if(my!==trBusy)return;todo.forEach((x,i)=>trMap.set(trKey(tl,x),res[i]||''))}
+    catch(e){if(my===trBusy)$('trStatus').textContent='Nu am putut traduce: '+e.message;return}}
+  trFor=tl;$('trStatus').textContent=`✓ Versuri traduse (${$('trLang').selectedOptions[0].textContent.replace('Traducere: ','')}).`},350)}
+const trOf=l=>(S.trLang&&trFor===S.trLang&&l&&l.text)?(trMap.get(trKey(S.trLang,l.text))||''):'';
 let base=[];
-function setLyrics(L){lyr=L;for(const l of lyr)l.text=(l.text||'').replace(/\s+/g,' ').trim();base=lyr.filter(l=>l.t!=null).sort((a,b)=>a.t-b.t).map(l=>({...l}));timed=base.map(l=>({...l}))}
+function setLyrics(L){lyr=L;for(const l of lyr)l.text=(l.text||'').replace(/\s+/g,' ').trim();base=lyr.filter(l=>l.t!=null).sort((a,b)=>a.t-b.t).map(l=>({...l}));timed=base.map(l=>({...l}));if(S.trLang)translateLyrics()}
 function applyText(){const txt=$('lyrText').value;lyrSource='text';curPick=-1;
   if(/\[\d+:\d+/.test(txt)){setLyrics(parseLRC(txt));lstat(`${timed.length} rânduri sincronizate încărcate.`)}
   else{const lines=txt.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);setLyrics(lines.map(text=>({t:null,text})));lstat(lines.length?`${lines.length} rânduri fără timp — apasă „Sincronizare manuală”.`:'Fără versuri.')}}
@@ -602,6 +649,27 @@ function derive(F){const n=F.mid.length,e=new Float32Array(n);
   const n5=Math.floor(n/5),m5=new Float32Array(n5),s5=new Float32Array(n5);
   for(let k=0;k<n5;k++){let a=0,b=0,c=0;for(let j=k*5;j<k*5+5;j++){const x=F.mid[j];if(x===x){a+=x;b+=F.side[j];c++}}m5[k]=c?a/c:NaN;s5[k]=c?b/c:NaN}
   return{e,sus,v50:makeFeat(m5,s5)}}
+function blockOffsets(D,B,off){
+  const e=D.e,n=e.length,res=new Array(B.length).fill(off),idx=[];B.forEach((l,i)=>{if(l.text)idx.push(i)});
+  if(idx.length<4)return res;
+  const C=[];for(let o=off-30;o<=off+5+1e-9;o+=.1)C.push(o);const K=C.length;let c0=0;for(let c=0;c<K;c++)if(Math.abs(C[c]-off)<Math.abs(C[c0]-off))c0=c;
+  const dEnd=i=>{const l=B[i],nx=B[i+1]?B[i+1].t:l.t+8;return Math.min(nx-.1,l.t+Math.min(8,Math.max(1.2,l.text.length*.075+.6)))};
+  const em=idx.map(i=>{const a=B[i].t-1,b=dEnd(i)+1,st=.02,L=Math.ceil((b-a)/st),m=new Uint8Array(L),s0=Math.floor(1/st),s1=Math.min(L,Math.ceil((dEnd(i)-a)/st));for(let j=s0;j<s1;j++)m[j]=1;
+    const row=new Float32Array(K);
+    for(let c=0;c<K;c++){let N=0,sx=0,sxx=0,sy=0,sxy=0;for(let j=0;j<L;j++){const k=Math.round((a+j*st-C[c])/H10);if(k<0||k>=n)continue;const x=e[k];if(x!==x)continue;N++;sx+=x;sxx+=x*x;if(m[j]){sy++;sxy+=x}}
+      if(N<L*.8||sy<5||sy>N-5)continue;const den=Math.sqrt((N*sxx-sx*sx)*(N*sy-sy*sy));row[c]=den>0?(N*sxy-sx*sy)/den:0}
+    return row});
+  const lam=1,N=idx.length;let dp=new Float32Array(K);for(let c=0;c<K;c++)dp[c]=em[0][c]-(c===c0?0:lam*.5);
+  const bk=[];
+  for(let q=1;q<N;q++){let mx=-1e9,mi=0;for(let c=0;c<K;c++)if(dp[c]>mx){mx=dp[c];mi=c}
+    const nd=new Float32Array(K),nb=new Int16Array(K);
+    for(let c=0;c<K;c++){const stay=dp[c],sw=mx-lam;if(stay>=sw){nd[c]=stay+em[q][c];nb[c]=c}else{nd[c]=sw+em[q][c];nb[c]=mi}}
+    bk.push(nb);dp=nd}
+  let c=0;for(let k=1;k<K;k++)if(dp[k]>dp[c])c=k;
+  const path=new Array(N);path[N-1]=c;for(let q=N-2;q>=0;q--){c=bk[q][c];path[q]=c}
+  idx.forEach((i,q)=>{res[i]=Math.abs(C[path[q]]-off)<1?off:C[path[q]]});
+  for(let i=B.length-2;i>=0;i--)if(!B[i].text)res[i]=res[i+1];
+  return res}
 function refineLines(D,B,off){
   const sus=D.sus,e=D.e,n=sus.length,at=tm=>{const k=Math.round(tm/H10);return(k>=0&&k<n)?sus[k]:NaN};
   const vals=[];for(let k=0;k<n;k+=3){const x=sus[k];if(x>0)vals.push(x)}if(vals.length<80)return null;vals.sort((a,b)=>a-b);const thr=vals[Math.floor(vals.length*.85)];
@@ -609,11 +677,11 @@ function refineLines(D,B,off){
   for(let q=0;q<=120;q++){const d=q%2?(q+1)/2:-q/2;let sm=0,c=0;
     for(const l of lines){const tm=l.t-off-d*H10;let mx=0,ok=false;for(let r=-4;r<=4;r++){const v=at(tm+r*H10);if(v===v){ok=true;if(v>mx)mx=v}}if(ok){sm+=mx;c++}}
     if(c>=4&&sm/c>bestS*1.0001){bestS=sm/c;bestD=d}}
-  const off2=off+bestD*H10,out=B.map(l=>({...l}));let prev=-1e9,snapped=0;
-  for(let i=0;i<out.length;i++){const l=out[i];if(!l.text){prev=l.t-off2;continue}
-    const tm=l.t-off2;let pk=null,pv=0;for(let r=-45;r<=45;r++){const v=at(tm+r*H10);if(v===v&&v>pv*1.0001+(Math.abs(r)>12?thr*.15:0)){pv=v;pk=r}}
+  const off2=off+bestD*H10,out=B.map(l=>({...l})),bo=blockOffsets(D,B,off2);let prev=-1e9,snapped=0;
+  for(let i=0;i<out.length;i++){const l=out[i];if(!l.text){l.t=l.t-bo[i]+off2;prev=l.t-off2;continue}
+    const tm=l.t-bo[i];let pk=null,pv=0;for(let r=-45;r<=45;r++){const v=at(tm+r*H10);if(v===v&&v>pv*1.0001+(Math.abs(r)>12?thr*.15:0)){pv=v;pk=r}}
     let st=tm;if(pk!==null&&pv>=thr){st=tm+pk*H10;snapped++}st=Math.max(st,prev+.15);prev=st;l.t=st+off2;
-    const nx=(B[i+1]?B[i+1].t-off2:tm+8)-.05,k0=Math.round(st/H10),k1=Math.min(n,Math.round(nx/H10));if(k1-k0<20||e[k0]!==e[k0])continue;
+    const nx=(B[i+1]?B[i+1].t-bo[i+1]:tm+8)-.05,k0=Math.round(st/H10),k1=Math.min(n,Math.round(nx/H10));if(k1-k0<20||e[k0]!==e[k0])continue;
     const seg=[];for(let k=Math.max(0,k0-150);k<k1;k++){const x=e[k];if(x===x)seg.push(x)}seg.sort((a,b)=>a-b);
     let emx=-9;for(let k=k0;k<k1;k++){const x=e[k];if(x===x&&x>emx)emx=x}const flo=seg[Math.floor(seg.length*.15)]??emx-1,eth=flo+.45*(emx-flo);
     let kend=k0+20,run=0;for(let k=k0;k<k1;k++){const x=e[k];if(x===x&&x>eth){run++;if(run>=15)kend=k}else run=0}
@@ -647,7 +715,7 @@ function liveSample(){
   for(let j=from;j<=i;j++){if(liveMid[j]!==liveMid[j])liveN++;liveMid[j]=mv;liveSide[j]=sv}
   liveLast=i;
   if(S.autosync&&!userOff&&timed.length&&liveN>=2500&&liveN-lastAlignN>=(lockZ?3000:800)){lastAlignN=liveN;autoAlign()}
-  else if(cOff!==null&&!userOff&&!aligning&&liveN-lastRefN>=200){lastRefN=liveN;liveRefine()}
+  else if(cOff!==null&&!userOff&&!aligning&&liveN-lastRefN>=400){lastRefN=liveN;liveRefine()}
 }
 function liveRefine(){const D=derive({mid:liveMid,side:liveSide});const R=refineLines(D,base,cOff);if(R&&!userOff){timed=R.lines;setOff(R.off)}}
 setInterval(liveSample,50);
@@ -881,10 +949,10 @@ function setScene(i){if(i<0||i>=SCENES.length)return;S.scene=i;save();[...$('sce
 SCENES.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML=`${s.name}<small>${s.err?'eroare':s.tag}</small>`;b.onclick=()=>setScene(i);$('scenes').appendChild(b)});
 Object.keys(PALS).forEach(k=>{const o=document.createElement('option');o.textContent=k;$('pal').appendChild(o)});
 if(!PALS[S.pal])S.pal='Curcubeu neon';
-const bind=[['pal','pal'],['hue','hue',1],['int','int',1],['zoom','zoom',1],['trail','trail',1],['glitch','glitch',1],['cam','cam',1],['autosync','autosync',2],['ytProxy','ytProxy'],['parts','parts',2],['drift','drift',2],['auto','auto',2],['font','font'],['lstyle','lstyle'],['lpos','lpos'],['lsize','lsize',1],['lcol','lcol'],['lyrOff','lyrOff',1],['tcard','tcard',2],['pbar','pbar',2],['fades','fades',2],['wm','wm'],['res','res'],['aspect','aspect'],['fps','fps'],['qual','qual']];
+const bind=[['pal','pal'],['hue','hue',1],['int','int',1],['zoom','zoom',1],['trail','trail',1],['glitch','glitch',1],['cam','cam',1],['autosync','autosync',2],['showLyr','showLyr',2],['trLang','trLang'],['trMode','trMode'],['ytProxy','ytProxy'],['parts','parts',2],['drift','drift',2],['auto','auto',2],['font','font'],['lstyle','lstyle'],['lpos','lpos'],['lsize','lsize',1],['lcol','lcol'],['lyrOff','lyrOff',1],['tcard','tcard',2],['pbar','pbar',2],['fades','fades',2],['wm','wm'],['res','res'],['aspect','aspect'],['fps','fps'],['qual','qual']];
 bind.forEach(([id,k,t])=>{const el=$(id);if(t===2)el.checked=!!S[k];else el.value=S[k];
   el.addEventListener('input',()=>{S[k]=t===2?el.checked:t===1?+el.value:el.value;save();
-    if(id==='res'||id==='aspect')resize();if(id==='font')loadFont();if(id==='lyrOff')manualOff(+el.value);if(id==='autosync'&&el.checked){resetSync();autoAlign()}})});
+    if(id==='res'||id==='aspect')resize();if(id==='font')loadFont();if(id==='lyrOff')manualOff(+el.value);if(id==='trLang')translateLyrics();if(id==='autosync'&&el.checked){resetSync();autoAlign()}})});
 setOff(S.lyrOff);
 document.querySelectorAll('[data-off]').forEach(b=>b.onclick=()=>{const d=+b.dataset.off;manualOff(d?S.lyrOff+d:0)});
 $('resync').onclick=()=>{resetSync();if(M.kind==='yt'&&liveN<500)sstat('Ascult piesa ca să sincronizez singur versurile (~30s)…');autoAlign()};
@@ -894,7 +962,7 @@ loadFont();if(document.fonts)['900 20px Montserrat','20px "Bebas Neue"','italic 
 $('lyrSearch').onclick=searchLyrics;$('lyrResults').onchange=e=>pick(+e.target.value,true);
 $('lyrApply').onclick=()=>{applyText();if(timed.length)autoAlign()};$('lyrSync').onclick=startSync;$('lyrClear').onclick=()=>{setLyrics([]);$('lyrText').value='';lstat('Fără versuri.')};
 $('tapBtn').onclick=tap;$('tapUndo').onclick=untap;$('tapDone').onclick=endSync;
-$('ytLoad').onclick=loadYT;$('ytUrl').addEventListener('keydown',e=>{if(e.key==='Enter')loadYT()});
+$('ytLoad').onclick=loadYT;$('plPrev').onclick=()=>{if(ytReady&&!recording)ytP.previousVideo()};$('plNext').onclick=()=>{if(ytReady&&!recording)ytP.nextVideo()};$('ytUrl').addEventListener('keydown',e=>{if(e.key==='Enter')loadYT()});
 $('ytCap').onclick=()=>captureTab().then(ok=>ok&&ystat('Sunet conectat ✓'));
 $('ytUrl').oninput=e=>$('ytCmd').textContent=`python yt2mp3.py "${e.target.value.trim()||'LINK'}" --lrc`;
 $('ytCopy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText($('ytCmd').textContent).then(()=>$('ytCopy').textContent='Copiat ✓').catch(()=>{});
