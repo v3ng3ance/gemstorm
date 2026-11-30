@@ -73,7 +73,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
 </head>
 <body>
 <aside>
-  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v9</span></h1>
+  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v10</span></h1>
   <p class="sub">MP3 / video → vizualizer HD reactiv la muzică, cu versuri sincronizate.</p>
 
   <div class="sec">
@@ -109,6 +109,23 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
     <div class="row"><span>Mișcare cameră</span><input type="range" id="cam" min="0" max="1" step="0.05" value="0.6"></div>
     <div class="row"><span>Particule pe beat</span><input type="checkbox" id="parts" checked></div>
     <div class="row"><span>Nuanța curge în timp</span><input type="checkbox" id="drift" checked></div>
+    <details id="adv"><summary>Personalizare avansată</summary>
+      <div class="row"><span>Viteză animație</span><input type="range" id="speed" min="0.2" max="3" step="0.05" value="1"></div>
+      <div class="row"><span>Zoom scenă</span><input type="range" id="scl" min="0.4" max="2.5" step="0.05" value="1"></div>
+      <div class="row"><span>Sensibilitate bas</span><input type="range" id="sb" min="0" max="2.5" step="0.05" value="1"></div>
+      <div class="row"><span>Sensibilitate medii</span><input type="range" id="sm" min="0" max="2.5" step="0.05" value="1"></div>
+      <div class="row"><span>Sensibilitate înalte</span><input type="range" id="sh" min="0" max="2.5" step="0.05" value="1"></div>
+      <div class="row"><span>Oglindire</span><select id="mir" style="width:55%"><option value="0">Fără</option><option value="1">Stânga ↔ dreapta</option><option value="2">Sus ↕ jos</option><option value="3">4 colțuri</option><option value="4">Caleidoscop 6</option><option value="5">Caleidoscop 8</option><option value="6">Caleidoscop 12</option></select></div>
+      <div class="row"><span>Strălucire (bloom)</span><input type="range" id="glow" min="0" max="1.5" step="0.05" value="0.35"></div>
+      <div class="row"><span>Saturație</span><input type="range" id="sat" min="0" max="2" step="0.05" value="1.1"></div>
+      <div class="row"><span>Contrast</span><input type="range" id="con" min="0.6" max="1.6" step="0.05" value="1.05"></div>
+      <div class="row"><span>Vignetă</span><input type="range" id="vig" min="0" max="1" step="0.05" value="0.5"></div>
+      <div class="row"><span>Granulație film</span><input type="range" id="grain" min="0" max="1" step="0.05" value="0.3"></div>
+      <div class="row"><span>Linii TV (scanlines)</span><input type="checkbox" id="scan"></div>
+      <div class="btns"><button id="rnd">🎲 Aleator</button><button id="resetLook">Resetează aspectul</button></div>
+      <div class="two"><select id="presetSel"><option value="">Preseturi salvate…</option></select><button id="presetSave">Salvează preset</button></div>
+      <div class="btns" style="margin-top:0"><button id="presetDel">Șterge presetul ales</button></div>
+    </details>
   </div>
 
   <div class="sec">
@@ -175,7 +192,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
     <span id="time">0:00 / 0:00</span>
     <button id="fs" title="Ecran complet (F)">⛶</button>
   </div>
-  <div class="keys"><span><kbd>Spațiu</kbd> play / tap sincronizare</span><span><kbd>1</kbd>–<kbd>6</kbd> scene</span><span><kbd>A</kbd> auto-scene</span><span><kbd>M</kbd>/<kbd>N</kbd> aliniază versuri</span><span><kbd>[</kbd><kbd>]</kbd> decalaj</span><span><kbd>F</kbd> ecran complet</span><span><kbd>←</kbd><kbd>→</kbd> ±5s</span></div>
+  <div class="keys"><span><kbd>Spațiu</kbd> play / tap sincronizare</span><span><kbd>1</kbd>–<kbd>0</kbd> scene (<kbd>Shift</kbd>+cifră: 11–16)</span><span><kbd>R</kbd> aleator</span><span><kbd>A</kbd> auto-scene</span><span><kbd>M</kbd>/<kbd>N</kbd> aliniază versuri</span><span><kbd>[</kbd><kbd>]</kbd> decalaj</span><span><kbd>F</kbd> ecran complet</span><span><kbd>←</kbd><kbd>→</kbd> ±5s</span></div>
 </main>
 
 <audio id="audio" preload="auto"></audio>
@@ -189,7 +206,7 @@ const gl=glc.getContext('webgl',{antialias:false,alpha:false,premultipliedAlpha:
 
 /* ---------------- Shadere ---------------- */
 const HEAD=`precision highp float;
-uniform vec2 R;uniform float T,B,M,H,E,K,D,HUE,INT,HC;uniform vec3 PA,PB,PC,PD;uniform sampler2D F,C;
+uniform vec2 R;uniform float T,B,M,H,E,K,D,HUE,INT,HC,SCL;uniform vec3 PA,PB,PC,PD;uniform sampler2D F,C;
 #define PI 3.14159265
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -197,7 +214,9 @@ float fbm(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<5;
 vec3 pal(float t){return PA+PB*cos(6.28318*(PC*t+PD+HUE));}
 float spec(float x){return texture2D(F,vec2(clamp(x,0.,1.)*.99+.005,.25)).r;}
 float wave(float x){return texture2D(F,vec2(clamp(x,0.,1.),.75)).r*2.-1.;}
-vec2 uvc(){return (gl_FragCoord.xy-.5*R)/min(R.x,R.y);}
+vec2 uvc(){return (gl_FragCoord.xy-.5*R)/min(R.x,R.y)*SCL;}
+float sdSeg(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/(dot(ba,ba)+1e-6),0.,1.);return length(pa-ba*h);}
+vec2 h22(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
 `;
 const SCENES=[
 {name:'Nebuloasă',tag:'fum cosmic',fs:`void main(){vec2 p=uvc();float t=T*.04;p*=1.-K*.04*INT;
@@ -286,6 +305,76 @@ float s=spec(abs(uv.x-.5)*1.9);
 col+=pal(.8)*step(uv.y,s*.22*INT)*.18*(1.-uv.y*3.);
 col*=1.+K*INT*.25;
 gl_FragColor=vec4(col,1.);}`}
+,{name:'Plasmă',tag:'retro fluid',fs:`void main(){vec2 p=uvc()*3.;float t=T*.6;
+float v=sin(p.x+t)+sin(p.y*1.3-t*.8)+sin((p.x+p.y)*.7+t*1.3)+sin(length(p+vec2(sin(t*.5),cos(t*.4))*2.)*2.5-t*2.-B*INT*3.);
+v+=sin(length(p)*4.-D*2.)*M*INT;
+vec3 col=pal(v*.25+T*.02);col*=.55+.45*sin(v*3.14159+B*INT*2.);col*=.5+E*INT*.8;col+=K*INT*.12;
+gl_FragColor=vec4(col,1.);}`},
+{name:'Hiperspațiu',tag:'stele în viteză',fs:`void main(){vec2 p=uvc();float a=atan(p.y,p.x),r=length(p);vec3 col=vec3(0.);
+for(int i=0;i<3;i++){float fi=float(i);float N=70.+fi*45.;float sa=floor((a/6.28318+.5)*N);float hh=h21(vec2(sa,fi));
+float z=fract(hh*7.+D*(.22+fi*.1));float rr=z*z*1.7;float len=.02+.3*z*z*(.3+E*INT);
+float ang=(sa+.5)/N*6.28318-3.14159;float da=abs(mod(a-ang+3.14159,6.28318)-3.14159)*r;
+float ln=smoothstep(.003+z*.005,0.,da)*smoothstep(rr-len,rr,r)*smoothstep(rr+.01,rr,r);
+col+=pal(hh+fi*.2)*ln*(1.+H*INT*2.)*(.3+z*1.6);}
+col+=pal(.6)*exp(-r*4.)*(.12+B*INT*.45);col+=pal(.9)*exp(-r*18.)*K*INT;
+gl_FragColor=vec4(col,1.);}`},
+{name:'Auroră',tag:'lumini nordice',fs:`void main(){vec2 uv=gl_FragCoord.xy/R;vec2 p=uvc();vec3 col=mix(vec3(0.,.01,.04),vec3(.02,0.,.06),uv.y);
+vec2 sp=p*60.;col+=step(.993,h21(floor(sp)))*smoothstep(.4,0.,length(fract(sp)-.5))*.7*smoothstep(0.,.4,uv.y);
+for(int i=0;i<4;i++){float fi=float(i);float x=p.x*(1.+fi*.3)+fi*1.7;
+float y0=.05+fi*.08+.18*fbm(vec2(x*.8+T*.05*(1.+fi*.3),fi*3.))+spec(fract(abs(x)*.15))*.15*INT;
+float d=p.y-y0;float cur=exp(-max(d,0.)*(5.-M*INT*2.))*smoothstep(-.02,0.,d)*(.4+.6*fbm(vec2(x*6.,T*.3+fi)));
+col+=pal(.3+fi*.12+p.x*.1)*cur*(.25+E*INT*.7);}
+float m=-.32+.05*fbm(vec2(p.x*3.,1.));if(p.y<m)col=vec3(.004,.006,.01)+pal(.3)*.02;
+col+=pal(.3)*K*INT*.05;
+gl_FragColor=vec4(col,1.);}`},
+{name:'Lavă',tag:'bule care se unesc',fs:`void main(){vec2 p=uvc();float f=0.;
+for(int i=0;i<8;i++){float fi=float(i);vec2 c=vec2(sin(T*.3*(1.+fi*.13)+fi*2.1),cos(T*.27*(1.+fi*.11)+fi*1.3))*vec2(.75,.42);
+float r=.08+.06*spec(fi/8.*.6)*INT+B*INT*.03;f+=r*r/dot(p-c,p-c);}
+float m=smoothstep(.9,1.1,f),edge=smoothstep(.75,1.,f)-smoothstep(1.,1.25,f);
+vec3 bg=mix(vec3(.02,0.,.03),pal(.7)*.15,gl_FragCoord.y/R.y);
+vec3 col=mix(bg,pal(f*.08+T*.02)*(.7+min(f,4.)*.08),m);col+=pal(.1)*edge*(.6+K*INT);
+gl_FragColor=vec4(col,1.);}`},
+{name:'Hexagoane',tag:'fagure pe spectru',fs:`vec4 hexc(vec2 p){vec2 r=vec2(1.,1.732),h=r*.5;vec2 a=mod(p,r)-h,b=mod(p-h,r)-h;vec2 g=dot(a,a)<dot(b,b)?a:b;return vec4(g,p-g);}
+void main(){vec2 p=uvc()*9.;vec4 hx=hexc(p);vec2 id=hx.zw;float d=length(id)/9.;
+float s=spec(clamp(d*.55,0.,1.));float e=max(abs(hx.x),dot(abs(hx.xy),normalize(vec2(1.,1.732))));
+float cell=smoothstep(.5,.45,e),rim=smoothstep(.5,.47,e)-smoothstep(.47,.4,e);
+float lit=pow(s,1.5)*INT,pulse=.5+.5*sin(length(id)*.8-D*3.);
+vec3 col=pal(d*.6+h21(id)*.1)*cell*(lit*1.3+.04+.1*pulse*E);col+=pal(.5)*rim*(.12+lit*.6+K*INT*.3);
+gl_FragColor=vec4(col,1.);}`},
+{name:'Fractal',tag:'Julia viu',fs:`void main(){vec2 p=uvc()*(1.6-B*INT*.25);float t=T*.1;
+vec2 c=vec2(-.75+.2*cos(t*1.3),.15+.2*sin(t))+vec2(M,H)*.03*INT;vec2 z=p;float it=0.;
+for(int i=0;i<64;i++){z=vec2(z.x*z.x-z.y*z.y,2.*z.x*z.y)+c;if(dot(z,z)>16.)break;it+=1.;}
+float v=(it-log2(log2(max(dot(z,z),1.0001)))+4.)/64.;
+vec3 col=pal(v*2.+T*.03)*sqrt(max(v,0.))*1.4;if(it>63.)col=pal(.8)*.05*(1.+K*INT);col*=.7+E*INT*.6;
+gl_FragColor=vec4(col,1.);}`},
+{name:'Osciloscop',tag:'Lissajous',fs:`void main(){vec2 p=uvc();vec3 col=vec3(.005,.012,.01);
+vec2 gp=abs(fract(p*5.)-.5);col+=vec3(0.,.05,.03)*smoothstep(.49,.5,max(gp.x,gp.y));
+float g=0.;float rot=T*.08;mat2 m=mat2(cos(rot),-sin(rot),sin(rot),cos(rot));float amp=.45+B*INT*.25;
+vec2 pr=m*vec2(wave(0.),wave(.27))*amp;
+for(int i=1;i<96;i++){float fi=float(i)/96.;vec2 q=m*vec2(wave(fi),wave(fract(fi+.27)))*amp;g+=exp(-sdSeg(p,pr,q)*160.);pr=q;}
+col+=pal(.35)*min(g,3.)*(.5+E*INT*.8);col+=pal(.35)*exp(-length(p)*3.)*K*INT*.2;
+gl_FragColor=vec4(col,1.);}`},
+{name:'Creste',tag:'Unknown Pleasures',fs:`void main(){vec2 uv=gl_FragCoord.xy/R;vec3 col=vec3(.01);float hmax=-1.;
+for(int i=0;i<30;i++){float fi=float(i);float y0=.1+fi/30.*.75;float x=uv.x;
+float env=exp(-pow((x-.5)*3.6,2.));float s=spec(fract(fi/30.*.8+abs(x-.5)*.35));float jag=fbm(vec2(x*14.,fi*3.+T*.6));
+float hh=y0+env*(.015+(s*.13+jag*.05)*INT)+B*INT*.01*env;
+if(uv.y>hmax){float d=abs(uv.y-hh);col=max(col,pal(.2+fi*.01)*smoothstep(.0025,0.,d)*(.7+K*INT*.5));}
+hmax=max(hmax,hh);}
+gl_FragColor=vec4(col,1.);}`},
+{name:'Cristale',tag:'celule Voronoi',fs:`void main(){vec2 p=uvc()*5.;vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;vec2 cid=vec2(0.);
+for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 o=h22(i+g);o=.5+.45*sin(T*.5+6.28*o+B*INT*2.);vec2 r=g+o-f;float d=dot(r,r);
+if(d<d1){d2=d1;d1=d;cid=i+g;}else if(d<d2)d2=d;}
+float edge=sqrt(d2)-sqrt(d1);float s=spec(h21(cid)*.8);
+vec3 col=pal(h21(cid)+T*.02)*(.12+s*s*INT*1.3)*(1.-smoothstep(0.,.6,sqrt(d1))*.5);
+col+=pal(.1)*smoothstep(.06,0.,edge)*(.35+K*INT*1.2);
+gl_FragColor=vec4(col,1.);}`},
+{name:'Bare clasice',tag:'egalizator',fs:`void main(){vec2 uv=gl_FragCoord.xy/R;float N=64.;float x=uv.x*N;float id=floor(x),f=fract(x);
+float s=spec((id+.5)/N*.9);float h=.04+s*s*.62*INT;float base=.22;float gap=step(.12,f)*step(f,.88);
+vec3 col=mix(vec3(.01,.01,.02),pal(.6)*.08,uv.y);float y=uv.y-base;
+if(y>0.){float bar=step(y,h)*gap;col+=pal(id/N*.7+y)*bar*(.5+.7*y/max(h,.01));col+=pal(id/N*.7)*gap*exp(-abs(y-h)*90.)*.6;}
+else{float ry=-y;col+=pal(id/N*.7)*step(ry,h*.5)*gap*.22*(1.-ry/(h*.5+.001));}
+col+=pal(.5)*K*INT*.04;
+gl_FragColor=vec4(col,1.);}`}
 ];
 const PALS={
  'Curcubeu neon':[[.5,.5,.5],[.5,.5,.5],[1,1,1],[0,.33,.67]],
@@ -304,7 +393,7 @@ let glOK=!!gl,PFB=null,PFN=null;const fbo={};
 function mkFB(w,h){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].forEach(x=>gl.texParameteri(gl.TEXTURE_2D,x,gl.CLAMP_TO_EDGE));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.bindFramebuffer(gl.FRAMEBUFFER,null);return{t,f}}
 function initFB(){if(!glOK)return;for(const k of ['s','a','b']){if(fbo[k]){gl.deleteTexture(fbo[k].t);gl.deleteFramebuffer(fbo[k].f)}fbo[k]=mkFB(W,Hh)}}
-const U=['R','T','B','M','H','E','K','D','HUE','INT','HC','PA','PB','PC','PD','F','C'];
+const U=['R','T','B','M','H','E','K','D','HUE','INT','HC','SCL','PA','PB','PC','PD','F','C'];
 let fftTex,coverTex;
 function mkShader(t,src){const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
 if(glOK){
@@ -323,23 +412,31 @@ vec2 c=uv-.5;c.x*=asp;float r=length(c);float a=ROT+.05*sin(r*7.-T*.8)*B;
 c=mat2(cos(a),-sin(a),sin(a),cos(a))*c*ZM;c.x/=asp;
 vec3 pv=texture2D(P,c+.5).rgb*DEC-.006;
 gl_FragColor=vec4(mix(sc,max(sc,pv),TR),1.);}`,['S','P','R','T','B','TR','ZM','ROT','DEC']);
-  PFN=mkProg(`precision highp float;uniform sampler2D S;uniform vec2 R;uniform float T,K,G,CA,CAM;
+  PFN=mkProg(`precision highp float;uniform sampler2D S;uniform vec2 R;uniform float T,K,G,CA,CAM,MIR,GLOW,SAT,CON,VIG,GR,SCN;
 float hh(float x){return fract(sin(x*91.7+7.3)*43758.5453);}
 void main(){vec2 uv=gl_FragCoord.xy/R;float asp=R.x/R.y;vec2 c=uv-.5;c.x*=asp;
 float a=sin(T*.13)*.035*CAM+sin(T*.07)*.02*CAM;float z=1.-.04*CAM*(.6+.4*sin(T*.21))-K*.015*CAM;
 c=mat2(cos(a),-sin(a),sin(a),cos(a))*c*z;c.x/=asp;uv=c+.5+vec2(sin(T*.17),cos(T*.11))*.008*CAM;
+if(MIR>.5&&MIR<1.5){uv.x=uv.x>.5?1.-uv.x:uv.x;}
+else if(MIR>1.5&&MIR<2.5){uv.y=uv.y>.5?1.-uv.y:uv.y;}
+else if(MIR>2.5&&MIR<3.5){uv=.5-abs(uv-.5);}
+else if(MIR>3.5){float n=MIR<4.5?6.:MIR<5.5?8.:12.;vec2 q=uv-.5;q.x*=asp;float an=atan(q.y,q.x),r=length(q),sg=6.28318/n;an=mod(an,sg);an=abs(an-sg*.5);q=vec2(cos(an),sin(an))*r;q.x/=asp;uv=q+.5;}
 float band=floor(uv.y*22.)+floor(T*17.)*5.;float gs=step(.72,hh(band))*G;
 uv.x+=(hh(band*1.7)-.5)*.14*gs;
 vec2 d=(uv-.5)*(.002+K*.008+G*.03)*CA;
 vec3 col=vec3(texture2D(S,uv+d).r,texture2D(S,uv).g,texture2D(S,uv-d).b);
 col=mix(col,col.gbr,gs*.6);
-col+=(hh(dot(floor(gl_FragCoord.xy),vec2(1.,113.))*.001+fract(T*7.))-.5)*.03;
-gl_FragColor=vec4(col,1.);}`,['S','R','T','K','G','CA','CAM']);
+if(GLOW>.01){vec3 bl=vec3(0.);for(int i=0;i<8;i++){float an=float(i)*.785398;vec2 o=vec2(cos(an)/asp,sin(an))*.011;bl+=max(texture2D(S,uv+o).rgb-.4,0.)+max(texture2D(S,uv+o*2.3).rgb-.4,0.)*.7;}col+=bl*GLOW*.35;}
+float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,SAT);col=(col-.5)*CON+.5;
+vec2 vq=(gl_FragCoord.xy/R-.5)*vec2(asp,1.);col*=1.-VIG*smoothstep(.35,1.1,length(vq)*1.15);
+col*=1.-SCN*.28*step(.5,fract(gl_FragCoord.y*.5));
+col+=(hh(dot(floor(gl_FragCoord.xy),vec2(1.,113.))*.001+fract(T*7.))-.5)*GR*.1;
+gl_FragColor=vec4(max(col,0.),1.);}`,['S','R','T','K','G','CA','CAM','MIR','GLOW','SAT','CON','VIG','GR','SCN']);
   coverTex=mkTex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([40,40,60,255]));
 }
 
 /* ---------------- Stare & setări ---------------- */
-const S={scene:0,pal:'Curcubeu neon',hue:0,int:1,zoom:.6,parts:true,drift:true,auto:false,font:'mont',lstyle:'kara',lpos:'c',lsize:1,lcol:'#ffd84d',lyrOff:0,tcard:true,pbar:false,fades:true,wm:'',res:'1080',aspect:'16:9',fps:'60',qual:'1.8',ytProxy:'',showLyr:true,trLang:'',trMode:'under',trail:.55,glitch:.5,cam:.6,autosync:true};
+const S={scene:0,pal:'Curcubeu neon',hue:0,int:1,zoom:.6,parts:true,drift:true,auto:false,font:'mont',lstyle:'kara',lpos:'c',lsize:1,lcol:'#ffd84d',lyrOff:0,tcard:true,pbar:false,fades:true,wm:'',res:'1080',aspect:'16:9',fps:'60',qual:'1.8',ytProxy:'',speed:1,scl:1,sb:1,sm:1,sh:1,mir:'0',glow:.35,sat:1.1,con:1.05,vig:.5,grain:.3,scan:false,showLyr:true,trLang:'',trMode:'under',trail:.55,glitch:.5,cam:.6,autosync:true};
 try{Object.assign(S,JSON.parse(localStorage.getItem('vizstudio')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('vizstudio',JSON.stringify(S))}catch(e){}};
 let cover=null,hasCover=0,lyr=[],timed=[],syncing=false,syncIdx=0;
@@ -851,13 +948,13 @@ $('seek').oninput=e=>{const d=M.d();if(d&&!recording)M.seek(e.target.value/1000*
 $('fs').onclick=()=>{const st=$('stage');document.fullscreenElement?document.exitFullscreen():st.requestFullscreen().catch(()=>{})};
 
 /* ---------------- Randare ---------------- */
-let lastPz=null,T=0,D=0,last=performance.now()/1000,flash=0,lastSwitch=0;
+let lastPz=null,T=0,Ts=0,D=0,last=performance.now()/1000,flash=0,lastSwitch=0;
 function drawGL(){
   const s=SCENES[S.scene];if(!glOK||!s.prog)return false;
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fftTex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,2,gl.LUMINANCE,gl.UNSIGNED_BYTE,texData);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,coverTex);
   gl.useProgram(s.prog);const u=s.u,P=PALS[S.pal];
-  gl.uniform2f(u.R,W,Hh);gl.uniform1f(u.T,T);gl.uniform1f(u.B,A.b);gl.uniform1f(u.M,A.m);gl.uniform1f(u.H,A.h);gl.uniform1f(u.E,A.e);gl.uniform1f(u.K,A.k);gl.uniform1f(u.D,D);
+  gl.uniform2f(u.R,W,Hh);gl.uniform1f(u.T,Ts);gl.uniform1f(u.B,Math.min(1.5,A.b*S.sb));gl.uniform1f(u.M,Math.min(1.5,A.m*S.sm));gl.uniform1f(u.H,Math.min(1.5,A.h*S.sh));gl.uniform1f(u.E,A.e);gl.uniform1f(u.K,A.k);gl.uniform1f(u.D,D);gl.uniform1f(u.SCL,1/S.scl);
   gl.uniform1f(u.HUE,S.hue+(S.drift?T*.01:0)+A.hk);gl.uniform1f(u.INT,S.int);gl.uniform1f(u.HC,hasCover);
   gl.uniform3fv(u.PA,P[0]);gl.uniform3fv(u.PB,P[1]);gl.uniform3fv(u.PC,P[2]);gl.uniform3fv(u.PD,P[3]);gl.uniform1i(u.F,0);gl.uniform1i(u.C,1);
   const post=PFB&&PFN&&fbo.s;
@@ -871,21 +968,21 @@ function drawGL(){
   gl.drawArrays(gl.TRIANGLES,0,3);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(PFN.p);v=PFN.u;
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fbo.b.t);
-  gl.uniform1i(v.S,0);gl.uniform2f(v.R,W,Hh);gl.uniform1f(v.T,T);gl.uniform1f(v.K,A.k*S.int);gl.uniform1f(v.G,A.g*S.glitch);gl.uniform1f(v.CA,.4+S.glitch*1.6);gl.uniform1f(v.CAM,S.cam);
+  gl.uniform1i(v.S,0);gl.uniform2f(v.R,W,Hh);gl.uniform1f(v.T,T);gl.uniform1f(v.K,A.k*S.int);gl.uniform1f(v.G,A.g*S.glitch);gl.uniform1f(v.CA,.4+S.glitch*1.6);gl.uniform1f(v.CAM,S.cam);gl.uniform1f(v.MIR,+S.mir);gl.uniform1f(v.GLOW,S.glow);gl.uniform1f(v.SAT,S.sat);gl.uniform1f(v.CON,S.con);gl.uniform1f(v.VIG,S.vig);gl.uniform1f(v.GR,S.grain);gl.uniform1f(v.SCN,S.scan?1:0);
   gl.drawArrays(gl.TRIANGLES,0,3);
   const tmp=fbo.a;fbo.a=fbo.b;fbo.b=tmp;
   return true;
 }
 function frame(){
   const now=performance.now()/1000,dt=Math.min(.1,Math.max(.001,now-last));last=now;T+=dt;
-  analyse(dt,now);liveSample();D+=dt*(.35+A.e*S.int*1.1+A.k*.5);
+  analyse(dt,now);liveSample();Ts+=dt*S.speed;D+=dt*S.speed*(.35+A.e*S.int*1.1+A.k*.5);
   const ct=M.t(),dur=M.d();const pz=M.paused();if(pz!==lastPz){lastPz=pz;$('play').textContent=pz?'▶':'❚❚'}
   autoTick(ct);
   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,W,Hh);
   if(drawGL()){const z=1+A.k*.035*S.zoom*S.int,j=A.k*S.zoom*5*sc;ctx.drawImage(glc,(W-W*z)/2+(Math.random()-.5)*j,(Hh-Hh*z)/2+(Math.random()-.5)*j,W*z,Hh*z)}
   else{ctx.fillStyle='#fff';ctx.font=`${30*sc}px Manrope`;ctx.textAlign='center';ctx.fillText('WebGL indisponibil sau scena are o eroare',W/2,Hh/2)}
   drawParts(dt);
-  ctx.fillStyle=vign;ctx.fillRect(0,0,W,Hh);
+  if(!PFN){ctx.fillStyle=vign;ctx.fillRect(0,0,W,Hh)}
   drawLyrics(ct);
   if(S.tcard&&dur&&ct<7.5)drawTitle(ct);
   if(S.wm){ctx.font=`700 ${Math.round(24*sc)}px Manrope,sans-serif`;ctx.textAlign='right';ctx.textBaseline='bottom';ctx.globalAlpha=.75;ctx.fillStyle='#fff';ctx.shadowColor='#000';ctx.shadowBlur=8*sc;ctx.fillText(S.wm,W-36*sc,Hh-30*sc);ctx.shadowBlur=0;ctx.globalAlpha=1}
@@ -949,7 +1046,7 @@ function setScene(i){if(i<0||i>=SCENES.length)return;S.scene=i;save();[...$('sce
 SCENES.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML=`${s.name}<small>${s.err?'eroare':s.tag}</small>`;b.onclick=()=>setScene(i);$('scenes').appendChild(b)});
 Object.keys(PALS).forEach(k=>{const o=document.createElement('option');o.textContent=k;$('pal').appendChild(o)});
 if(!PALS[S.pal])S.pal='Curcubeu neon';
-const bind=[['pal','pal'],['hue','hue',1],['int','int',1],['zoom','zoom',1],['trail','trail',1],['glitch','glitch',1],['cam','cam',1],['autosync','autosync',2],['showLyr','showLyr',2],['trLang','trLang'],['trMode','trMode'],['ytProxy','ytProxy'],['parts','parts',2],['drift','drift',2],['auto','auto',2],['font','font'],['lstyle','lstyle'],['lpos','lpos'],['lsize','lsize',1],['lcol','lcol'],['lyrOff','lyrOff',1],['tcard','tcard',2],['pbar','pbar',2],['fades','fades',2],['wm','wm'],['res','res'],['aspect','aspect'],['fps','fps'],['qual','qual']];
+const bind=[['pal','pal'],['hue','hue',1],['int','int',1],['zoom','zoom',1],['trail','trail',1],['speed','speed',1],['scl','scl',1],['sb','sb',1],['sm','sm',1],['sh','sh',1],['mir','mir'],['glow','glow',1],['sat','sat',1],['con','con',1],['vig','vig',1],['grain','grain',1],['scan','scan',2],['glitch','glitch',1],['cam','cam',1],['autosync','autosync',2],['showLyr','showLyr',2],['trLang','trLang'],['trMode','trMode'],['ytProxy','ytProxy'],['parts','parts',2],['drift','drift',2],['auto','auto',2],['font','font'],['lstyle','lstyle'],['lpos','lpos'],['lsize','lsize',1],['lcol','lcol'],['lyrOff','lyrOff',1],['tcard','tcard',2],['pbar','pbar',2],['fades','fades',2],['wm','wm'],['res','res'],['aspect','aspect'],['fps','fps'],['qual','qual']];
 bind.forEach(([id,k,t])=>{const el=$(id);if(t===2)el.checked=!!S[k];else el.value=S[k];
   el.addEventListener('input',()=>{S[k]=t===2?el.checked:t===1?+el.value:el.value;save();
     if(id==='res'||id==='aspect')resize();if(id==='font')loadFont();if(id==='lyrOff')manualOff(+el.value);if(id==='trLang')translateLyrics();if(id==='autosync'&&el.checked){resetSync();autoAlign()}})});
@@ -962,6 +1059,19 @@ loadFont();if(document.fonts)['900 20px Montserrat','20px "Bebas Neue"','italic 
 $('lyrSearch').onclick=searchLyrics;$('lyrResults').onchange=e=>pick(+e.target.value,true);
 $('lyrApply').onclick=()=>{applyText();if(timed.length)autoAlign()};$('lyrSync').onclick=startSync;$('lyrClear').onclick=()=>{setLyrics([]);$('lyrText').value='';lstat('Fără versuri.')};
 $('tapBtn').onclick=tap;$('tapUndo').onclick=untap;$('tapDone').onclick=endSync;
+const LOOK=['scene','pal','hue','int','zoom','trail','glitch','cam','parts','drift','speed','scl','sb','sm','sh','mir','glow','sat','con','vig','grain','scan'];
+const DEF_LOOK={pal:'Curcubeu neon',hue:0,int:1,zoom:.6,trail:.55,glitch:.5,cam:.6,parts:true,drift:true,speed:1,scl:1,sb:1,sm:1,sh:1,mir:'0',glow:.35,sat:1.1,con:1.05,vig:.5,grain:.3,scan:false};
+function syncUI(){bind.forEach(([id,k,t])=>{const el=$(id);if(t===2)el.checked=!!S[k];else el.value=S[k]})}
+function applyLook(o){Object.assign(S,o);if(o.scene!=null)setScene(+o.scene);syncUI();save()}
+const getPresets=()=>{try{return JSON.parse(localStorage.getItem('vizstudio_presets')||'{}')}catch(e){return{}}};
+function fillPresets(){const ps=getPresets(),sel=$('presetSel'),cur=sel.value;sel.length=1;Object.keys(ps).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=k;sel.appendChild(o)});sel.value=cur}
+$('presetSave').onclick=()=>{const name=(prompt('Numele presetului:','Preset '+(Object.keys(getPresets()).length+1))||'').trim();if(!name)return;const ps=getPresets();ps[name]=Object.fromEntries(LOOK.map(k=>[k,S[k]]));try{localStorage.setItem('vizstudio_presets',JSON.stringify(ps))}catch(e){}fillPresets();$('presetSel').value=name};
+$('presetSel').onchange=e=>{const p=getPresets()[e.target.value];if(p)applyLook(p)};
+$('presetDel').onclick=()=>{const k=$('presetSel').value;if(!k)return;const ps=getPresets();delete ps[k];try{localStorage.setItem('vizstudio_presets',JSON.stringify(ps))}catch(e){}$('presetSel').value='';fillPresets()};
+$('resetLook').onclick=()=>applyLook(DEF_LOOK);
+$('rnd').onclick=()=>{const r=(a,b)=>Math.round((a+Math.random()*(b-a))*100)/100,pk=a=>a[Math.floor(Math.random()*a.length)];
+  applyLook({scene:Math.floor(Math.random()*SCENES.length),pal:pk(Object.keys(PALS)),hue:r(0,1),int:r(.8,1.5),zoom:r(.3,1.1),trail:r(0,.85),glitch:r(0,.8),cam:r(.2,1),speed:r(.6,1.6),scl:r(.7,1.5),mir:pk(['0','0','0','1','3','4','5','6']),glow:r(.1,.9),sat:r(.9,1.5),con:r(.9,1.3),vig:r(.2,.7),grain:r(0,.5),scan:Math.random()<.2});flash=.6};
+fillPresets();
 $('ytLoad').onclick=loadYT;$('plPrev').onclick=()=>{if(ytReady&&!recording)ytP.previousVideo()};$('plNext').onclick=()=>{if(ytReady&&!recording)ytP.nextVideo()};$('ytUrl').addEventListener('keydown',e=>{if(e.key==='Enter')loadYT()});
 $('ytCap').onclick=()=>captureTab().then(ok=>ok&&ystat('Sunet conectat ✓'));
 $('ytUrl').oninput=e=>$('ytCmd').textContent=`python yt2mp3.py "${e.target.value.trim()||'LINK'}" --lrc`;
@@ -970,7 +1080,8 @@ document.addEventListener('keydown',e=>{
   const tg=e.target.tagName;if((tg==='INPUT'&&e.target.type==='text')||tg==='TEXTAREA'||tg==='SELECT')return;
   if(e.code==='Space'){e.preventDefault();if(syncing)tap();else $('play').click()}
   else if(e.code==='Backspace'&&syncing){e.preventDefault();untap()}
-  else if(/^Digit[1-9]$/.test(e.code)){setScene(+e.code.slice(5)-1);flash=.6}
+  else if(/^Digit[0-9]$/.test(e.code)){const d=+e.code.slice(5);setScene((d===0?10:d)-1+(e.shiftKey?10:0));flash=.6}
+  else if(e.code==='KeyR')$('rnd').click();
   else if(e.code==='KeyF')$('fs').click();
   else if(e.code==='KeyM')markFirst();
   else if(e.code==='KeyN')markNear();
