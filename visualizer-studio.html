@@ -73,7 +73,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
 </head>
 <body>
 <aside>
-  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v4</span></h1>
+  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v5</span></h1>
   <p class="sub">MP3 / video → vizualizer HD reactiv la muzică, cu versuri sincronizate.</p>
 
   <div class="sec">
@@ -462,7 +462,7 @@ function wrap(text,maxW){const words=text.split(/\s+/);const rows=[];let cur='';
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const ease=x=>1-Math.pow(1-clamp(x),3);
 function lineAt(t){let lo=0,hi=timed.length-1,r=-1;while(lo<=hi){const m=(lo+hi)>>1;if(timed[m].t<=t){r=m;lo=m+1}else hi=m-1}return r}
-function drawText(text,size,y,alpha,prog,style,highlight,age=0,fd=1){
+function drawText(text,size,y,alpha,prog,style,highlight,age=0,fd=1,wr=null){
   ctx.font=fontOf(size);ctx.textBaseline='middle';ctx.textAlign='left';
   const rows=wrap(text,W*.84),lh=size*1.18,total=text.replace(/\s+/g,' ').length||1;
   let cum=0,wordIdx=0;const nWords=text.split(/\s+/).length,showW=Math.ceil(prog*nWords);
@@ -470,7 +470,7 @@ function drawText(text,size,y,alpha,prog,style,highlight,age=0,fd=1){
     const yy=y+(j-(rows.length-1)/2)*lh,w=ctx.measureText(row).width,x=W/2-w/2;
     ctx.globalAlpha=alpha;ctx.shadowColor='rgba(0,0,0,.75)';ctx.shadowBlur=18*sc;ctx.shadowOffsetY=3*sc;
     if(style==='pop'&&highlight){let xx=x;for(const word of row.split(' ')){const ww=ctx.measureText(word+' ').width,wd=ctx.measureText(word).width;
-        const ws=wordIdx/nWords*fd,ap=clamp((age-ws)/.26),isCur=age>=ws&&(wordIdx===nWords-1||age<(wordIdx+1)/nWords*fd);
+        const wst=k=>wr?(wr[k]??fd):k/nWords*fd,ws=wst(wordIdx),ap=clamp((age-ws)/.22),isCur=age>=ws&&(wordIdx===nWords-1||age<wst(wordIdx+1));
         if(ap<=0){ctx.globalAlpha=alpha*.13;ctx.fillStyle='#fff';ctx.fillText(word,xx,yy)}
         else{const e=1+2.7*Math.pow(ap-1,3)+1.7*Math.pow(ap-1,2),hs=Math.sin(wordIdx*12.9898+text.length)*43758.5453,rnd=hs-Math.floor(hs);
           const scl=(2.2-1.2*e)*(isCur?1+A.k*.12*S.int:1),rot=(rnd-.5)*.6*(1-ap),dy=-(1-ap)*size*.6;
@@ -486,7 +486,15 @@ function drawText(text,size,y,alpha,prog,style,highlight,age=0,fd=1){
   });
   ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.globalAlpha=1;return rows.length*lh;
 }
+const sylW=w=>Math.max(1,(w.match(/[aeiouyăâîàáèéìíòóùúäöü]+/gi)||[]).length);
+function estWR(text,dur){const ws=text.split(' '),wt=ws.map(sylW),tot=wt.reduce((a,b)=>a+b,0)||1;let c=0;return ws.map((w,i)=>{const r=c/tot*dur*.95;c+=wt[i];return r})}
+function charProg(text,wr,age,er){const ws=text.split(' '),total=text.length||1;let pos=0;
+  for(let i=0;i<ws.length;i++){const st=wr[i]??0,en=i+1<ws.length?(wr[i+1]??er):er,len=ws[i].length;
+    if(age<st)break;const d=Math.max(.08,Math.min(en-st,.25+len*.07));pos+=len*clamp((age-st)/d);if(age<en)break;pos+=1}
+  return clamp(pos/total)}
+function outLat(){return(recording||!actx)?0:(actx.outputLatency||actx.baseLatency||0)}
 function drawLyrics(ct){
+  ct-=outLat();
   if(!timed.length)return;
   const t=ct+S.lyrOff,i=lineAt(t),base=Math.min(W,Hh)*.062*S.lsize;
   const yc=S.lpos==='c'?Hh*.5:S.lpos==='b'?Hh*.8:Hh*.2;
@@ -499,23 +507,27 @@ function drawLyrics(ct){
   if(!L.text.trim())alpha=0;
   if(age<.3&&timed[i-1]&&timed[i-1].text.trim()){const k=ease(age/.3);drawText(timed[i-1].text,base*(1-.35*k),yc-base*2.2*k,Math.pow(1-k,2)*.8,1,S.lstyle==='kara'?'kara':'plain',S.lstyle==='kara')}
   if(alpha>0.01){
-    const fillDur=Math.min(dur*.92,Math.max(1.1,L.text.length*.075));
+    const fillDur=L.er||Math.min(dur*.92,Math.max(1.1,L.text.length*.075)),wr=L.wr||estWR(L.text,fillDur);
     const rise=(1-ease(age/.35))*base*.35,beat=1+A.k*.03*S.int;
     ctx.save();ctx.translate(W/2,yc+rise);ctx.scale(beat,beat);ctx.translate(-W/2,-yc);
-    const h=drawText(L.text,base,yc,alpha,clamp(age/fillDur),S.lstyle,true,age,fillDur);ctx.restore();
+    const h=drawText(L.text,base,yc,alpha,charProg(L.text,wr,age,fillDur),S.lstyle,true,age,fillDur,wr);ctx.restore();
     if(nextL&&nextL.text.trim()&&nextL.t-t<dur)drawText(nextL.text,base*.5,yc+h/2+base*.75,alpha*.45,0,'plain',false);
   }
 }
 function parseLRC(txt){const outL=[];for(const raw of txt.split(/\r?\n/)){const tags=[...raw.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];if(!tags.length)continue;
-  const text=raw.replace(/\[[^\]]*\]/g,'').replace(/<\d+:\d+(?:\.\d+)?>/g,'').trim();for(const m of tags)outL.push({t:+m[1]*60+parseFloat(m[2].replace(':','.')),text})}return outL.sort((a,b)=>a.t-b.t)}
+  const body=raw.replace(/\[[^\]]*\]/g,'');const wt=[...body.matchAll(/<(\d+):(\d+(?:\.\d+)?)>([^<]*)/g)];
+  const text=body.replace(/<\d+:\d+(?:\.\d+)?>/g,'').replace(/\s+/g,' ').trim();
+  let wabs=null;if(wt.length){wabs=[];for(const m of wt){const tt=+m[1]*60+parseFloat(m[2]);for(const w of m[3].trim().split(/\s+/).filter(Boolean))wabs.push(tt)}if(wabs.length!==text.split(' ').length)wabs=null}
+  for(const m of tags){const t=+m[1]*60+parseFloat(m[2].replace(':','.'));outL.push(wabs?{t,text,wr:wabs.map(x=>Math.max(0,x-t)),wfix:1}:{t,text})}}return outL.sort((a,b)=>a.t-b.t)}
 const fmtLRC=t=>{const m=Math.floor(t/60),s=t-m*60;return `[${String(m).padStart(2,'0')}:${s.toFixed(2).padStart(5,'0')}]`};
 const toLRC=L=>L.filter(l=>l.t!=null).map(l=>fmtLRC(l.t)+' '+l.text).join('\n');
-function setLyrics(L){lyr=L;timed=lyr.filter(l=>l.t!=null).sort((a,b)=>a.t-b.t)}
+let base=[];
+function setLyrics(L){lyr=L;for(const l of lyr)l.text=(l.text||'').replace(/\s+/g,' ').trim();base=lyr.filter(l=>l.t!=null).sort((a,b)=>a.t-b.t).map(l=>({...l}));timed=base.map(l=>({...l}))}
 function applyText(){const txt=$('lyrText').value;lyrSource='text';curPick=-1;
   if(/\[\d+:\d+/.test(txt)){setLyrics(parseLRC(txt));lstat(`${timed.length} rânduri sincronizate încărcate.`)}
   else{const lines=txt.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);setLyrics(lines.map(text=>({t:null,text})));lstat(lines.length?`${lines.length} rânduri fără timp — apasă „Sincronizare manuală”.`:'Fără versuri.')}}
 const lstat=m=>$('lyrStatus').textContent=m;
-const HOP=.05,MAXO=1200;
+const HOP=.05,MAXO=1200,H10=.01;let cOff=null;
 let fileFeatP=null,userOff=false,liveMid=null,liveSide=null,liveTap=null,liveN=0,lastAlignN=0,lockZ=0,curPick=-1,userPicked=false,lyrSource='',aligning=false;
 const sstat=m=>$('syncStatus').textContent=m;
 function rmsOf(a){let q=0;for(let i=0;i<a.length;i++)q+=a[i]*a[i];return Math.sqrt(q/a.length)}
@@ -554,47 +566,87 @@ async function computeFileFeat(file){
   const f=(t,fr)=>{const q=oc.createBiquadFilter();q.type=t;q.frequency.value=fr;q.channelCountMode='explicit';q.channelCount=2;q.channelInterpretation='discrete';return q};
   const h1=f('highpass',250),h2=f('highpass',250),lp=f('lowpass',3800);src.connect(h1);h1.connect(h2);h2.connect(lp);lp.connect(oc.destination);
   oc.destination.channelInterpretation='discrete';src.start();
-  const rb=await oc.startRendering(),cm=rb.getChannelData(0),cs=rb.getChannelData(1),hop=Math.round(sr*HOP),n=Math.floor(len/hop);
+  const rb=await oc.startRendering(),cm=rb.getChannelData(0),cs=rb.getChannelData(1),hop=Math.round(sr*H10),n=Math.floor(len/hop);
   const mid=new Float32Array(n),side=new Float32Array(n);
   for(let k=0;k<n;k++){let a=0,b=0;const o=k*hop;for(let i=0;i<hop;i++){const x=cm[o+i],y=cs[o+i];a+=x*x;b+=y*y}mid[k]=Math.sqrt(a/hop);side[k]=Math.sqrt(b/hop)}
-  return makeFeat(mid,side)}
+  return{mid,side}}
+function derive(F){const n=F.mid.length,e=new Float32Array(n);
+  for(let k=0;k<n;k++){const m=F.mid[k],q=F.side[k];e[k]=(m!==m||q!==q)?NaN:Math.log10(Math.max(0,m-.7*q)+1e-4)}
+  const ps=new Float64Array(n+1),pc=new Float64Array(n+1);for(let k=0;k<n;k++){const x=e[k],ok=x===x;ps[k+1]=ps[k]+(ok?x:0);pc[k+1]=pc[k]+(ok?1:0)}
+  const mean=(a,b)=>{a=Math.max(0,a);b=Math.min(n,b);const c=pc[b]-pc[a];return c>=8?(ps[b]-ps[a])/c:NaN};
+  const sus=new Float32Array(n);for(let k=0;k<n;k++){if(e[k]!==e[k]){sus[k]=NaN;continue}const af=mean(k,k+15),bf=mean(k-15,k);sus[k]=(af===af&&bf===bf)?Math.max(0,af-bf):NaN}
+  const n5=Math.floor(n/5),m5=new Float32Array(n5),s5=new Float32Array(n5);
+  for(let k=0;k<n5;k++){let a=0,b=0,c=0;for(let j=k*5;j<k*5+5;j++){const x=F.mid[j];if(x===x){a+=x;b+=F.side[j];c++}}m5[k]=c?a/c:NaN;s5[k]=c?b/c:NaN}
+  return{e,sus,v50:makeFeat(m5,s5)}}
+function refineLines(D,B,off){
+  const sus=D.sus,e=D.e,n=sus.length,at=tm=>{const k=Math.round(tm/H10);return(k>=0&&k<n)?sus[k]:NaN};
+  const vals=[];for(let k=0;k<n;k+=3){const x=sus[k];if(x>0)vals.push(x)}if(vals.length<80)return null;vals.sort((a,b)=>a-b);const thr=vals[Math.floor(vals.length*.85)];
+  const lines=B.filter(l=>l.text);let bestD=0,bestS=-1;
+  for(let q=0;q<=120;q++){const d=q%2?(q+1)/2:-q/2;let sm=0,c=0;
+    for(const l of lines){const tm=l.t-off-d*H10;let mx=0,ok=false;for(let r=-4;r<=4;r++){const v=at(tm+r*H10);if(v===v){ok=true;if(v>mx)mx=v}}if(ok){sm+=mx;c++}}
+    if(c>=4&&sm/c>bestS*1.0001){bestS=sm/c;bestD=d}}
+  const off2=off+bestD*H10,out=B.map(l=>({...l}));let prev=-1e9,snapped=0;
+  for(let i=0;i<out.length;i++){const l=out[i];if(!l.text){prev=l.t-off2;continue}
+    const tm=l.t-off2;let pk=null,pv=0;for(let r=-45;r<=45;r++){const v=at(tm+r*H10);if(v===v&&v>pv*1.0001+(Math.abs(r)>12?thr*.15:0)){pv=v;pk=r}}
+    let st=tm;if(pk!==null&&pv>=thr){st=tm+pk*H10;snapped++}st=Math.max(st,prev+.15);prev=st;l.t=st+off2;
+    const nx=(B[i+1]?B[i+1].t-off2:tm+8)-.05,k0=Math.round(st/H10),k1=Math.min(n,Math.round(nx/H10));if(k1-k0<20||e[k0]!==e[k0])continue;
+    const seg=[];for(let k=Math.max(0,k0-150);k<k1;k++){const x=e[k];if(x===x)seg.push(x)}seg.sort((a,b)=>a-b);
+    let emx=-9;for(let k=k0;k<k1;k++){const x=e[k];if(x===x&&x>emx)emx=x}const flo=seg[Math.floor(seg.length*.15)]??emx-1,eth=flo+.45*(emx-flo);
+    let kend=k0+20,run=0;for(let k=k0;k<k1;k++){const x=e[k];if(x===x&&x>eth){run++;if(run>=15)kend=k}else run=0}
+    const er=Math.max(.5,(kend-k0)*H10+.08);l.er=Math.min(er,nx-st);
+    if(l.wfix)continue;const est=estWR(l.text,l.er),N=est.length;
+    const pq=[];for(let k=k0+8;k<Math.min(k1,kend+5);k++){const v=sus[k];if(v===v&&v>thr*.3&&v>=sus[k-1]&&v>=sus[k+1]){if(pq.length&&k-pq[pq.length-1].k<10){if(v>pq[pq.length-1].v)pq[pq.length-1]={k,v};continue}pq.push({k,v})}}
+    let wr;
+    if(N>1&&pq.length>=N-1){const P=pq.map(o=>({t:(o.k-k0)*H10,s:Math.min(2,o.v/thr)})),lam=1.2,NEG=-1e9;
+      let dp=P.map((o,j)=>o.s-lam*Math.abs(o.t-est[1])),bk=[];
+      for(let w=2;w<N;w++){const nd=new Array(P.length).fill(NEG),nb=new Array(P.length).fill(-1);        for(let j=0;j<P.length;j++){let mx=NEG,mi=-1;for(let q=0;q<j;q++){if(dp[q]>mx&&P[j].t-P[q].t>=.08){mx=dp[q];mi=q}}if(mi>=0){nd[j]=mx+P[j].s-lam*Math.abs(P[j].t-est[w]);nb[j]=mi}}
+        bk.push(nb);dp=nd}
+      let j=0;for(let q=1;q<P.length;q++)if(dp[q]>dp[j])j=q;
+      if(dp[j]>NEG/2){const idx=[j];for(let w=bk.length-1;w>=0;w--){j=bk[w][j];idx.unshift(j)}wr=[0,...idx.map(q=>P[q].t)]}}
+    if(!wr){wr=[0];for(let w=1;w<N;w++){const ex=est[w],lo=wr[w-1]+.08;let bt=null,bd=.45;for(const o of pq){const rt=(o.k-k0)*H10;if(rt<=lo)continue;const d=Math.abs(rt-ex);if(d<bd){bd=d;bt=rt}}wr.push(bt!==null?bt:Math.max(ex,lo))}}
+    l.wr=wr}
+  return{off:off2,lines:out,snapped}}
 function buildLiveTap(node){
   const sp=actx.createChannelSplitter(2),mid=actx.createGain(),side=actx.createGain(),inv=actx.createGain(),sink=actx.createGain();
   mid.gain.value=.5;side.gain.value=.5;inv.gain.value=-.5;sink.gain.value=0;sink.connect(actx.destination);
   sp.connect(mid,0);sp.connect(mid,1);sp.connect(side,0);sp.connect(inv,1);inv.connect(side);
-  const chain=(inp)=>{const a=actx.createBiquadFilter(),b=actx.createBiquadFilter(),c=actx.createBiquadFilter(),an=actx.createAnalyser();a.type=b.type='highpass';a.frequency.value=b.frequency.value=250;c.type='lowpass';c.frequency.value=3800;an.fftSize=2048;inp.connect(a);a.connect(b);b.connect(c);c.connect(an);an.connect(sink);return an};
-  liveTap={sp,ma:chain(mid),sa:chain(side),buf:new Float32Array(2048)};node.connect(sp)}
-function resetLive(dur){const n=Math.ceil((dur||900)/HOP)+20;liveMid=new Float32Array(n).fill(NaN);liveSide=new Float32Array(n).fill(NaN);liveN=0;lastAlignN=0;lockZ=0;liveLast=-1}
-function resetSync(){userOff=false;lockZ=0;lastAlignN=0;sstat('')}
-let liveLast=-1;
+  const chain=(inp)=>{const a=actx.createBiquadFilter(),b=actx.createBiquadFilter(),c=actx.createBiquadFilter(),an=actx.createAnalyser();a.type=b.type='highpass';a.frequency.value=b.frequency.value=250;c.type='lowpass';c.frequency.value=3800;an.fftSize=512;inp.connect(a);a.connect(b);b.connect(c);c.connect(an);an.connect(sink);return an};
+  liveTap={sp,ma:chain(mid),sa:chain(side),buf:new Float32Array(512)};node.connect(sp)}
+function resetLive(dur){cOff=null;const n=Math.ceil((dur||900)/H10)+100;liveMid=new Float32Array(n).fill(NaN);liveSide=new Float32Array(n).fill(NaN);liveN=0;lastAlignN=0;lockZ=0;liveLast=-1}
+function resetSync(){userOff=false;lockZ=0;lastAlignN=0;cOff=null;sstat('')}
+let liveLast=-1,lastRefN=0;
 function liveSample(){
   if(M.kind!=='yt'||!liveTap||!ytNode||!liveMid||M.paused())return;
-  const i=Math.round(M.t()/HOP);if(i<0||i>=liveMid.length||i===liveLast)return;
+  const i=Math.round((M.t()-.08-(actx.baseLatency||0))/H10);if(i<0||i>=liveMid.length||i===liveLast)return;
   liveTap.ma.getFloatTimeDomainData(liveTap.buf);const mv=rmsOf(liveTap.buf);liveTap.sa.getFloatTimeDomainData(liveTap.buf);const sv=rmsOf(liveTap.buf);
-  const from=(liveLast>=0&&i>liveLast&&i-liveLast<=12)?liveLast+1:i;
+  const from=(liveLast>=0&&i>liveLast&&i-liveLast<=25)?liveLast+1:i;
   for(let j=from;j<=i;j++){if(liveMid[j]!==liveMid[j])liveN++;liveMid[j]=mv;liveSide[j]=sv}
   liveLast=i;
-  if(S.autosync&&!userOff&&timed.length&&liveN>=500&&liveN-lastAlignN>=(lockZ?600:160)){lastAlignN=liveN;autoAlign()}
+  if(S.autosync&&!userOff&&timed.length&&liveN>=2500&&liveN-lastAlignN>=(lockZ?3000:800)){lastAlignN=liveN;autoAlign()}
+  else if(cOff!==null&&!userOff&&!aligning&&liveN-lastRefN>=200){lastRefN=liveN;liveRefine()}
 }
+function liveRefine(){const D=derive({mid:liveMid,side:liveSide});const R=refineLines(D,base,cOff);if(R&&!userOff){timed=R.lines;setOff(R.off)}}
 setInterval(liveSample,50);
 async function autoAlign(){
   if(aligning||!S.autosync||userOff||!timed.length)return;aligning=true;
   try{
-    let v=null;
-    if(M.kind==='file'){if(!fileFeatP)return;sstat('Analizez vocea din piesă…');v=await fileFeatP}
-    else{if(!liveMid||liveN<500){sstat('Ascult piesa ca să sincronizez singur versurile (~30s)…');return}v=makeFeat(liveMid,liveSide)}
+    let F=null;
+    if(M.kind==='file'){if(!fileFeatP)return;sstat('Analizez vocea din piesă…');F=await fileFeatP}
+    else{if(!liveMid||liveN<2500){sstat('Ascult piesa ca să sincronizez singur versurile (~30s)…');return}F={mid:liveMid,side:liveSide}}
+    const D=F&&derive(F),v=D&&D.v50;
     if(!v){sstat('Nu am putut analiza sunetul pentru sincronizare.');return}
     const cands=[];
     if(lyrSource==='results'&&!userPicked){results.forEach((r,i)=>{if(r.syncedLyrics&&cands.length<5)cands.push({i,L:parseLRC(r.syncedLyrics)})})}
-    if(!cands.length)cands.push({i:curPick,L:timed});
+    if(!cands.length)cands.push({i:curPick,L:base});
     let best=null;
     for(const c of cands){await new Promise(r=>setTimeout(r,0));if(userOff)return;const a=align(v,c.L);if(a&&(!best||a.r>best.r))best={...a,i:c.i}}
     if(userOff)return;
     if(!best){sstat('Încă nu am destule date pentru sincronizare…');return}
     if(best.sep<.8||best.z<2.8){sstat(`Nu sunt încă sigur de sincronizare. ${M.kind==='yt'?'Mai ascult…':'Apasă M când începe primul vers.'}`);return}
     if(best.i>=0&&best.i!==curPick)applyPick(best.i);
-    setOff(best.off);lockZ=best.sep>=2.5?1:0;
-    sstat(`✓ Versuri sincronizate automat (decalaj ${best.off>0?'+':''}${best.off.toFixed(2)}s, încredere ${best.sep>=2?'mare':'medie'}${M.kind==='yt'&&!lockZ?' — mai rafinez pe parcurs':''})`);
+    cOff=best.off;lockZ=best.sep>=2.5?1:0;
+    const R=refineLines(D,base,best.off);if(R){timed=R.lines;setOff(R.off)}else setOff(best.off);
+    sstat(`✓ Versuri sincronizate automat (decalaj ${S.lyrOff>0?'+':''}${S.lyrOff.toFixed(2)}s, încredere ${best.sep>=2?'mare':'medie'}${R?`, ${R.snapped} rânduri potrivite pe voce`:''}${M.kind==='yt'?' — continuu să ajustez pe măsură ce ascult':''})`);
   }finally{aligning=false}}
 function manualOff(v){userOff=true;setOff(v);sstat('Decalaj setat manual — sincronizarea automată e oprită pentru piesa asta.')}
 function setOff(v){S.lyrOff=Math.round(clamp(v,-60,60)*100)/100;$('lyrOff').value=S.lyrOff;$('lyrOffV').textContent=(S.lyrOff>0?'+':'')+S.lyrOff.toFixed(2)+'s';save()}
