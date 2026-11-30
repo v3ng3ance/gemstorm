@@ -73,7 +73,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
 </head>
 <body>
 <aside>
-  <h1>Visualizer <b>Studio</b></h1>
+  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v2</span></h1>
   <p class="sub">MP3 / video → vizualizer HD reactiv la muzică, cu versuri sincronizate.</p>
 
   <div class="sec">
@@ -332,12 +332,18 @@ const M={kind:'file',_raw:-1,_w:0,
   seek(t){if(this.kind==='yt'){if(ytReady)ytP.seekTo(t,true)}else audio.currentTime=t}
 };
 const ystat=m=>$('ytStatus').textContent=m;
+function needSource(){
+  if(M.kind==='yt'&&!ytReady){ystat('Playerul YouTube încă se încarcă… dacă durează, apasă din nou „Încarcă”.');return true}
+  if(M.has())return false;
+  if(ytId($('ytUrl').value)){loadYT();return true}
+  $('hint').textContent='Încarcă întâi un fișier sau lipește un link YouTube și apasă „Încarcă”';$('hint').style.display='block';
+  $('ytUrl').focus();drop.classList.add('hot');setTimeout(()=>drop.classList.remove('hot'),1200);return true}
 function switchKind(k){ensureAudio();M.kind=k;
   if(k==='yt'){audio.pause();monitor.gain.value=0;if(ytNode)ytNode.connect(analyser)}
   else{if(ytReady)ytP.pauseVideo();monitor.gain.value=1;if(ytNode)ytNode.disconnect();$('ytBox').style.display='none'}}
 function ytId(u){u=u.trim();const m=u.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);return m?m[1]:(/^[A-Za-z0-9_-]{11}$/.test(u)?u:null)}
 let ytApi;
-function loadYTApi(){return ytApi||(ytApi=new Promise((res,rej)=>{if(window.YT&&YT.Player)return res();window.onYouTubeIframeAPIReady=res;
+function loadYTApi(){return ytApi||(ytApi=new Promise((res,rej)=>{if(window.YT&&YT.Player)return res();window.onYouTubeIframeAPIReady=res;setTimeout(()=>{if(!(window.YT&&YT.Player)){ytApi=null;rej(new Error('Playerul YouTube nu s-a încărcat (blocat de un adblocker/rețea?).'))}},12000);
   const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';sc.onerror=()=>{ytApi=null;rej(new Error('Nu pot încărca playerul YouTube (verifică internetul).'))};document.head.appendChild(sc)}))}
 async function captureTab(){
   if(ytStream&&ytStream.getAudioTracks().some(t=>t.readyState==='live'))return true;
@@ -569,7 +575,7 @@ document.addEventListener('drop',e=>{if(e.dataTransfer.files.length)handleFiles(
 
 /* ---------------- Transport ---------------- */
 const fmt=s=>{s=Math.max(0,s|0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-$('play').onclick=()=>{if(!M.has())return drop.click();M.paused()?M.play():M.pause()};
+$('play').onclick=()=>{if(needSource())return;M.paused()?M.play():M.pause()};
 $('seek').oninput=e=>{const d=M.d();if(d&&!recording)M.seek(e.target.value/1000*d)};
 $('fs').onclick=()=>{const st=$('stage');document.fullscreenElement?document.exitFullscreen():st.requestFullscreen().catch(()=>{})};
 
@@ -625,7 +631,7 @@ let rec,chunks=[],recording=false,recLimit=0,recMime='';
 function pickMime(){const c=['video/mp4;codecs=avc1.640033,mp4a.40.2','video/mp4;codecs=avc1.4d0033,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   return c.find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||''}
 async function startRec(limit){
-  if(!M.has()){drop.click();return}if(recording)return stopRec();
+  if(recording)return stopRec();if(needSource())return;
   if(M.kind==='yt'&&!ytNode){const ok=await captureTab();if(!ok){$('recInfo').textContent='Pentru export din YouTube trebuie partajat sunetul tabului.';return}}
   if(!window.MediaRecorder||!out.captureStream){$('recInfo').textContent='Browserul nu suportă exportul. Folosește Chrome sau Edge.';return}
   ensureAudio();await actx.resume();
