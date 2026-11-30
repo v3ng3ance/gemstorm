@@ -73,12 +73,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
 </head>
 <body>
 <aside>
-  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v5</span></h1>
+  <h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v6</span></h1>
   <p class="sub">MP3 / video → vizualizer HD reactiv la muzică, cu versuri sincronizate.</p>
 
   <div class="sec">
     <h2><i>1</i>Sursa</h2>
-    <div class="drop" id="drop"><b>Trage aici</b> un MP3 / MP4 / WAV / FLAC<br><span class="mut">sau click pentru a alege · merge și o imagine (copertă) sau un .lrc</span></div>
+    <div class="drop" id="drop"><b>Trage aici</b> un MP3 / MP4 / WAV / FLAC<br><span class="mut">sau click pentru a alege · poți trage odată MP3 + .lrc (de la yt2mp3.py)</span></div>
     <input type="file" id="file" accept="audio/*,video/*,image/*,.lrc,.mp3,.m4a,.flac,.wav,.ogg,.opus,.webm,.mp4,.mkv" hidden multiple>
     <div class="meta"><canvas id="coverThumb" width="104" height="104"></canvas>
       <div style="flex:1"><div class="two" style="margin:0"><input type="text" id="artist" placeholder="Artist"><input type="text" id="title" placeholder="Titlu"></div>
@@ -86,9 +86,9 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
     <div class="ytrow"><input type="text" id="ytUrl" placeholder="sau lipește un link YouTube"><button class="pri" id="ytLoad">Încarcă</button></div>
     <div class="status" id="ytStatus"></div>
     <div id="ytBox" style="display:none"><div class="ytwrap"><div id="ytPlayer"></div></div><button id="ytCap" style="width:100%">Reconectează sunetul</button></div>
-    <details><summary>Cum merge cu YouTube?</summary>
-      <p class="mut">Videoclipul rulează în playerul de mai sus. La „Încarcă” Chrome te întreabă dacă partajezi <b>tabul acesta</b> — lasă bifat <b>„Partajează și sunetul tabului”</b>. Așa aplicația aude muzica, reacționează la ea și o înregistrează la export. Funcționează pe PC în Chrome/Edge. Reclamele YouTube s-ar înregistra și ele; pentru export curat poți folosi un MP3:</p>
-      <code id="ytCmd">python yt2mp3.py "LINK"</code>
+    <details id="ytHelp"><summary>Cum merge cu YouTube? · versuri exacte</summary>
+      <p class="mut">Videoclipul rulează în playerul de mai sus. La „Încarcă” Chrome te întreabă dacă partajezi <b>tabul acesta</b> — lasă bifat <b>„Partajează și sunetul tabului”</b>. Așa aplicația aude muzica, reacționează la ea și o înregistrează la export. Funcționează pe PC în Chrome/Edge. Reclamele YouTube s-ar înregistra și ele.</p><p class="mut"><b>Versuri exacte din subtitrările videoclipului:</b> rulează comanda de mai jos cu <b>--lrc</b> și trage fișierul .lrc aici (merge și peste videoclipul deschis). Fără <b>--lrc</b> primești și MP3-ul.</p>
+      <code id="ytCmd">python yt2mp3.py "LINK" --lrc</code>
       <button id="ytCopy">Copiază comanda yt2mp3</button>
     </details>
   </div>
@@ -394,7 +394,7 @@ async function loadYT(){
   const ok=await captureTab();
   ystat('Încarc videoclipul…');
   try{await loadYTApi()}catch(e){ystat(e.message);return}
-  setOff(0);resetSync();resetLive(0);switchKind('yt');$('ytBox').style.display='block';$('hint').style.display='none';
+  setOff(0);resetSync();resetLive(0);switchKind('yt');$('ytHelp').open=true;$('ytBox').style.display='block';$('hint').style.display='none';
   hasCover=0;cover=null;$('coverThumb').getContext('2d').clearRect(0,0,104,104);
   setLyrics([]);$('lyrText').value='';$('lyrResults').style.display='none';lstat('');ytNeedMeta=true;
   if(ytP&&ytReady){ytP.loadVideoById(id)}
@@ -628,7 +628,7 @@ function liveSample(){
 function liveRefine(){const D=derive({mid:liveMid,side:liveSide});const R=refineLines(D,base,cOff);if(R&&!userOff){timed=R.lines;setOff(R.off)}}
 setInterval(liveSample,50);
 async function autoAlign(){
-  if(aligning||!S.autosync||userOff||!timed.length)return;aligning=true;
+  if(aligning||!S.autosync||userOff||lyrSource==='yt'||!timed.length)return;aligning=true;
   try{
     let F=null;
     if(M.kind==='file'){if(!fileFeatP)return;sstat('Analizez vocea din piesă…');F=await fileFeatP}
@@ -720,11 +720,16 @@ function setCover(img,inset=0){
 }
 function loadImageBlob(blob){const img=new Image();img.onload=()=>setCover(img);img.src=URL.createObjectURL(blob)}
 let objURL;
+const isLrc=f=>/\.(lrc|txt)$/i.test(f.name);
+async function loadLrcFile(f){const txt=await f.text();$('lyrText').value=txt;applyText();$('lyrResults').style.display='none';
+  if(/\[re:yt2mp3/i.test(txt)){lyrSource='yt';userOff=true;setOff(0);sstat('✓ Versuri din subtitrările YouTube — timpii sunt exacți, nu mai e nevoie de sincronizare.')}
+  else if(timed.length){resetSync();autoAlign()}}
 async function handleFiles(files){
+  files=[...files].sort((a,b)=>isLrc(a)-isLrc(b));const hasLrc=files.some(isLrc);
   for(const f of files){
     const n=f.name.toLowerCase();
     if(f.type.startsWith('image/')){loadImageBlob(f);continue}
-    if(n.endsWith('.lrc')||n.endsWith('.txt')){$('lyrText').value=await f.text();applyText();continue}
+    if(isLrc(f)){await loadLrcFile(f);continue}
     if(f.type.startsWith('audio/')||f.type.startsWith('video/')||/\.(mp3|m4a|flac|wav|ogg|opus|webm|mp4|mkv|aac)$/.test(n)){
       setOff(0);resetSync();switchKind('file');fileFeatP=computeFileFeat(f).catch(e=>{console.warn(e);return null});if(objURL)URL.revokeObjectURL(objURL);objURL=URL.createObjectURL(f);audio.src=objURL;
       hasCover=0;cover=null;$('coverThumb').getContext('2d').clearRect(0,0,104,104);
@@ -736,7 +741,7 @@ async function handleFiles(files){
       $('fileInfo').textContent=`${f.name} · ${(f.size/1048576).toFixed(1)} MB`;
       $('hint').style.display='none';setLyrics([]);$('lyrResults').style.display='none';
       if(id3.lyrics){$('lyrText').value=id3.lyrics;applyText();lstat('Versuri găsite în fișier. '+$('lyrStatus').textContent)}
-      else{$('lyrText').value='';audio.addEventListener('loadedmetadata',()=>searchLyrics(),{once:true})}
+      else if(!hasLrc){$('lyrText').value='';audio.addEventListener('loadedmetadata',()=>searchLyrics(),{once:true})}
     }
   }
 }
@@ -867,7 +872,7 @@ $('lyrApply').onclick=()=>{applyText();if(timed.length)autoAlign()};$('lyrSync')
 $('tapBtn').onclick=tap;$('tapUndo').onclick=untap;$('tapDone').onclick=endSync;
 $('ytLoad').onclick=loadYT;$('ytUrl').addEventListener('keydown',e=>{if(e.key==='Enter')loadYT()});
 $('ytCap').onclick=()=>captureTab().then(ok=>ok&&ystat('Sunet conectat ✓'));
-$('ytUrl').oninput=e=>$('ytCmd').textContent=`python yt2mp3.py "${e.target.value.trim()||'LINK'}"`;
+$('ytUrl').oninput=e=>$('ytCmd').textContent=`python yt2mp3.py "${e.target.value.trim()||'LINK'}" --lrc`;
 $('ytCopy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText($('ytCmd').textContent).then(()=>$('ytCopy').textContent='Copiat ✓').catch(()=>{});
 document.addEventListener('keydown',e=>{
   const tg=e.target.tagName;if((tg==='INPUT'&&e.target.type==='text')||tg==='TEXTAREA'||tg==='SELECT')return;
