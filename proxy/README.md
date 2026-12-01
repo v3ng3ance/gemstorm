@@ -1,8 +1,14 @@
-# Proxy Visualizer Studio (Deno Deploy)
+# Proxy Visualizer Studio
 
-1. Intră pe https://console.deno.com și autentifică-te cu GitHub.
-2. Creează o aplicație nouă din repo-ul `v3ng3ance/gemstorm`.
-3. Ca director al aplicației alege `proxy`, iar ca fișier de pornire `main.js`.
-4. Apasă Deploy și copiază adresa primită în Visualizer Studio, la „Proxy YouTube”.
+Același cod (`worker.js`) merge pe două platforme, ambele conectate direct la acest repo GitHub.
+
+## Cloudflare Workers (recomandat, permanent)
+1. dash.cloudflare.com → Workers & Pages → Create → Import a repository.
+2. Conectează GitHub și alege `v3ng3ance/gemstorm`.
+3. Root directory: `proxy` (folosește `wrangler.toml` din folder). Deploy.
+4. Copiază adresa `…workers.dev` în Visualizer Studio, la „Proxy YouTube”.
+
+## Deno Deploy (temporar — se închide în 2027)
+console.deno.com → aplicație nouă din `v3ng3ance/gemstorm`, director `proxy`, fișier `main.js`.
 
 Rute: `?ytaudio=ID` (sunet), `?yt=ID` (subtitrări), `?url=...` (proxy TV / traducere).
