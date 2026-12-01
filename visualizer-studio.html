@@ -73,7 +73,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px;margin:6px 0}
 </head>
 <body>
 <aside>
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v14</span></h1><select id="uiLang" aria-label="Language" style="width:auto;padding:6px 8px"><option value="ro">🇷🇴 Română</option><option value="en">🇬🇧 English</option><option value="de">🇩🇪 Deutsch</option><option value="hu">🇭🇺 Magyar</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option></select></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1>Visualizer <b>Studio</b> <span class="mut" style="font-weight:600">v15</span></h1><select id="uiLang" aria-label="Language" style="width:auto;padding:6px 8px"><option value="ro">🇷🇴 Română</option><option value="en">🇬🇧 English</option><option value="de">🇩🇪 Deutsch</option><option value="hu">🇭🇺 Magyar</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option></select></div>
   <p class="sub">MP3 / video → vizualizer HD reactiv la muzică, cu versuri sincronizate.</p>
 
   <div class="sec">
@@ -497,7 +497,8 @@ function needSource(){
   if(ytId($('ytUrl').value)){loadYT();return true}
   setT('hint','Încarcă întâi un fișier sau lipește un link YouTube și apasă „Încarcă”');$('hint').style.display='block';
   $('ytUrl').focus();drop.classList.add('hot');setTimeout(()=>drop.classList.remove('hot'),1200);return true}
-function switchKind(k){ensureAudio();M.kind=k;
+function stopCapture(){if(!ytStream)return;const st=ytStream;ytStream=null;if(ytNode){ytNode.disconnect();ytNode=null}liveTap=null;st.__quiet=1;st.getTracks().forEach(t=>t.stop())}
+function switchKind(k){ensureAudio();M.kind=k;if(k==='file')stopCapture();
   if(k==='yt'){audio.pause();monitor.gain.value=0;if(ytNode){ytNode.connect(analyser);if(liveTap)ytNode.connect(liveTap.sp)}}
   else{if(ytReady)ytP.pauseVideo();monitor.gain.value=1;if(ytNode)ytNode.disconnect();$('ytBox').style.display='none'}}
 function ytList(u){const m=(u||'').match(/[?&]list=([A-Za-z0-9_-]{10,})/);return m?m[1]:null}
@@ -515,7 +516,7 @@ async function captureTab(){
   if(!st.getAudioTracks().length){st.getTracks().forEach(t=>t.stop());ystat('Nu am primit sunet: alege tabul ACESTA și bifează „Partajează și sunetul tabului”.');return false}
   ensureAudio();if(ytNode)ytNode.disconnect();
   ytStream=st;ytNode=actx.createMediaStreamSource(st);buildLiveTap(ytNode);if(M.kind!=='yt')ytNode.disconnect();else ytNode.connect(analyser);
-  st.getAudioTracks()[0].addEventListener('ended',()=>{if(ytNode){ytNode.disconnect();ytNode=null}liveTap=null;ytStream=null;ystat('Captarea sunetului s-a oprit. Apasă „Reconectează sunetul”.')});
+  st.getAudioTracks()[0].addEventListener('ended',()=>{if(st.__quiet)return;if(ytNode){ytNode.disconnect();ytNode=null}liveTap=null;ytStream=null;ystat('Captarea sunetului s-a oprit. Apasă „Reconectează sunetul”.')});
   return true;
 }
 const proxyURL=()=>($('ytProxy').value||'').trim().replace(/\/+$/,'');
