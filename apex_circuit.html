@@ -1531,7 +1531,7 @@ function carGeometry(type){
       }
       // the nose and tail curve in, top and sides, instead of ending in a flat panel
       const de=Math.min(z-z0,z1-z), RR=.20;
-      if(de<RR){ const s=Math.sqrt(Math.max(0,1-Math.pow(1-de/RR,2))); w*=.80+.20*s; tw=Math.min(tw,w*.95); const dy=(1-s)*.07; y0+=dy*.6; ym-=dy; y1=Math.max(ym,y1-dy); }
+      if(de<RR){ const s=Math.sqrt(Math.max(0,1-Math.pow(1-de/RR,2))); w*=.80+.20*s; tw=Math.min(tw,w*.95); const dy=(1-s)*.04; y0+=dy*.6; ym-=dy; y1=Math.max(ym,y1-dy); }
     }
     S.push({z:z,w:w,y0:y0,ym:ym,y1:y1,ring:bodyRing(w,y0,ym,y1,tw,M.prof)});
   }
@@ -1571,21 +1571,53 @@ function carGeometry(type){
   const circ=(cx,cy,z,r,n)=>{ const o=[]; for(let i=0;i<n;i++){ const a=i/n*Math.PI*2; o.push([cx+Math.cos(a)*r,cy+Math.sin(a)*r,z]); } return o; };
   if(M.lights==="gt"){
     trim.poly(rrect(-rw*.86,rw*.86,rym-.17,rym-.035,rz,.03),back);
-    lights.poly(rrect(-rw*.84,-rw*.32,rym-.155,rym-.05,rz-.004,.025),back);
-    lights.poly(rrect( rw*.32, rw*.84,rym-.155,rym-.05,rz-.004,.025),back);
+    lights.poly(rrect(-rw*.86,-Math.max(rw*.30,.30),rym-.162,rym-.045,rz-.024,.025),back);
+    lights.poly(rrect( Math.max(rw*.30,.30), rw*.86,rym-.162,rym-.045,rz-.024,.025),back);
   } else if(M.lights==="tribar"){                                     // three vertical bars each side, on a black panel
     trim.poly(rrect(-rw*.88,rw*.88,rym-.20,rym-.03,rz,.03),back);
-    for(const sx of [-1,1]) for(let k=0;k<3;k++){ const x0=rw*(.42+k*.15), x1=x0+rw*.09; lights.poly(rrect(sx>0?x0:-x1,sx>0?x1:-x0,rym-.18,rym-.05,rz-.004,.012),back); }
+    for(const sx of [-1,1]) for(let k=0;k<3;k++){ const x0=rw*(.42+k*.15), x1=x0+rw*.09; lights.poly(rrect(sx>0?x0:-x1,sx>0?x1:-x0,rym-.185,rym-.045,rz-.024,.012),back); }
   } else if(M.lights==="rally"){
     trim.poly(rrect(-rw*.88,rw*.88,rym-.19,rym-.04,rz,.04),back);
-    for(const sx of [-1,1]) for(const o of [.46,.70]) lights.poly(circ(sx*rw*o,rym-.115,rz-.004,.062,14),back);
+    for(const sx of [-1,1]) for(const o of [.46,.70]) lights.poly(circ(sx*rw*o,rym-.115,rz-.024,.062,14),back);
   } else {
     lights.poly(rrect(-.07,.07,ry0+.06,ry0+.15,rz,.015),back);
   }
-  if(M.lights!=="f1"){
-    plate.poly(rrect(-.23,.23,ry0+.05,ry0+.16,rz-.006,.015),back);
-    trim.poly(rrect(-rw*.80,rw*.80,ry0-.005,ry0+.045,rz-.004,.01),back);
-    for(const sx of [-1,1]) chrome.poly(circ(sx*rw*.52,ry0+.035,rz-.008,.05,12),back);
+  if(M.lights!=="f1" && !M.open){
+    // ---- the back of a real car: lamp housings that stand proud and wrap onto the wings, a bumper with its shut line,
+    //      diffuser fins, a European plate, proper exhaust tips, reflectors and a badge
+    const ringX=(st,y)=>{ const r=st.ring; for(let k=1;k<7;k++){ const a=r[k], b=r[k+1]; if(y>=a[1]&&y<=b[1]){ const t=(y-a[1])/Math.max(1e-4,b[1]-a[1]); return a[0]+(b[0]-a[0])*t; } } return r[3][0]; };
+    const LY0=M.lights==="tribar"?rym-.20:M.lights==="rally"?rym-.19:rym-.17, LY1=rym-.035;
+    // lamp housings, raised 2.5 cm off the panel
+    trim.box(-rw*.88,rw*.88,LY0-.012,LY1+.012,rz-.022,rz+.01);
+    // the lenses wrap round onto the wings
+    for(const sx of [-1,1]){ const sA=S[1], sB=S[4];
+      for(const [ya,yb,buf] of [[LY0+.015,LY1-.012,lights]]){
+        const q=[[sx*(ringX(sA,ya)+.004),ya,sA.z],[sx*(ringX(sB,ya)+.004),ya,sB.z],[sx*(ringX(sB,yb)+.004),yb,sB.z],[sx*(ringX(sA,yb)+.004),yb,sA.z]];
+        buf.poly(q,[0,(ya+yb)/2,(sA.z+sB.z)/2]); } }
+    // reversing lamps inside the clusters
+    for(const sx of [-1,1]){ const a=Math.max(rw*.36,.34), b=a+rw*.12; plate.poly(rrect(sx>0?a:-b,sx>0?b:-a,LY0+.02,LY0+.05,rz-.031,.008),back); }
+    // bumper: the shut line between boot lid and bumper, reflectors at the corners
+    trim.poly(rrect(-rw*.92,rw*.92,LY0-.05,LY0-.042,rz-.002,.002),back);
+    for(const sx of [-1,1]) lights.poly(rrect(sx>0?rw*.70:-rw*.86,sx>0?rw*.86:-rw*.70,ry0+.10,ry0+.125,rz-.006,.006),back);
+    // diffuser with fins
+    trim.box(-rw*.74,rw*.74,ry0-.02,ry0+.075,rz-.02,rz+.04);
+    for(let f=-2;f<=2;f++) trim.box(rw*.12*f-.008,rw*.12*f+.008,ry0-.02,ry0+.09,rz-.06,rz-.015);
+    // European plate (520 x 110 mm) in a black frame, with its blue band and lettering
+    const space=LY0-.05-(ry0+.085), low=space>=.125, px=low?.26:Math.min(.26,rw*.27), ph=px*.42;
+    const py0=low ? ry0+.085+(space-.11)/2 : LY0+(LY1-LY0-ph)/2, pz=low?rz-.014:rz-.03;          // under the lamps, or between them on the panel
+    trim.box(-px-.015,px+.015,py0-.015,py0+ph+.015,pz+.008,rz+.01);
+    plate.poly(rrect(-px,px,py0,py0+ph,pz,.008),back);
+    trim.poly(rrect(-px+.004,-px+px*.17,py0+.006,py0+ph-.006,pz-.004,.003),back);
+    for(let ch=0;ch<7;ch++){ if(ch===2) continue; const cw=px*.16, x0=-px+px*.27+ch*px*.243; trim.poly(rrect(x0,x0+cw,py0+ph*.2,py0+ph*.8,pz-.004,.004),back); }
+    // badge
+    chrome.poly(rrect(-.06,.06,low?LY1-.075:LY0-.03,low?LY1-.045:LY0-.01,rz-.024,.008),back);
+    // exhaust tips: chrome tubes with dark insides
+    const tube=(cx,cy,r)=>{ const n=14, za=rz+.02, zb=rz-.07;
+      for(let i=0;i<n;i++){ const a0=i/n*Math.PI*2, a1=(i+1)/n*Math.PI*2;
+        chrome.poly([[cx+Math.cos(a0)*r,cy+Math.sin(a0)*r,za],[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r,za],[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r,zb],[cx+Math.cos(a0)*r,cy+Math.sin(a0)*r,zb]],[cx,cy,(za+zb)/2]); }
+      under.poly(circ(cx,cy,zb+.012,r*.86,n),back); };
+    const ey=ry0+.035, EX={mustang:[-.66,-.50,.50,.66], giulia:[-.42,-.30,.30,.42], galant:[.55]}[M.face]||[-.52,.52];
+    for(const f of EX) tube(rw*f, ey, M.face==="galant"?.04:.045);
     // headlights on the nose
     const fz=R1.z+.006, fw=R1.w, fy=R1.ym, front=[0,.5,R1.z-2];
     if(M.face==="galant") for(const sx of [-1,1]) head.poly(rrect(sx>0?fw*.46:-fw*.92, sx>0?fw*.92:-fw*.46, fy-.17, fy-.04, fz, .01),front);       // big square lamps
@@ -3293,7 +3325,7 @@ function buildTrackside(S,T,track,H){
       const dir=Math.sign(T.ks[i]), side=-dir; let j=i;
       while(j<T.n-1 && Math.abs(T.ks[j])>1/160) j++;
       for(let k=i;k<=j;k+=12){ const p=pointAt(T,k,side*(T.hw+(rally?3.2:RUNOFF[track.id]?Math.min(6,run):4)+.5));
-        cq.push({x:p.x,z:p.z,y:T.y[k]+.9,h:T.hd[k]+Math.PI/2*side*-1+Math.PI,w:.9,hh:.9,uv:dir>0?[0,0,.5,1]:[.5,0,1,1]});
+        cq.push({x:p.x,z:p.z,y:T.y[k]+.9,h:T.hd[k]+Math.PI/2*side*-1+Math.PI,w:.9,hh:.9,uv:dir>0?[0,0,.5,1]:[.5,0,1,1],flip:side>0});   // boards on the right are seen un-mirrored: flip them so the arrow points into the bend
         box(p.x,T.y[k]+.45,p.z,.08,.9,.08,0,0x3a3a3a); }
       const w0=Math.max(0,i-90), pw=pointAt(T,w0,T.hw+3.6);       // the curve warning sign, diamond, on the right
       cq.push({x:pw.x,z:pw.z,y:T.y[w0]+1.3,h:T.hd[w0]+Math.PI/2,w:1.1,hh:1.1,uv:dir>0?[.5,0,1,1]:[0,0,.5,1]});   // seen face-on, not mirrored: the arrow drawn pointing the way the road bends
