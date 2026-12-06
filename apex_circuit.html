@@ -852,7 +852,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // quick at low speed, progressive at speed: a tap is a small correction, holding gives full lock
   const rate = SIM
     ? ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? lerp(9,4,clamp(au/40,0,1)) : lerp(9,5,clamp(au/40,0,1)))   // a steady hand at speed: a tap is a small correction
-    : ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? lerp(13,6.5,clamp(au/50,0,1)) : 15);
+    : ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? (G.level===2?lerp(16,9,clamp(au/50,0,1)):lerp(13,6.5,clamp(au/50,0,1))) : 15);   // Pro: a quicker rack
   B.steer += clamp(st-B.steer,-rate*dt,rate*dt);
   B.delta = B.steer*dmax;
   // ---- drive & brakes
@@ -946,7 +946,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // stability control (Amateur and Pro): the yaw rate is steered toward what the
   // driver is asking for, within what the grip allows. Legend gets only a light touch.
   if(au>4 && !SIM && !DRIFT){
-    const rLim=mu*GRAV/au*(G.level===2?1.0:(G.ow?OWH.rlim:1.15));   // Pro: no rotation past what the tyres give, so a corner taken too fast runs wide                  // open world: lets the car rotate a bit past grip, NFS style
+    const rLim=mu*GRAV/au*(G.level===2?1.12:(G.ow?OWH.rlim:1.15));   // Pro: no rotation past what the tyres give, so a corner taken too fast runs wide                  // open world: lets the car rotate a bit past grip, NFS style
     const rRef=clamp(u*Math.tan(B.delta)/L,-rLim,rLim);
     const err=B.r-rRef;
     const over = Math.abs(B.r)>Math.abs(rRef) && Math.sign(B.r)===Math.sign(rRef||B.r);
@@ -971,7 +971,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // open world: arcade assist. The car goes where the wheels point (within the grip),
   // instead of yawing and sliding sideways like a sledge. Handbrake and drift events skip it.
   if(!hb && !G.driftMode && !SIM && !DRIFT && au>2){                         // every mode: the car goes where it points
-    const rL=mu*GRAV/Math.max(au,4)*(G.level===2?.97:(G.ow?OWH.rlim2:1.4));
+    const rL=mu*GRAV/Math.max(au,4)*(G.level===2?1.22:(G.ow?OWH.rlim2:1.4));
     const rRef=clamp(u*Math.tan(B.delta)/L,-rL,rL);
     const ak=LV().assist;
     B.r=lerp(B.r,rRef,clamp(dt*OWH.yawK*ak,0,1));
