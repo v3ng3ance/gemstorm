@@ -5903,7 +5903,7 @@ function audioInit(){
     sub.connect(sg); sg.connect(eg); eg.connect(master);
     o1.start(); o2.start(); sub.start();
     // turbocharger whistle
-    const tw=AC.createOscillator(); tw.type="sine"; tw.frequency.value=2400; const twf=AC.createBiquadFilter(); twf.type="bandpass"; twf.Q.value=6; twf.frequency.value=2400;
+    const tw=AC.createOscillator(); tw.type="sine"; tw.frequency.value=2400; const twf=AC.createBiquadFilter(); twf.type="lowpass"; twf.Q.value=.7; twf.frequency.value=2400;
     const twg=AC.createGain(); twg.gain.value=0; tw.connect(twf); twf.connect(twg); twg.connect(master); tw.start();
 
     const buf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);
@@ -6010,10 +6010,10 @@ function audioUpdate(){
       (.006+.030*(.18+.82*work)*(.30+.70*rev))*coast*flut*shift*p.vol, t, .06);
     // turbo: whistle rises with boost; the dump valve hisses when you lift with boost up
     const boost=p.turbo ? clamp(G.P&&G.P.boost!==undefined&&G.car.turbo ? G.P.boost : (gasOn?rev*work:0),0,1) : 0;
-    ENG.tw.frequency.setTargetAtTime(1600+boost*4200+rev*600,t,.08); ENG.twf.frequency.setTargetAtTime(1600+boost*4200+rev*600,t,.08);
-    ENG.twg.gain.setTargetAtTime(p.turbo*boost*boost*.010*(gasOn?1:.25),t,.06);
-    if(ENG.wasGas && !gasOn && p.bov && (ENG.lastBoost||0)>.4 && G.speed>8) noiseBurst(.38,2600,900,1.4,.09*p.bov);
-    if(shift<1 && !ENG.wasShift && p.bov && boost>.4) noiseBurst(.22,2400,1000,1.4,.06*p.bov);
+    const twF=900+boost*1500+rev*300; ENG.tw.frequency.setTargetAtTime(twF,t,.12); ENG.twf.frequency.setTargetAtTime(twF,t,.12);
+    ENG.twg.gain.setTargetAtTime(p.turbo*boost*boost*boost*.0022*(gasOn?1:0),t,.15);   // a faint spool under the engine, never over it
+    if(ENG.wasGas && !gasOn && p.bov && (ENG.lastBoost||0)>.4 && G.speed>8) noiseBurst(.30,1500,500,1.0,.035*p.bov);
+    if(shift<1 && !ENG.wasShift && p.bov && boost>.4) noiseBurst(.16,1300,600,1.0,.020*p.bov);
     // overrun crackle: pops in the exhaust when you lift at high revs
     if(!gasOn && rev>.5 && p.pops && Math.random()<p.pops*.09) noiseBurst(.05+Math.random()*.05,300+Math.random()*400,180,.9,.06+Math.random()*.08);
     ENG.wasGas=gasOn; ENG.lastBoost=boost; ENG.wasShift=shift<1;
