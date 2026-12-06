@@ -876,6 +876,9 @@ function stepCar(B,C,inp,dt,T,theme){
   let Fdrive = B.ped*(B.shiftT>0?0:1)*Math.min(P/Math.max(au,6), m*GRAV*1.25);
   if(inp.nitro && inp.thr>0) Fdrive += m*GRAV*.42;                 // nitrous
   if(u<-.5) Fdrive=0;
+  // engine braking: off the throttle in gear the engine holds the car back, more in the low gears and high revs
+  const Feng = (B.ped<.05 && u>2 && !(B.shiftT>0)) ? m*GRAV*(.05+.06*rpmReal)*(1.25-.05*g) : 0;
+  Fdrive -= Feng;
   // reverse: hold brake when stopped
   if(inp.brk>0 && au<1.2 && inp.thr===0) B.revT=(B.revT||0)+dt; else if(u>-.2) B.revT=0;
   let Frev = (inp.brk>0 && au<1.2 && inp.thr===0 && (!G.ow || B.revT>.7)) ? -m*2.2 : 0;   // city: stop first, then reverse
@@ -906,11 +909,11 @@ function stepCar(B,C,inp,dt,T,theme){
   // pull the car straight again instead of the whole car sliding on like a sledge
   const betaB=Math.atan2(B.w,Math.max(au,1));
   const relR = SIM ? clamp(1-(Math.abs(betaB)-.10)*6,0,1) : 1;
-  Fxf -= brakeF*bf*(SIM?clamp(1-(Math.abs(betaB)-.10)*2.5,.45,1):1); Fxr -= brakeF*(1-bf)*(SIM?.60:.92)*relR;
+  Fxf -= brakeF*bf*(SIM?clamp(1-(Math.abs(betaB)-.10)*2.5,.45,1):1); Fxr -= brakeF*(1-bf)*(SIM?.60:(G.level===2?.70:.92))*relR;
   const hbK=G.level===2?(loose?.85:.55):.85;                               // Pro: the handbrake pulls the rear, it doesn't lock it solid
   if(hb) Fxr -= Math.sign(u)*mu*Fzr*hbK;
   let capXr=spare(Fyr,Fzr,rb)*(G.diff<2?.92:1.0), capXf=spare(Fyf,Fzf);
-  const bSp=(Fy,Fz,k)=> mu*(k||1)*Fz*Math.sqrt(Math.max(.30,1-Math.pow(Math.abs(Fy)/(mu*(k||1)*Fz),2)));
+  const bSp=(Fy,Fz,k)=> mu*(k||1)*Fz*Math.sqrt(Math.max(G.level>=2?.55:.30,1-Math.pow(Math.abs(Fy)/(mu*(k||1)*Fz),2)));
   const absR=SIM?capXr:bSp(Fyr,Fzr,rb), absF=SIM?capXf:bSp(Fyf,Fzf);   // the brakes keep most of the grip: braking in a corner slows you and pushes the nose wide, as it should                                // ABS: the brakes always leave the tyres enough grip to steer
   if(SIM){
     {                                                     // Pro: a drift-mode TC, like a modern sports car's track mode
