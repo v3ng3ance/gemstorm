@@ -839,6 +839,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // Pro/Legend: full lock on the key is the lock the front tyres can use, not more: holding the key turns as hard
   // as the grip allows instead of scrubbing the front past its peak (the assisted levels keep their quicker rack)
   let dmax=SIM ? Math.min(.62,(C.a+C.b)*mu*GRAV*.95/Math.max(au*au,1)+lerp(.07,.035,clamp(au/40,0,1)))*(.9+.1*C.hand)
+               : (G.level===2&&!G.ow) ? Math.min(.62,((C.a+C.b)*mu*GRAV*1.15/Math.max(au*au,1)+lerp(.11,.006,clamp(au/45,0,1)))*(.88+.12*C.hand))   // Pro on a circuit: the lock is what the grip can use; at 200 km/h a tap is a small correction
                : Math.min(.66,steerLock(C,mu,au)*OWH.lock);
   if(G.level>=2 && au>3){                                      // a real rack has the lock to catch the slide: opposite lock grows with the body slip
     const beta=Math.atan2(B.w,Math.max(Math.abs(u),.1));
@@ -852,7 +853,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // quick at low speed, progressive at speed: a tap is a small correction, holding gives full lock
   const rate = SIM
     ? ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? lerp(9,4,clamp(au/40,0,1)) : lerp(9,5,clamp(au/40,0,1)))   // a steady hand at speed: a tap is a small correction
-    : ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? (G.level===2?lerp(16,9,clamp(au/50,0,1)):lerp(13,6.5,clamp(au/50,0,1))) : 15);   // Pro: a quicker rack
+    : ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? (G.level===2?lerp(16,4.5,clamp(au/55,0,1)):lerp(13,6.5,clamp(au/50,0,1))) : 15);   // Pro: a quicker rack
   B.steer += clamp(st-B.steer,-rate*dt,rate*dt);
   B.delta = B.steer*dmax;
   // ---- drive & brakes
