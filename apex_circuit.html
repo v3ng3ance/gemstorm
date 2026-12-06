@@ -802,7 +802,7 @@ function stepCar(B,C,inp,dt,T,theme){
     const i=tt.i, n=T.n, ia=T.closed?(i-6+n)%n:Math.max(0,i-6), ib=T.closed?(i+6)%n:Math.min(n-1,i+6);
     kv=(T.grade[ib]-T.grade[ia])/(12*STEP);
     gradeL=T.grade[i]*Math.cos(B.yaw-T.hd[i]);
-    if(off>-.6 && W3.H){                                     // near or off the edge: sit the car on its four tyres, bank and all
+    if(W3.H){                                     // near or off the edge: sit the car on its four tyres, bank and all
       const fx=Math.sin(B.yaw), fz=Math.cos(B.yaw), rx=fz, rz=-fx, A=C.a, Bb=C.b, W=.8;
       const h=(a,l)=>trackSurfY(T,B.x+fx*a+rx*l,B.z+fz*a+rz*l,B.idx);
       const FL=h(A,-W), FR=h(A,W), RL=h(-Bb,-W), RR=h(-Bb,W), front=(FL+FR)/2, rear=(RL+RR)/2;
@@ -3780,19 +3780,26 @@ function owNatural(x,z,nz){
   if(z<-1180) h=lerp(h,-9,smooth01((-z-1180)/120));                                             // the harbour basin
   return h;
 }
-function owNearestRoad(x,z,maxD){
+function owNearestRoad(x,z,maxD,hy){
   const gx=Math.floor(x/24), gz=Math.floor(z/24), rr=Math.ceil(maxD/24);
-  let best=null, bd=maxD*maxD;
+  const per=new Map(), m2=maxD*maxD;                            // the closest centreline point of every road in reach
   for(let a=-rr;a<=rr;a++) for(let b=-rr;b<=rr;b++){
     const l=OW.hash.get((gx+a)+","+(gz+b)); if(!l) continue;
-    for(let j=0;j<l.length;j+=2){ const r=OW.roads[l[j]], i=l[j+1], T=r.T;
-      const dx=x-T.x[i], dz=z-T.z[i], d=dx*dx+dz*dz; if(d<bd){ bd=d; best=[l[j],i]; } }
+    for(let j=0;j<l.length;j+=2){ const ri=l[j], i=l[j+1], T=OW.roads[ri].T;
+      const dx=x-T.x[i], dz=z-T.z[i], d=dx*dx+dz*dz; if(d>=m2) continue;
+      const p=per.get(ri); if(!p||d<p[1]) per.set(ri,[i,d]); }
   }
-  if(!best) return null;
-  const r=OW.roads[best[0]], T=r.T, i=best[1], h=T.hd[i];
-  const dx=x-T.x[i], dz=z-T.z[i], along=dx*Math.sin(h)+dz*Math.cos(h), side=dx*Math.cos(h)-dz*Math.sin(h);
-  const dist=Math.abs(along)<STEP*1.2 ? Math.abs(side) : Math.sqrt(bd);
-  return {r:r, ri:best[0], i:i, dist:dist, side:side, hw:r.hw, y:T.y[i]+T.grade[i]*clamp(along,-STEP,STEP)};
+  let best=null, bs=1e18, onB=null;
+  for(const [ri,[i,d]] of per){ const r=OW.roads[ri], T=r.T, h=T.hd[i];
+    const dx=x-T.x[i], dz=z-T.z[i], along=dx*Math.sin(h)+dz*Math.cos(h), side=dx*Math.cos(h)-dz*Math.sin(h);
+    const dist=Math.abs(along)<STEP*1.2 ? Math.abs(side) : Math.sqrt(d);
+    const y=T.y[i]+T.grade[i]*clamp(along,-STEP,STEP);
+    // with a height hint (the car's own height) a deck far above or below loses to the road the car is really on
+    const s=dist + (hy===undefined?0:(Math.abs(y-hy)>2.5?60:0)+Math.max(0,Math.abs(y-hy)-.6)*4);
+    const on=dist<r.hw+.2 && (hy===undefined || Math.abs(y-hy)<2.5);
+    if(on){ if(!onB || y>onB.y) onB={r:r, ri:ri, i:i, dist:dist, side:side, hw:r.hw, y:y}; }
+    if(s<bs){ bs=s; best={r:r, ri:ri, i:i, dist:dist, side:side, hw:r.hw, y:y}; } }
+  return onB || best;                                             // in a junction both decks are drawn: the higher one is the one you see
 }
 function owH(x,z){
   const fx=(x-OW.x0)/OW.cell, fz=(z-OW.z0)/OW.cell;
@@ -3813,8 +3820,8 @@ function owRoadEnds(){
 }
 /* ground under the car: height, slope along it, surface grip */
 /* height of whatever the tyre at (x,z) stands on: asphalt, kerb and sidewalk, or the ground */
-function owSurfY(x,z){
-  const q=owNearestRoad(x,z,14), city=Math.max(Math.abs(x),Math.abs(z))<640;
+function owSurfY(x,z,hy){
+  const q=owNearestRoad(x,z,14,hy), city=Math.max(Math.abs(x),Math.abs(z))<640;
   if(q){ const off=q.dist-q.hw;
     if(off<.2) return q.y+(q.r.street?.06:.04);
     if(city) return Math.max(q.y+.20*clamp(off/.35,0,1), off>2.2?owH(x,z):-99);
@@ -3824,7 +3831,8 @@ function owSurfY(x,z){
 /* ground under the car: the four tyres each find their own surface, the body sits on the plane through them */
 function owGround(B){
   const fx=Math.sin(B.yaw), fz=Math.cos(B.yaw), rx=fz, rz=-fx;
-  const q=owNearestRoad(B.x,B.z,30);
+  const hy=(B._ly!==undefined && Math.abs(B._ly-(B.y||0))<3)?B._ly:B.y;
+  const q=owNearestRoad(B.x,B.z,30,hy);
   let onRoad=false, offFrac=1, mu=OWGRASS, loose=true;
   const city=Math.max(Math.abs(B.x),Math.abs(B.z))<640;
   if(q){
@@ -3834,8 +3842,8 @@ function owGround(B){
     B.road=q;
   } else { B.road=null; if(city){ mu=1.2; loose=false; } }
   const C=G.car, A=(C&&C.a)||1.3, Bb=(C&&C.b)||1.4, W=.8;
-  const h=(a,l)=>owSurfY(B.x+fx*a+rx*l, B.z+fz*a+rz*l);
-  const FL=h(A,-W), FR=h(A,W), RL=h(-Bb,-W), RR=h(-Bb,W), M=owSurfY(B.x,B.z);
+  const h=(a,l)=>owSurfY(B.x+fx*a+rx*l, B.z+fz*a+rz*l, hy);
+  const FL=h(A,-W), FR=h(A,W), RL=h(-Bb,-W), RR=h(-Bb,W), M=owSurfY(B.x,B.z,hy);
   const front=(FL+FR)/2, rear=(RL+RR)/2;
   let y=(front*Bb+rear*A)/(A+Bb);                              // the plane through the axles, at the car's centre
   y=Math.max(y,M);                                             // a crest between the axles lifts the car
@@ -3843,7 +3851,7 @@ function owGround(B){
   const kv=onRoad ? 0 : (front+rear-2*M)/16;
   const bk=Math.atan(((FR+RR)-(FL+RL))/2/(2*W));
   B.bankL = lerp(B.bankL||0, clamp(bk,-.75,.75), .35);
-  if(!onRoad) B._ly=y+bodyLift({x:B.x,z:B.z,yaw:B.yaw,bankL:B.bankL,y:y},A,Bb,grade,owSurfY); else B._ly=y;
+  B._ly=y+bodyLift({x:B.x,z:B.z,yaw:B.yaw,bankL:B.bankL,y:y},A,Bb,grade,(x,z)=>owSurfY(x,z,hy));
   y=B._ly;
   return {y:y, onRoad:onRoad||city, offFrac:city?0:offFrac, mu:mu, loose:loose, grade:grade, kv:kv};
 }
@@ -5887,9 +5895,16 @@ function audioInit(){
     const hp=AC.createBiquadFilter(); hp.type="highpass"; hp.frequency.value=52;
     const eg=AC.createGain(); eg.gain.value=0;
     const sg=AC.createGain(); sg.gain.value=.45;
-    o1.connect(lp); o2.connect(lp); lp.connect(hp); hp.connect(eg);
+    // the lope of a cross-plane V8: the note swells and dips at half the firing rate
+    const am=AC.createGain(); am.gain.value=1;
+    const lfo=AC.createOscillator(); lfo.type="sine"; lfo.frequency.value=20; const lfoG=AC.createGain(); lfoG.gain.value=0;
+    lfo.connect(lfoG); lfoG.connect(am.gain); lfo.start();
+    o1.connect(lp); o2.connect(lp); lp.connect(hp); hp.connect(am); am.connect(eg);
     sub.connect(sg); sg.connect(eg); eg.connect(master);
     o1.start(); o2.start(); sub.start();
+    // turbocharger whistle
+    const tw=AC.createOscillator(); tw.type="sine"; tw.frequency.value=2400; const twf=AC.createBiquadFilter(); twf.type="bandpass"; twf.Q.value=6; twf.frequency.value=2400;
+    const twg=AC.createGain(); twg.gain.value=0; tw.connect(twf); twf.connect(twg); twg.connect(master); tw.start();
 
     const buf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);
     const d=buf.getChannelData(0); let v=0;
@@ -5903,8 +5918,37 @@ function audioInit(){
     const wg=AC.createGain(); wg.gain.value=0;
     wind.connect(wf); wf.connect(wg); wg.connect(master); wind.start();
 
-    ENG={o1:o1,o2:o2,sub:sub,lp:lp,eg:eg,nf:nf,ng:ng,wg:wg,wf:wf};
+    ENG={o1:o1,o2:o2,sub:sub,lp:lp,eg:eg,nf:nf,ng:ng,wg:wg,wf:wf,sg:sg,lfo:lfo,lfoG:lfoG,tw:tw,twf:twf,twg:twg,noise:buf,pid:null};
   }catch(e){ AC=null; }
+}
+/* ---------- engine character per car ----------
+   f0/f1: the note at idle and at the limiter (Hz, from revs x cylinders); peak/fall: which harmonics dominate;
+   sub: weight of the low note; lope: V8 burble; lp: how open the exhaust sounds; turbo/bov: whistle and blow-off; pops: crackle on the overrun */
+const ENGP={
+  volt:   {f0:30, f1:230, peak:4,  fall:.95, sub:.40, lope:0,   lp:1.0, turbo:0,  bov:0,  pops:.05, vol:.9},
+  lt12:   {f0:32, f1:215, peak:5,  fall:.92, sub:.45, lope:.04, lp:1.0, turbo:1,  bov:.8, pops:.2,  vol:1},
+  gpx:    {f0:150,f1:720, peak:2,  fall:.80, sub:.10, lope:0,   lp:1.9, turbo:0,  bov:0,  pops:.1,  vol:.85},
+  rc4:    {f0:34, f1:235, peak:7,  fall:.85, sub:.40, lope:.06, lp:1.3, turbo:.7, bov:.6, pops:.9,  vol:1},
+  duel:   {f0:26, f1:200, peak:3,  fall:1.05,sub:.85, lope:.55, lp:.75, turbo:0,  bov:0,  pops:.4,  vol:1.1},
+  mustang:{f0:28, f1:240, peak:3,  fall:1.0, sub:.80, lope:.42, lp:.85, turbo:0,  bov:0,  pops:.6,  vol:1.1},
+  giulia: {f0:36, f1:300, peak:6,  fall:.88, sub:.50, lope:.08, lp:1.25,turbo:.8, bov:.5, pops:.35, vol:1},
+  galant: {f0:31, f1:215, peak:5,  fall:.90, sub:.45, lope:.05, lp:1.05,turbo:1.1,bov:1,  pops:.5,  vol:1},
+  kestrel:{f0:48, f1:380, peak:3,  fall:.86, sub:.40, lope:.10, lp:1.5, turbo:0,  bov:0,  pops:.3,  vol:1}
+};
+function engProfile(){ const id=(G.car&&G.car.id||"").split("_u")[0]; return ENGP[id]||ENGP[{gt:"lt12",f1:"gpx",rally:"rc4",super:"kestrel",sport:"volt"}[G.car&&G.car.type]]||ENGP.lt12; }
+function applyEngine(p){
+  const NH=28, re=new Float32Array(NH+1), im=new Float32Array(NH+1);
+  for(let i=1;i<=NH;i++) im[i]=(1/Math.pow(i,p.fall))*(1+1.1*Math.exp(-Math.pow((i-p.peak)/2.2,2)))*(i%2===0&&p.lope>.3?1.25:1);   // even orders fatten a V8
+  const wave=AC.createPeriodicWave(re,im,{disableNormalization:false});
+  ENG.o1.setPeriodicWave(wave); ENG.o2.setPeriodicWave(wave); ENG.o2.detune.value=p.lope>.3?-24:-12;
+  ENG.sg.gain.value=p.sub;
+}
+function noiseBurst(dur,f0,f1,q,vol){   // blow-off valve and exhaust pops
+  if(!AC||!ENG||muted) return;
+  const src=AC.createBufferSource(); src.buffer=ENG.noise; const bp=AC.createBiquadFilter(); bp.type="bandpass"; bp.Q.value=q;
+  const g=AC.createGain(), t=AC.currentTime; g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0005,t+dur);
+  bp.frequency.setValueAtTime(f0,t); bp.frequency.exponentialRampToValueAtTime(f1,t+dur);
+  src.connect(bp); bp.connect(g); g.connect(master); src.start(t,Math.random()*1.5); src.stop(t+dur+.05);
 }
 function setAudioMode(m){
   audioMode=((m%3)+3)%3;
@@ -5952,15 +5996,28 @@ function audioUpdate(){
     const flut=onLimit ? (G.audT%5<2?.52:1) : 1;
     const shift=G.shiftT>0 ? .22 : 1;
 
-    let f=44+rev*172;
+    const p=engProfile(); if(ENG.pid!==p){ ENG.pid=p; applyEngine(p); }
+    let f=p.f0+rev*(p.f1-p.f0);
     if(onLimit) f*=(G.audT%5<2?.972:1);
     ENG.o1.frequency.setTargetAtTime(f,t,.035);
     ENG.o2.frequency.setTargetAtTime(f*1.007,t,.035);
     ENG.sub.frequency.setTargetAtTime(f*.5,t,.05);
-    ENG.lp.frequency.setTargetAtTime((260+rev*1750*(.35+.65*work)+sp*420)*(shift<1?.5:1),t,.05);
+    ENG.lp.frequency.setTargetAtTime((260+rev*1750*(.35+.65*work)+sp*420)*p.lp*(shift<1?.5:1),t,.05);
+    // V8 lope: strongest at low revs and off the throttle
+    ENG.lfo.frequency.setTargetAtTime(Math.max(4,f*.25),t,.05);
+    ENG.lfoG.gain.setTargetAtTime(p.lope*(1-rev*.7),t,.08);
     ENG.eg.gain.setTargetAtTime(
-      (.006+.030*(.18+.82*work)*(.30+.70*rev))*coast*flut*shift, t, .06);
-  }
+      (.006+.030*(.18+.82*work)*(.30+.70*rev))*coast*flut*shift*p.vol, t, .06);
+    // turbo: whistle rises with boost; the dump valve hisses when you lift with boost up
+    const boost=p.turbo ? clamp(G.P&&G.P.boost!==undefined&&G.car.turbo ? G.P.boost : (gasOn?rev*work:0),0,1) : 0;
+    ENG.tw.frequency.setTargetAtTime(1600+boost*4200+rev*600,t,.08); ENG.twf.frequency.setTargetAtTime(1600+boost*4200+rev*600,t,.08);
+    ENG.twg.gain.setTargetAtTime(p.turbo*boost*boost*.010*(gasOn?1:.25),t,.06);
+    if(ENG.wasGas && !gasOn && p.bov && (ENG.lastBoost||0)>.4 && G.speed>8) noiseBurst(.38,2600,900,1.4,.09*p.bov);
+    if(shift<1 && !ENG.wasShift && p.bov && boost>.4) noiseBurst(.22,2400,1000,1.4,.06*p.bov);
+    // overrun crackle: pops in the exhaust when you lift at high revs
+    if(!gasOn && rev>.5 && p.pops && Math.random()<p.pops*.09) noiseBurst(.05+Math.random()*.05,300+Math.random()*400,180,.9,.06+Math.random()*.08);
+    ENG.wasGas=gasOn; ENG.lastBoost=boost; ENG.wasShift=shift<1;
+  } else if(ENG.twg) ENG.twg.gain.setTargetAtTime(0,t,.1);
   // tyres and wind carry the speed once the engine backs off
   ENG.nf.frequency.setTargetAtTime(640+sp*1000,t,.10);
   ENG.ng.gain.setTargetAtTime(
