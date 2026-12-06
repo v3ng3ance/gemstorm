@@ -782,7 +782,7 @@ function stepCar(B,C,inp,dt,T,theme){
   if(G.ow){                                                // open world: heightfield + road network
     const q=owGround(B);
     B.y=q.y; B.onRoad=q.onRoad; offFrac=q.offFrac; loose=q.loose; kv=q.kv; gradeL=q.grade;
-    mu=q.mu*C.mu*(loose?C.loose:1)*(1+ASSIST[G.diff]);
+    mu=q.mu*C.mu*(loose?C.loose:1)*(1+ASSIST[G.diff])*(G.level===2?1.12:1);
   } else {
     const tt=toTrack(T,B.x,B.z,B.idx);
     B.idx=tt.i; B.d=tt.d; B.y=tt.y;
@@ -797,7 +797,7 @@ function stepCar(B,C,inp,dt,T,theme){
     const th=G.track.theme;
     mu = lerp(SURF[th], OFFMU[theme.off]||.5, offFrac);
     loose = theme.rally || offFrac>.5;
-    mu *= C.mu*(loose?C.loose:1)*(1+ASSIST[G.diff]);
+    mu *= C.mu*(loose?C.loose:1)*(1+ASSIST[G.diff])*(G.level===2?1.12:1);   // Pro: grippier tyres, since there is no brake help
     // crest / compression: vertical curvature of the road changes the load
     const i=tt.i, n=T.n, ia=T.closed?(i-6+n)%n:Math.max(0,i-6), ib=T.closed?(i+6)%n:Math.min(n-1,i+6);
     kv=(T.grade[ib]-T.grade[ia])/(12*STEP);
@@ -894,7 +894,7 @@ function stepCar(B,C,inp,dt,T,theme){
     ? (a)=>{ const x=16*a; return Math.sin(1.4*Math.atan(x-.2*(x-Math.atan(x)))); }    // Pacejka: peaks near 8 degrees, sheds ~10% in a full slide
     : (a)=> Math.sin(1.35*Math.atan(14*a));               // flat past the peak: slides stay catchable
   const hb=inp.hb && au>1;
-  const rb=SIM?1.16:[1.18,1.14,1.08][G.diff]*(DRIFT?.9:1);   // sideways on purpose the rear lets go a little more, so the drift holds                     // rear grip bias: stable, a touch of understeer
+  const rb=SIM?1.16:[1.18,1.14,1.08][G.diff]*(DRIFT?.80:1);   // sideways on purpose the rear lets go a little more, so the drift holds                     // rear grip bias: stable, a touch of understeer
   let Fyf=-mu*Fzf*MF(af), Fyr=-mu*rb*Fzr*MF(ar);
   // traction control: drive force only gets what the tyres can spare from cornering.
   // Full priority on the assisted levels, partial on Legend so the tail can step out
