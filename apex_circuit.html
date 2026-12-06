@@ -20,7 +20,7 @@ html,body{height:100%;background:var(--ink);overflow:hidden;overscroll-behavior:
   font-family:"Helvetica Neue",Arial,sans-serif;color:var(--paper);
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
-canvas{display:block;image-rendering:pixelated;background:#000;touch-action:none}
+canvas{display:block;image-rendering:auto;background:#000;touch-action:none}
 button{touch-action:manipulation}
 /* ---------- overlay UI ---------- */
 .screen{position:absolute;inset:0;display:none;flex-direction:column;touch-action:pan-y;
@@ -85,7 +85,7 @@ tr.me td{color:var(--amber);font-weight:700}
 #hMsg{left:50%;top:26%;transform:translateX(-50%);text-align:center;background:none;border:0;
   font-size:clamp(26px,7vw,58px);font-weight:800;letter-spacing:.1em;color:#fff;
   text-shadow:0 4px 0 #07101c,0 0 26px rgba(255,180,0,.6);display:none}
-#hDmg{left:12px;top:96px;font-size:10px;letter-spacing:.2em}
+#hDmg{left:12px;top:158px;font-size:10px;letter-spacing:.2em}
 #hDmg i{display:block;height:5px;background:var(--red);margin-top:4px}
 .delta.up{color:var(--red)}.delta.dn{color:#4ade80}
 /* ---------- touch ---------- */
@@ -96,23 +96,23 @@ tr.me td{color:var(--amber);font-weight:700}
   display:flex;align-items:center;justify-content:center;font-weight:800;
   width:min(84px,20vw);height:min(84px,20vw);font-size:min(26px,6vw);
   bottom:calc(16px + env(safe-area-inset-bottom))}
-#tL{left:calc(14px + env(safe-area-inset-left))}
-#tR{left:calc(14px + env(safe-area-inset-left) + min(94px,22vw))}
-#tB{right:calc(14px + env(safe-area-inset-right) + min(104px,24vw))}
-#tG{right:calc(14px + env(safe-area-inset-right));
+#touch>#tL{left:calc(14px + env(safe-area-inset-left))}
+#touch>#tR{left:calc(14px + env(safe-area-inset-left) + min(94px,22vw))}
+#touch>#tB{right:calc(14px + env(safe-area-inset-right) + min(104px,24vw))}
+#touch>#tG{right:calc(14px + env(safe-area-inset-right));
     width:min(104px,24vw);height:min(104px,24vw);
     border:3px solid #ffb400;color:#ffd98a;
     box-shadow:0 0 0 2px rgba(0,0,0,.35), 0 0 18px rgba(255,180,0,.35)}
-#tH{right:calc(14px + env(safe-area-inset-right));
+#touch>#tH{right:calc(14px + env(safe-area-inset-right));
     bottom:calc(20px + env(safe-area-inset-bottom) + min(104px,24vw));
     width:min(62px,15vw);height:min(62px,15vw);font-size:min(13px,3.2vw);letter-spacing:.08em}
 #touch>div:active{background:rgba(49,229,255,.3)}
 #touch>div b{line-height:1}
 #touch>div i{font-style:normal;font-size:min(10px,2.6vw);letter-spacing:.06em;
   opacity:.9;margin-top:3px;font-weight:700}
-#tG{background:rgba(150,100,0,.72)}
-#tG:active{background:rgba(255,180,0,.65);color:#1a1200}
-#tB{border-color:rgba(255,255,255,.5)}
+#touch>#tG{background:rgba(150,100,0,.72)}
+#touch>#tG:active{background:rgba(255,180,0,.65);color:#1a1200}
+#touch>#tB{border-color:rgba(255,255,255,.5)}
 #rotate{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
   background:var(--ink);text-align:center;padding:24px}
 #rotate b{display:block;font-size:22px;letter-spacing:.18em;text-transform:uppercase;color:var(--amber)}
@@ -192,6 +192,7 @@ body.touch-ui #hTime{font-size:12px;line-height:1.45}
       <div class="card" style="cursor:default"><h3>Iarbă &amp; nisip</h3><p>În afara pistei pierzi rapid viteză și controlul. La raliu, marginile sunt mai iertătoare.</p></div>
       <div class="card" style="cursor:default"><h3>Sunet</h3><p>Tasta M sau butonul din dreapta sus comută între sunet complet, doar anvelope și vânt, sau tăcere.</p></div>
       <div class="card" style="cursor:default"><h3>Asistență</h3><p>Ajutaje de stabilitate și aderență. Legendă = model pur, fără ajutor.</p></div>
+      <div class="card" style="cursor:default"><h3>Fizică</h3><p>Urcările te frânează, coborârile te duc. Pe culmi mașina se ușurează și pierde aderență. Frâna dusă în viraj rotește mașina; Lotus are turbo cu întârziere, monopostul se lipește de drum cu viteza.</p></div>
       <div class="card" style="cursor:default"><h3>Mobil</h3><p>Volanul jos-stânga. Jos-dreapta: triunghiul în sus e accelerația, cel în jos frâna, HB frâna de mână. Ține telefonul pe orizontală.</p></div>
     </div>
     <div class="row"><button class="btn ghost" data-go="menu">Înapoi</button></div>
@@ -287,7 +288,7 @@ body.touch-ui #hTime{font-size:12px;line-height:1.45}
    ============================================================ */
 
 /* ---------- i18n ---------- */
-const DICT={"Turbo Challenge &middot; 8 trasee &middot; circuit &amp; raliu": "Turbo Challenge &middot; 8 tracks &middot; circuit &amp; rally","Campionat": "Championship","Sezon complet pe mai multe etape, cu puncte, clasament general și titlu la final.": "A full multi-round season with points, an overall table and a title at the end.","Modul principal": "Main mode","Cursă rapidă": "Quick race","Alegi traseul, mașina și numărul de tururi. Grilă completă de adversari.": "Pick the track, the car and the lap count. Full grid of rivals.","Contra cronometru": "Time trial","Pistă liberă, fără adversari. Doar tu și cel mai bun tur al tău.": "Empty track, no rivals. Just you and your best lap.","Comenzi": "Controls","Taste, touch și cum funcționează avariile, gripul și punctele.": "Keys, touch, and how damage, grip and points work.","Săgeți / WASD &middot; Space = frână de mână &middot; P = pauză": "Arrows / WASD &middot; Space = handbrake &middot; M = mute &middot; P = pause","Comenzi &amp; reguli": "Controls &amp; rules","Volan": "Steering","Săgeată stânga/dreapta sau A/D. Pe pietriș, zăpadă și noroi mașina alunecă — contrează din timp, nu brusc.": "Left/right arrow or A/D. On gravel, snow and mud the car slides — catch it early, not abruptly.","Accelerație": "Throttle","Săgeată sus sau W. Frână: săgeată jos sau S. Space = frână de mână, rotește spatele în viraj.": "Up arrow or W. Brake: down arrow or S. Space is the handbrake — it rotates the rear into a corner.","Avarii": "Damage","Copacii, stâncile și panourile costă scump. Peste 60% avarie pierzi din viteza maximă. Coliziunile cu adversarii doar te încetinesc.": "Trees, rocks and boards are expensive. Past 60% damage you lose top speed. Contact with rivals only slows you down.","Puncte": "Points","25-18-15-12-10-8-6-4-2-1 pentru primii zece. Etapele de raliu se aleargă solo, contra timpilor rivalilor.": "25-18-15-12-10-8-6-4-2-1 for the top ten. Rally stages are run solo, against the rivals' stage times.","Iarbă &amp; nisip": "Grass &amp; sand","În afara pistei pierzi rapid viteză și controlul. La raliu, marginile sunt mai iertătoare.": "Off the track you bleed speed and grip fast. On rally stages the verges are more forgiving.","Mobil": "Mobile","Volanul jos-stânga. Jos-dreapta: triunghiul în sus e accelerația, cel în jos frâna, HB frâna de mână. Ține telefonul pe orizontală.": "Steering bottom left. Bottom right: up triangle is throttle, down is brake, HB the handbrake. Hold the phone in landscape.","Înapoi": "Back","Alege campionatul": "Choose a championship","Alege traseul": "Choose a track","Tururi": "Laps","Continuă": "Continue","Alege mașina": "Choose a car","Dificultate": "Difficulty","Amator": "Amateur","Pro": "Pro","Legendă": "Legend","Asistență": "Assists","Sunet": "Sound","GAZ": "GAS","FRÂNĂ": "BRAKE","Accelerație: automată": "Throttle: auto","Accelerație: manuală": "Throttle: manual","Tasta M sau butonul din dreapta sus comută între sunet complet, doar anvelope și vânt, sau tăcere.": "Press M, or the button top right, to cycle full sound, tyres and wind only, or silence.","Ajutaje de stabilitate și aderență. Legendă = model pur, fără ajutor.": "Stability and grip help. Legend is the raw model, with no help at all.","Meniu": "Menu","Start": "Start","Sezon": "Season","Etape": "Rounds","Clasament general": "Overall standings","Abandonează sezonul": "Quit the season","Următoarea etapă": "Next round","Rezultate": "Results","Pauză": "Paused","Reia cursa": "Resume","De la capăt": "Restart","Ieși în meniu": "Exit to menu","Sunet: complet": "Sound: full","Sunet: fără motor": "Sound: no engine","Sunet: oprit": "Sound: off","Rotește telefonul": "Rotate your phone","Jocul se joacă pe orizontală": "This game is played in landscape","România": "Romania","Coasta Amalfi": "Amalfi Coast","Alpi": "Alps","Merzouga": "Merzouga","Făgăraș": "Fagaras","Laponia": "Lapland","Țara Galilor": "Wales","Yokohama": "Yokohama","Circuit de start: viraje largi, o denivelare la mijloc și o linie dreaptă lungă.": "The starter circuit: open corners, one crest in the middle and a long straight.","Faleză cu palmieri, viraje strânse deasupra mării și lumină de apus.": "Palm-lined cliffs, tight corners above the sea and low evening light.","Urcare continuă, ace de păr și coborâre rapidă. Frânează devreme.": "A long climb, hairpins and a fast descent. Brake early.","Circuit urban nocturn. Ziduri aproape, chicane și lumini de neon.": "Night street circuit. Close walls, chicanes and neon.","Etapă de viteză prin deșert. Nisipul iartă puțin, dar stâncile deloc.": "A fast desert stage. The sand forgives a little, the rocks don't.","Pietriș printre brazi. Viraje oarbe, spectatori pe margine, zero spațiu de greșeală.": "Gravel through pines. Blind corners, spectators on the verge, no room for error.","Zăpadă bătătorită. Grip aproape inexistent — conduci din alunecare.": "Packed snow. Almost no grip — you drive it on the slide.","Noroi, ploaie și făgașe. Ultima etapă a sezonului de raliu.": "Mud, rain and ruts. The closing stage of the rally season.","Grup turbo cu întârziere, dar vârf de viteză uriaș. Clasicul anilor '90.": "Laggy turbo, enormous top end. The nineties classic.","Monopost. Aderență și frânare excepționale, dar fragil la contact.": "Single-seater. Exceptional grip and braking, fragile in contact.","Tracțiune integrală. Cea mai bună alegere pe pietriș, zăpadă și noroi.": "All-wheel drive. The best pick on gravel, snow and mud.","Muscle car greu. Iese lat în viraje, dar nu-l oprește nimeni pe drept.": "Heavy muscle car. Runs wide in corners, unstoppable in a straight line.","Patru circuite asfaltate. Cursă cu grilă completă la fiecare etapă.": "Four tarmac circuits. A full grid at every round.","Patru etape speciale contra cronometru. Rivalii aleargă separat — contează doar timpul.": "Four special stages against the clock. Rivals run separately — only the time counts.","Sezonul complet: opt etape, asfalt și macadam alternativ. Titlul suprem.": "The full season: eight rounds alternating tarmac and gravel. The big one.","etape": "rounds","Etapă raliu": "Rally stage","Circuit": "Circuit","Raliu": "Rally","Cursă rapidă — alege traseul": "Quick race — choose a track","Contra cronometru — alege traseul": "Time trial — choose a track","Viteză": "Top speed","Aderență": "Grip","Manevrabilitate": "Handling","Poz": "Pos","Pilot": "Driver","Timp": "Time","Diferență": "Gap","Pct": "Pts","Tu": "You","Etapă": "Round","Tip": "Type","Loc": "Result","următoarea": "next up","— timp de etapă": "— stage time","— rezultate": "— results","Cel mai bun tur": "Best lap","avarii": "damage","puncte": "points","Clasament sezon": "Season standings","Din nou": "Race again","Închide sezonul": "Close the season","etapa": "round","CAMPION! Ai câștigat titlul.": "CHAMPION! The title is yours.","Titlul merge la": "The title goes to","TUR": "LAP","Total": "Total","ETAPĂ": "STAGE","ETAPĂ SOLO": "SOLO STAGE","Ultim tur": "Last lap","AVARII": "DAMAGE","cars on grid": "cars on grid"};
+const DICT={"Turbo Challenge &middot; 8 trasee &middot; circuit &amp; raliu": "Turbo Challenge &middot; 8 tracks &middot; circuit &amp; rally","Campionat": "Championship","Sezon complet pe mai multe etape, cu puncte, clasament general și titlu la final.": "A full multi-round season with points, an overall table and a title at the end.","Modul principal": "Main mode","Cursă rapidă": "Quick race","Alegi traseul, mașina și numărul de tururi. Grilă completă de adversari.": "Pick the track, the car and the lap count. Full grid of rivals.","Contra cronometru": "Time trial","Pistă liberă, fără adversari. Doar tu și cel mai bun tur al tău.": "Empty track, no rivals. Just you and your best lap.","Comenzi": "Controls","Taste, touch și cum funcționează avariile, gripul și punctele.": "Keys, touch, and how damage, grip and points work.","Săgeți / WASD &middot; Space = frână de mână &middot; P = pauză": "Arrows / WASD &middot; Space = handbrake &middot; M = mute &middot; P = pause","Comenzi &amp; reguli": "Controls &amp; rules","Volan": "Steering","Săgeată stânga/dreapta sau A/D. Pe pietriș, zăpadă și noroi mașina alunecă — contrează din timp, nu brusc.": "Left/right arrow or A/D. On gravel, snow and mud the car slides — catch it early, not abruptly.","Accelerație": "Throttle","Săgeată sus sau W. Frână: săgeată jos sau S. Space = frână de mână, rotește spatele în viraj.": "Up arrow or W. Brake: down arrow or S. Space is the handbrake — it rotates the rear into a corner.","Avarii": "Damage","Copacii, stâncile și panourile costă scump. Peste 60% avarie pierzi din viteza maximă. Coliziunile cu adversarii doar te încetinesc.": "Trees, rocks and boards are expensive. Past 60% damage you lose top speed. Contact with rivals only slows you down.","Puncte": "Points","25-18-15-12-10-8-6-4-2-1 pentru primii zece. Etapele de raliu se aleargă solo, contra timpilor rivalilor.": "25-18-15-12-10-8-6-4-2-1 for the top ten. Rally stages are run solo, against the rivals' stage times.","Iarbă &amp; nisip": "Grass &amp; sand","În afara pistei pierzi rapid viteză și controlul. La raliu, marginile sunt mai iertătoare.": "Off the track you bleed speed and grip fast. On rally stages the verges are more forgiving.","Mobil": "Mobile","Fizică": "Physics","Urcările te frânează, coborârile te duc. Pe culmi mașina se ușurează și pierde aderență. Frâna dusă în viraj rotește mașina; Lotus are turbo cu întârziere, monopostul se lipește de drum cu viteza.": "Climbs slow you down, descents carry you. Over a crest the car goes light and loses grip. Trailing the brake into a corner rotates the car; the Lotus has turbo lag, the single-seater sticks harder the faster it goes.","Volanul jos-stânga. Jos-dreapta: triunghiul în sus e accelerația, cel în jos frâna, HB frâna de mână. Ține telefonul pe orizontală.": "Steering bottom left. Bottom right: up triangle is throttle, down is brake, HB the handbrake. Hold the phone in landscape.","Înapoi": "Back","Alege campionatul": "Choose a championship","Alege traseul": "Choose a track","Tururi": "Laps","Continuă": "Continue","Alege mașina": "Choose a car","Dificultate": "Difficulty","Amator": "Amateur","Pro": "Pro","Legendă": "Legend","Asistență": "Assists","Sunet": "Sound","GAZ": "GAS","FRÂNĂ": "BRAKE","Accelerație: automată": "Throttle: auto","Accelerație: manuală": "Throttle: manual","Tasta M sau butonul din dreapta sus comută între sunet complet, doar anvelope și vânt, sau tăcere.": "Press M, or the button top right, to cycle full sound, tyres and wind only, or silence.","Ajutaje de stabilitate și aderență. Legendă = model pur, fără ajutor.": "Stability and grip help. Legend is the raw model, with no help at all.","Meniu": "Menu","Start": "Start","Sezon": "Season","Etape": "Rounds","Clasament general": "Overall standings","Abandonează sezonul": "Quit the season","Următoarea etapă": "Next round","Rezultate": "Results","Pauză": "Paused","Reia cursa": "Resume","De la capăt": "Restart","Ieși în meniu": "Exit to menu","Sunet: complet": "Sound: full","Sunet: fără motor": "Sound: no engine","Sunet: oprit": "Sound: off","Rotește telefonul": "Rotate your phone","Jocul se joacă pe orizontală": "This game is played in landscape","România": "Romania","Coasta Amalfi": "Amalfi Coast","Alpi": "Alps","Merzouga": "Merzouga","Făgăraș": "Fagaras","Laponia": "Lapland","Țara Galilor": "Wales","Yokohama": "Yokohama","Circuit de start: viraje largi, o denivelare la mijloc și o linie dreaptă lungă.": "The starter circuit: open corners, one crest in the middle and a long straight.","Faleză cu palmieri, viraje strânse deasupra mării și lumină de apus.": "Palm-lined cliffs, tight corners above the sea and low evening light.","Urcare continuă, ace de păr și coborâre rapidă. Frânează devreme.": "A long climb, hairpins and a fast descent. Brake early.","Circuit urban nocturn. Ziduri aproape, chicane și lumini de neon.": "Night street circuit. Close walls, chicanes and neon.","Etapă de viteză prin deșert. Nisipul iartă puțin, dar stâncile deloc.": "A fast desert stage. The sand forgives a little, the rocks don't.","Pietriș printre brazi. Viraje oarbe, spectatori pe margine, zero spațiu de greșeală.": "Gravel through pines. Blind corners, spectators on the verge, no room for error.","Zăpadă bătătorită. Grip aproape inexistent — conduci din alunecare.": "Packed snow. Almost no grip — you drive it on the slide.","Noroi, ploaie și făgașe. Ultima etapă a sezonului de raliu.": "Mud, rain and ruts. The closing stage of the rally season.","Grup turbo cu întârziere, dar vârf de viteză uriaș. Clasicul anilor '90.": "Laggy turbo, enormous top end. The nineties classic.","Monopost. Aderență și frânare excepționale, dar fragil la contact.": "Single-seater. Exceptional grip and braking, fragile in contact.","Tracțiune integrală. Cea mai bună alegere pe pietriș, zăpadă și noroi.": "All-wheel drive. The best pick on gravel, snow and mud.","Muscle car greu. Iese lat în viraje, dar nu-l oprește nimeni pe drept.": "Heavy muscle car. Runs wide in corners, unstoppable in a straight line.","Patru circuite asfaltate. Cursă cu grilă completă la fiecare etapă.": "Four tarmac circuits. A full grid at every round.","Patru etape speciale contra cronometru. Rivalii aleargă separat — contează doar timpul.": "Four special stages against the clock. Rivals run separately — only the time counts.","Sezonul complet: opt etape, asfalt și macadam alternativ. Titlul suprem.": "The full season: eight rounds alternating tarmac and gravel. The big one.","etape": "rounds","Etapă raliu": "Rally stage","Circuit": "Circuit","Raliu": "Rally","Cursă rapidă — alege traseul": "Quick race — choose a track","Contra cronometru — alege traseul": "Time trial — choose a track","Viteză": "Top speed","Aderență": "Grip","Manevrabilitate": "Handling","Poz": "Pos","Pilot": "Driver","Timp": "Time","Diferență": "Gap","Pct": "Pts","Tu": "You","Etapă": "Round","Tip": "Type","Loc": "Result","următoarea": "next up","— timp de etapă": "— stage time","— rezultate": "— results","Cel mai bun tur": "Best lap","avarii": "damage","puncte": "points","Clasament sezon": "Season standings","Din nou": "Race again","Închide sezonul": "Close the season","etapa": "round","CAMPION! Ai câștigat titlul.": "CHAMPION! The title is yours.","Titlul merge la": "The title goes to","TUR": "LAP","Total": "Total","ETAPĂ": "STAGE","ETAPĂ SOLO": "SOLO STAGE","Ultim tur": "Last lap","AVARII": "DAMAGE","cars on grid": "cars on grid"};
 let LANG="ro";
 const I18N_NODES=[];
 const I18N_SKIP={muteBtn:1,pauseBtn:1,langBtn:1,lapCount:1,hud:1,touch:1,cv:1};
@@ -332,12 +333,22 @@ function fmtGap(g){ return (g>=0?"+":"")+g.toFixed(2); }
 const CW=1024, CH=576;
 const cv=$("cv"), ctx=cv.getContext("2d",{alpha:false});
 const COARSE = (matchMedia("(pointer:coarse)").matches) || Math.min(innerWidth,innerHeight)<680;
-const QLT = COARSE ? .68 : 1;              // fill rate is the bottleneck on phones
-cv.width=Math.round(CW*QLT); cv.height=Math.round(CH*QLT);
-ctx.setTransform(QLT,0,0,QLT,0,0);
+// internal resolution follows the real screen (CSS size x pixel ratio), so a
+// 1080p or retina display is drawn at its own sharpness instead of upscaled.
+// Phones stay capped: fill rate is the bottleneck there.
+let QLT = COARSE ? .68 : 1;
+let QMAX = COARSE ? .80 : 2;       // lowered at run time if the device cannot keep up
 function fit(){
   const w=innerWidth, h=innerHeight, r=Math.min(w/CW,h/CH);
   cv.style.width=(CW*r)+"px"; cv.style.height=(CH*r)+"px";
+  const dpr=window.devicePixelRatio||1;
+  const q=Math.round((COARSE ? clamp(r*dpr*.6,.62,QMAX) : clamp(r*dpr,1,QMAX))*20)/20;
+  if(q!==QLT || cv.width!==Math.round(CW*q)){
+    QLT=q; cv.width=Math.round(CW*QLT); cv.height=Math.round(CH*QLT);
+  }
+  ctx.setTransform(QLT,0,0,QLT,0,0);
+  ctx.imageSmoothingEnabled=true;
+  if("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = COARSE ? "low" : "medium";
 }
 addEventListener("resize",fit); fit();
 document.addEventListener("visibilitychange",()=>{
@@ -382,8 +393,16 @@ function cornerSpeed(curve,mu){   // the fastest you can hold a bend of this rad
 }
 function playerMu(){              // grip the player's car has on this surface
   const th=THEMES[G.track.theme];
-  return th.grip*G.car.grip*(1-clamp(G.damage-.5,0,.5)*.30)*(1+ASSIST[G.diff]);
+  return th.grip*G.car.grip*(1-clamp(G.damage-.5,0,.5)*.30)*(1+ASSIST[G.diff])*aeroK(G.car,G.speed);
 }
+/* ---------- extra realism (v16) ---------- */
+const G_ACC  = 3270;              // gravity in world units/s^2 (900 units = 2.7 m)
+const VERT_K = .22;               // the road's drawn hills are exaggerated vertically;
+                                  // this scales their curvature back to a believable load
+function aeroK(car,v){            // downforce: the single-seater sticks harder the faster it goes
+  return car.aero ? .90+.22*Math.min(1.4,Math.pow(v/MAXSPEED,2)) : 1;
+}
+function roadSlope(i){ const s=segments[(i+segments.length)%segments.length]; return (s.p2.world.y-s.p1.world.y)/SEG; }
 
 /* ---------- palettes ---------- */
 const THEMES={
@@ -414,7 +433,7 @@ const THEMES={
   snow:{ sky:["#4a5a72","#9fb4cc","#e8f1f8"], fog:"#dbe8f2",
     light:{road:"#cfd8e0",grass:"#f2f7fb",rumble:"#7fa8d0",lane:null},
     dark :{road:"#c4cdd6",grass:"#e6eef5",rumble:"#4d7ea8",lane:null},
-    scen:["pine","pole","pine","pine","spec"], grip:.66, off:"snow", rally:true},
+    scen:["pineS","pole","pineS","pineS","spec"], grip:.66, off:"snow", rally:true},
   mud:{ sky:["#3b3f47","#6d7480","#a8b0bb"], fog:"#8e97a3",
     light:{road:"#5c4a38",grass:"#4a5c33",rumble:"#7a6a4a",lane:null},
     dark :{road:"#55442f",grass:"#43532e",rumble:"#5a4c34",lane:null},
@@ -534,7 +553,7 @@ function drawPaceNote(){
 function drawMiniMap(){
   const M=G.mapPts; if(!M||!M.length) return;
   const bw=158,bh=104, bx=CW-bw-14, pad=13;
-  const by=COARSE ? 60 : CH-bh-88;      // clear of the thumb controls on a phone
+  const by=60;                          // top right: clear of the speed box and the thumbs
   ctx.save();
   ctx.globalAlpha=.66; ctx.fillStyle="#07101c"; ctx.fillRect(bx,by,bw,bh);
   ctx.globalAlpha=1;
@@ -559,11 +578,17 @@ function drawMiniMap(){
   ctx.restore();
 }
 
-/* ---------- procedural sprites ---------- */
+/* ---------- procedural sprites ----------
+   Drawn at 2x and flagged res=2, so they stay crisp up close; their size in
+   the world is unchanged. A few kinds come in variants so a verge of trees
+   is not one tree copied a hundred times. */
 const SPR={};
 let SPR_UID=0;
 function mk(w,h,fn){ const c=document.createElement("canvas"); c.width=w;c.height=h;
   const g=c.getContext("2d"); fn(g,w,h); c.__uid=++SPR_UID; return c; }
+function mk2(w,h,fn){ const c=document.createElement("canvas"); c.width=w*2; c.height=h*2;
+  const g=c.getContext("2d"); g.scale(2,2); fn(g,w,h); c.__uid=++SPR_UID; c.res=2; return c; }
+function sprOf(name){ const s=SPR[name]; return Array.isArray(s) ? s[(Math.random()*s.length)|0] : s; }
 
 // a fog-coloured silhouette of a sprite, cached: same shape, flat colour
 const TINT={};
@@ -579,188 +604,373 @@ function tinted(img,color){
   g.fillStyle=color; g.fillRect(0,0,c.width,c.height);
   TINT[key]=c; return c;
 }
+function blob(g,x,y,r,c0,c1){        // a shaded sphere-ish leaf mass
+  const gr=g.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r);
+  gr.addColorStop(0,c0); gr.addColorStop(1,c1);
+  g.fillStyle=gr; g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+}
 
 function buildSprites(){
-  SPR.tree = mk(120,190,(g,w,h)=>{
-    g.fillStyle="#5b3a1e"; g.fillRect(w/2-7,h-58,14,58);
-    for(let i=0;i<4;i++){ g.fillStyle=["#1f5c22","#2a7a2c","#236a26","#2f8a31"][i];
-      g.beginPath(); g.ellipse(w/2+(i%2?12:-12), h-90-i*22, 46-i*7, 34-i*5,0,0,7); g.fill(); }
+  const R=rng(77);
+  // ---- broadleaf trees, three variants ----
+  SPR.tree=[0,1,2].map(v=>mk2(120,190,(g,w,h)=>{
+    const tr=g.createLinearGradient(w/2-8,0,w/2+8,0);
+    tr.addColorStop(0,"#7a5232"); tr.addColorStop(.5,"#5b3a1e"); tr.addColorStop(1,"#3a2412");
+    g.fillStyle=tr; g.beginPath(); g.moveTo(w/2-9,h); g.lineTo(w/2-5,h-72); g.lineTo(w/2+5,h-72); g.lineTo(w/2+9,h); g.fill();
+    g.strokeStyle="#4a2f18"; g.lineWidth=4; g.beginPath(); g.moveTo(w/2,h-60); g.lineTo(w/2-20,h-92); g.moveTo(w/2,h-66); g.lineTo(w/2+18,h-100); g.stroke();
+    const pal=[["#2c6a2c","#163f18"],["#3b7a2a","#1d4a17"],["#467f34","#20461c"]][v];
+    const pts=[]; for(let i=0;i<16;i++){ const a=R()*Math.PI*2, d=R();
+      pts.push([w/2+Math.cos(a)*d*34, h-112+Math.sin(a)*d*36-(v===2?8:0), 16+R()*12]); }
+    pts.sort((a,b)=>a[1]-b[1]);
+    for(const p of pts) blob(g,p[0]+3,p[1]+4,p[2],pal[1],"#0e2a10");
+    for(const p of pts) blob(g,p[0],p[1],p[2]*.92,pal[0],pal[1]);
+    g.fillStyle="rgba(190,230,140,.30)";
+    for(let i=0;i<26;i++){ const a=R()*Math.PI*2, d=R()*30; g.beginPath();
+      g.arc(w/2-10+Math.cos(a)*d, h-128+Math.sin(a)*d*.8, 2+R()*3,0,7); g.fill(); }
+  }));
+  // ---- conifers, two shapes, plus snowy ones ----
+  const pine=(snowy,v)=>mk2(110,210,(g,w,h)=>{
+    g.fillStyle="#4a3320"; g.fillRect(w/2-5,h-36,10,36);
+    const tiers=6;
+    for(let i=0;i<tiers;i++){
+      const y=h-30-i*(28+v*2), ww=50-i*7.5, top=y-50;
+      const jag=[]; for(let k=0;k<=8;k++) jag.push([w/2-ww+k*ww/4, y+(k%2?-6:2)]);
+      g.beginPath(); g.moveTo(w/2,top); for(const p of jag) g.lineTo(p[0],p[1]); g.closePath();
+      const gr=g.createLinearGradient(w/2-ww,0,w/2+ww,0);
+      gr.addColorStop(0,"#2f6e3e"); gr.addColorStop(.48,"#24593a"); gr.addColorStop(.52,"#18402a"); gr.addColorStop(1,"#10301f");
+      g.fillStyle=gr; g.fill();
+      if(snowy){ g.fillStyle="rgba(246,250,255,.92)"; g.beginPath(); g.moveTo(w/2,top+2);
+        g.lineTo(w/2-ww*.55,y-14); g.lineTo(w/2-ww*.2,y-19); g.lineTo(w/2+ww*.15,y-13); g.lineTo(w/2+ww*.5,y-17); g.closePath(); g.fill(); }
+    }
   });
-  SPR.pine = mk(110,210,(g,w,h)=>{
-    g.fillStyle="#4a3320"; g.fillRect(w/2-6,h-40,12,40);
-    for(let i=0;i<5;i++){ const y=h-40-i*32, ww=48-i*8;
-      g.fillStyle=i%2?"#1d4d2b":"#245c33";
-      g.beginPath(); g.moveTo(w/2,y-52); g.lineTo(w/2-ww,y); g.lineTo(w/2+ww,y); g.closePath(); g.fill(); }
+  SPR.pine=[pine(false,0),pine(false,1)];
+  SPR.pineS=[pine(true,0),pine(true,1)];
+  // ---- palms ----
+  SPR.palm=[0,1].map(v=>mk2(130,220,(g,w,h)=>{
+    const tx=w/2-14+v*6, ty=58;
+    for(let i=0;i<22;i++){ const t=i/22, t2=(i+1)/22;
+      const x0=lerp(w/2+10,tx,t)+Math.sin(t*3)*6*(v?-1:1), y0=lerp(h,ty,t);
+      const x1=lerp(w/2+10,tx,t2)+Math.sin(t2*3)*6*(v?-1:1), y1=lerp(h,ty,t2);
+      g.strokeStyle=i%2?"#7a5e3a":"#6b5233"; g.lineWidth=11-t*4; g.lineCap="butt";
+      g.beginPath(); g.moveTo(x0,y0); g.lineTo(x1,y1); g.stroke(); }
+    for(let i=0;i<9;i++){ const a=-Math.PI/2+(i-4)*0.42+(R()-.5)*.1, L=68+R()*18;
+      const ex=tx+Math.cos(a)*L, ey=ty+Math.sin(a)*L*.55+30;
+      g.fillStyle=i%2?"#1f6b3a":"#2a8a4a";
+      g.beginPath(); g.moveTo(tx,ty);
+      g.quadraticCurveTo(tx+Math.cos(a)*L*.5, ty+Math.sin(a)*L*.5-14, ex, ey);
+      g.quadraticCurveTo(tx+Math.cos(a)*L*.45, ty+Math.sin(a)*L*.45-2, tx, ty+5);
+      g.fill();
+      g.strokeStyle="rgba(10,40,20,.55)"; g.lineWidth=1;
+      g.beginPath(); g.moveTo(tx,ty+2); g.quadraticCurveTo(tx+Math.cos(a)*L*.48, ty+Math.sin(a)*L*.48-8, ex, ey); g.stroke(); }
+    g.fillStyle="#5a3a1a"; for(const o of [[-4,6],[3,8],[0,3]]){ g.beginPath(); g.arc(tx+o[0],ty+o[1],4.5,0,7); g.fill(); }
+  }));
+  // ---- saguaro ----
+  SPR.cactus=mk2(100,170,(g,w,h)=>{
+    const arm=(pts,wd)=>{ g.lineCap="round"; g.lineJoin="round";
+      g.strokeStyle="#22603a"; g.lineWidth=wd; g.beginPath(); g.moveTo(pts[0][0],pts[0][1]);
+      for(const p of pts.slice(1)) g.lineTo(p[0],p[1]); g.stroke();
+      g.strokeStyle="#3f9a5c"; g.lineWidth=wd*.42; g.beginPath(); g.moveTo(pts[0][0]-wd*.18,pts[0][1]);
+      for(const p of pts.slice(1)) g.lineTo(p[0]-wd*.18,p[1]); g.stroke(); };
+    arm([[w/2-30,h-70],[w/2-30,h-104]],15); arm([[w/2-30,h-72],[w/2,h-72]],13);
+    arm([[w/2+28,h-52],[w/2+28,h-86]],14); arm([[w/2+28,h-54],[w/2,h-54]],12);
+    arm([[w/2,h-4],[w/2,h-128]],24);
+    g.strokeStyle="rgba(0,40,20,.35)"; g.lineWidth=1;
+    for(const dx of [-6,0,6]){ g.beginPath(); g.moveTo(w/2+dx,h-6); g.lineTo(w/2+dx,h-128); g.stroke(); }
   });
-  SPR.palm = mk(130,220,(g,w,h)=>{
-    g.strokeStyle="#6b5233"; g.lineWidth=11; g.lineCap="round";
-    g.beginPath(); g.moveTo(w/2+10,h); g.quadraticCurveTo(w/2-6,h/2,w/2-14,58); g.stroke();
-    for(let i=0;i<7;i++){ const a=-Math.PI/2+(i-3)*0.45;
-      g.strokeStyle=i%2?"#1f6b3a":"#2a8a4a"; g.lineWidth=9;
-      g.beginPath(); g.moveTo(w/2-14,58);
-      g.quadraticCurveTo(w/2-14+Math.cos(a)*46, 58+Math.sin(a)*40, w/2-14+Math.cos(a)*78, 58+Math.sin(a)*30+22);
-      g.stroke(); }
-  });
-  SPR.cactus = mk(100,170,(g,w,h)=>{
-    g.fillStyle="#2f7a44"; g.fillRect(w/2-13,h-120,26,120);
-    g.fillRect(w/2-42,h-84,18,14); g.fillRect(w/2-42,h-116,18,46);
-    g.fillRect(w/2+24,h-64,18,14); g.fillRect(w/2+24,h-96,18,46);
-    g.fillStyle="#256339"; g.fillRect(w/2-13,h-120,7,120);
-  });
-  SPR.rock = mk(120,90,(g,w,h)=>{
-    g.fillStyle="#7d7368"; g.beginPath(); g.moveTo(6,h); g.lineTo(30,18); g.lineTo(66,4);
-    g.lineTo(104,30); g.lineTo(w-4,h); g.closePath(); g.fill();
-    g.fillStyle="#9a9086"; g.beginPath(); g.moveTo(30,18); g.lineTo(66,4); g.lineTo(70,h); g.lineTo(40,h); g.closePath(); g.fill();
-  });
-  SPR.sign = mk(160,150,(g,w,h)=>{
+  // ---- rocks ----
+  SPR.rock=[0,1].map(v=>mk2(120,90,(g,w,h)=>{
+    const P=v?[[6,h],[18,40],[44,14],[78,8],[106,34],[w-4,h]]:[[4,h],[26,28],[60,6],[96,22],[w-6,h]];
+    g.fillStyle="#6f665c"; g.beginPath(); g.moveTo(P[0][0],P[0][1]); for(const p of P) g.lineTo(p[0],p[1]); g.closePath(); g.fill();
+    const top=P.reduce((a,b)=>a[1]<b[1]?a:b);
+    g.fillStyle="#a49a8e"; g.beginPath(); g.moveTo(P[1][0],P[1][1]);
+    for(let i=1;i<P.length-1 && P[i]!==top;i++) g.lineTo(P[i+1][0],P[i+1][1]);
+    g.lineTo(top[0]+4,h-20); g.lineTo(P[1][0]+6,h-14); g.closePath(); g.fill();
+    g.fillStyle="#4f473f"; g.beginPath(); g.moveTo(top[0],top[1]); g.lineTo(P[P.length-2][0],P[P.length-2][1]);
+    g.lineTo(P[P.length-1][0],P[P.length-1][1]); g.lineTo(top[0]+8,h); g.closePath(); g.fill();
+    g.strokeStyle="rgba(40,34,28,.45)"; g.lineWidth=1.2;
+    g.beginPath(); g.moveTo(top[0],top[1]); g.lineTo(top[0]+4,h-20); g.lineTo(top[0]-10,h); g.stroke();
+  }));
+  SPR.sign = mk2(160,150,(g,w,h)=>{
     g.fillStyle="#3a3a3a"; g.fillRect(20,80,8,70); g.fillRect(w-28,80,8,70);
     g.fillStyle="#0d1c2e"; g.fillRect(6,10,w-12,76);
     g.fillStyle="#ffb400"; g.fillRect(6,10,w-12,8); g.fillRect(6,78,w-12,8);
     g.fillStyle="#dfe9f2"; g.font="bold 30px Arial"; g.textAlign="center";
     g.fillText("APEX",w/2,58);
   });
-  SPR.stand = mk(260,140,(g,w,h)=>{
-    g.fillStyle="#243b52"; g.fillRect(0,40,w,h-40);
-    g.fillStyle="#31e5ff"; g.fillRect(0,40,w,7);
-    for(let y=56;y<h-8;y+=17) for(let x=8;x<w-8;x+=15){
-      g.fillStyle=`hsl(${(x*7+y*13)%360},60%,${52+((x+y)%3)*7}%)`; g.fillRect(x,y,10,12); }
-    g.fillStyle="#16283a"; g.fillRect(0,0,w,42);
-    g.fillStyle="#ffb400"; g.font="bold 22px Arial"; g.textAlign="center"; g.fillText("TRIBUNA",w/2,28);
+  SPR.stand = mk2(260,140,(g,w,h)=>{
+    g.fillStyle="#1a2c40"; g.fillRect(0,40,w,h-40);
+    for(let r=0;r<6;r++){ const y=52+r*14; g.fillStyle=r%2?"#22384f":"#284260"; g.fillRect(4,y+9,w-8,5);
+      for(let x=8;x<w-8;x+=7+R()*4){
+        g.fillStyle=`hsl(${(R()*360)|0},${50+R()*30}%,${45+R()*20}%)`; g.fillRect(x,y+2,5,8);
+        g.fillStyle="#e0b48a"; g.beginPath(); g.arc(x+2.5,y,2.6,0,7); g.fill(); } }
+    g.fillStyle="#0f1c2b"; g.beginPath(); g.moveTo(-4,38); g.lineTo(w+4,38); g.lineTo(w-6,4); g.lineTo(6,4); g.fill();
+    g.fillStyle="#31e5ff"; g.fillRect(0,36,w,4);
+    g.fillStyle="#ffb400"; g.font="bold 20px Arial"; g.textAlign="center"; g.fillText("TRIBUNA",w/2,28);
+    g.fillStyle="#3c4a58"; for(const x of [10,w/2-3,w-16]) g.fillRect(x,38,6,h-38);
   });
-  SPR.tower = mk(180,320,(g,w,h)=>{
-    g.fillStyle="#111a2e"; g.fillRect(10,0,w-20,h);
+  SPR.tower = mk2(180,320,(g,w,h)=>{
+    const gr=g.createLinearGradient(10,0,w-10,0); gr.addColorStop(0,"#1a2440"); gr.addColorStop(1,"#0a1020");
+    g.fillStyle=gr; g.fillRect(10,0,w-20,h);
     for(let y=14;y<h-14;y+=26) for(let x=22;x<w-22;x+=22){
-      g.fillStyle=Math.random()<.55?"#ffd97a":"#1b2540"; g.fillRect(x,y,13,16); }
+      const on=R()<.55; g.fillStyle=on?(R()<.2?"#9ff0ff":"#ffd97a"):"#1b2540"; g.fillRect(x,y,13,16);
+      if(on){ g.fillStyle="rgba(255,240,200,.25)"; g.fillRect(x-2,y-2,17,20); } }
     g.fillStyle="#31e5ff"; g.fillRect(10,0,w-20,5);
+    g.fillStyle="#ff3b5c"; g.fillRect(w/2-3,-2,6,4);
   });
-  SPR.lamp = mk(90,260,(g,w,h)=>{
-    g.fillStyle="#39404d"; g.fillRect(w/2-5,30,10,h-30);
-    g.fillStyle="#ffe08a"; g.beginPath(); g.ellipse(w/2,28,26,15,0,0,7); g.fill();
-    g.globalAlpha=.25; g.beginPath(); g.moveTo(w/2,30); g.lineTo(w,h); g.lineTo(0,h); g.fill();
+  SPR.lamp = mk2(90,260,(g,w,h)=>{
+    const lg=g.createRadialGradient(w/2,30,4,w/2,30,44); lg.addColorStop(0,"rgba(255,230,150,.65)"); lg.addColorStop(1,"rgba(255,230,150,0)");
+    g.fillStyle=lg; g.fillRect(0,0,w,80);
+    g.fillStyle="#39404d"; g.fillRect(w/2-4,30,8,h-30); g.fillStyle="#565e6b"; g.fillRect(w/2-4,30,3,h-30);
+    g.fillStyle="#ffe7a0"; g.beginPath(); g.ellipse(w/2,28,24,12,0,0,7); g.fill();
+    g.globalAlpha=.16; g.fillStyle="#ffe7a0"; g.beginPath(); g.moveTo(w/2-14,34); g.lineTo(w,h); g.lineTo(0,h); g.lineTo(w/2+14,34); g.fill();
   });
-  SPR.pole = mk(60,180,(g,w,h)=>{
+  SPR.pole = mk2(60,180,(g,w,h)=>{
     for(let i=0;i<6;i++){ g.fillStyle=i%2?"#e33":"#f4f4f4"; g.fillRect(w/2-8,i*30,16,30); }
+    g.fillStyle="rgba(0,0,0,.25)"; g.fillRect(w/2+3,0,5,h);
   });
-  SPR.spec = mk(90,130,(g,w,h)=>{
-    g.fillStyle="#1e2a3a"; g.fillRect(24,60,42,70);
-    g.fillStyle=pick(["#e0603a","#3a7de0","#e0c23a","#5ac07a"]); g.fillRect(20,52,50,44);
-    g.fillStyle="#d8a878"; g.beginPath(); g.arc(45,36,19,0,7); g.fill();
-    g.fillStyle="#2a2a2a"; g.fillRect(24,20,42,12);
+  SPR.spec = [0,1,2,3].map(v=>mk2(90,130,(g,w,h)=>{
+    const jacket=["#e0603a","#3a7de0","#e0c23a","#5ac07a"][v];
+    g.fillStyle="#1e2a3a"; g.fillRect(29,92,13,38); g.fillRect(48,92,13,38);
+    const jg=g.createLinearGradient(20,0,70,0); jg.addColorStop(0,shade(jacket,.15)); jg.addColorStop(1,shade(jacket,-.3));
+    g.fillStyle=jg; g.beginPath(); g.moveTo(22,98); g.lineTo(25,56); g.quadraticCurveTo(45,46,65,56); g.lineTo(68,98); g.fill();
+    g.strokeStyle=jg; g.lineWidth=9; g.lineCap="round"; g.beginPath();
+    if(v%2){ g.moveTo(26,60); g.lineTo(14,30); g.moveTo(64,60); g.lineTo(76,30); } else { g.moveTo(26,60); g.lineTo(20,92); g.moveTo(64,60); g.lineTo(72,40); }
+    g.stroke();
+    g.fillStyle="#d8a878"; g.beginPath(); g.arc(45,38,15,0,7); g.fill();
+    g.fillStyle=["#2a2a2a","#6b3d1e","#c9a35a","#1a1a1a"][v]; g.beginPath(); g.arc(45,33,15,Math.PI,0); g.fill();
+    if(v===3){ g.fillStyle="#e33"; g.fillRect(28,22,34,7); }
+  }));
+  SPR.hay = mk2(140,100,(g,w,h)=>{
+    const hg=g.createLinearGradient(0,10,0,h); hg.addColorStop(0,"#e1bf62"); hg.addColorStop(1,"#a8862f");
+    g.fillStyle=hg; g.fillRect(0,10,w,h-10);
+    g.strokeStyle="rgba(120,90,30,.55)"; g.lineWidth=1;
+    for(let i=0;i<60;i++){ const x=R()*w, y=12+R()*(h-14); g.beginPath(); g.moveTo(x,y); g.lineTo(x+R()*8-4,y+3); g.stroke(); }
+    g.fillStyle="#b08e3c"; for(let y=30;y<h;y+=24) g.fillRect(0,y,w,2);
+    for(let x=0;x<w;x+=20){ g.fillStyle=(x/20)%2?"#e33":"#f4f4f4"; g.fillRect(x,0,20,12); }
   });
-  SPR.hay = mk(140,100,(g,w,h)=>{
-    g.fillStyle="#c9a44c"; g.fillRect(0,10,w,h-10);
-    g.fillStyle="#b08e3c"; for(let y=18;y<h;y+=14){ g.fillRect(0,y,w,3); }
-    g.fillStyle="#e33"; g.fillRect(0,0,w,12);
-  });
-  SPR.flag = mk(140,170,(g,w,h)=>{
+  SPR.flag = mk2(140,170,(g,w,h)=>{
     g.fillStyle="#39404d"; g.fillRect(10,0,8,h);
     for(let y=0;y<6;y++) for(let x=0;x<6;x++){
-      g.fillStyle=(x+y)%2?"#0d0d0d":"#f4f4f4"; g.fillRect(20+x*19,8+y*13,19,13); }
+      g.fillStyle=(x+y)%2?"#0d0d0d":"#f4f4f4"; g.fillRect(20+x*19,8+y*13+Math.sin(x*.9)*3,19,13); }
   });
 }
 
 /* ============================================================
-   3D CAR RENDERER
-   Lofted body sections + cylindrical wheels, painter's algorithm,
-   directional shading. Cached per colour + steering angle, so the
-   car visibly turns into the direction you steer.
+   3D CAR RENDERER (v16)
+   Each car is a handful of key stations along its length, splined into
+   ~44 rounded cross-sections: bulging flanks, a tumblehome glasshouse,
+   a crowned roof and wheel arches cut into the sills. Faces are
+   back-face culled and painter-sorted; decals (lights, plate, spokes)
+   paint straight after the panel they sit on, so nothing can poke
+   through at any yaw. Shading is Lambert + sky ambient + a clearcoat
+   highlight, rendered at CRES x resolution and cached per colour + yaw.
    ============================================================ */
-const CARCV={w:320,h:142,cx:160,cy:76,foc:460,camY:1.62,camZ:-7.4,pitch:.155};
+const CARCV={w:320,h:152,cx:160,cy:76,foc:460,camY:1.62,camZ:-7.4,pitch:.155};
 const YAW_MAX=0.30;
+const CRES_PLAYER = COARSE ? 1.6 : 2.4;   // the player's car is big on screen
+const CRES_AI     = COARSE ? 1.0 : 1.5;
 
-/* section: [z, halfWidth, yBottom, yTop, topHalfWidth]
-   mat:     one entry per gap — [topFace, sideFace], b=body g=glass
-   wh:      [z, x, radius, halfWidth] — second entry is the steering axle
-   wing:    [z, y0, y1, halfWidth, halfThickness]                        */
+/* st:  [z, halfWidth, sill, beltline, roof, roofHalfWidth] key stations, rear to front
+   cab: z range of the glasshouse     wh: [z, x, radius, halfWidth] rear axle then front
+   open: open wheels (no arches)       */
 const CAR_MODELS={
   gt:{
-    sec:[[-2.06,.86,.30,.80,.66],[-1.84,.96,.26,.94,.86],[-1.14,.98,.24,1.02,.92],
-         [-0.48,.98,.24,1.40,.60],[ 0.42,.99,.24,1.44,.66],[ 1.22,.96,.26,1.30,.56],
-         [ 1.80,.92,.28,.88,.74],[ 2.16,.78,.34,.80,.62]],
-    mat:["bb","bb","gg","bg","gg","bb","bb"],
-    wh:[[-1.34,.82,.36,.17],[1.40,.80,.34,.16]],
-    wing:[-1.88,1.02,1.13,.86,.12], lights:true
+    st:[[-2.10,.80,.36,.66,.70,.56],[-1.98,.93,.31,.78,.82,.70],[-1.50,.97,.30,.83,.88,.78],
+        [-1.02,.985,.30,.85,.95,.76],[-0.52,.99,.30,.87,1.31,.63],[ 0.28,.99,.30,.87,1.35,.65],
+        [ 0.92,.98,.30,.85,.99,.78],[ 1.55,.95,.30,.79,.84,.79],[ 2.00,.87,.32,.68,.72,.68],
+        [ 2.20,.72,.36,.54,.56,.52]],
+    cab:[-0.98,0.96], wh:[[-1.34,.82,.36,.17],[1.40,.80,.34,.16]],
+    wing:{z:-1.88,y0:.96,y1:1.03,w:.86,t:.14,strut:.13}, lights:"gt", stripe:1, mirror:.92
   },
   rally:{
-    sec:[[-2.02,.88,.36,.90,.70],[-1.80,.98,.32,1.04,.90],[-1.10,1.00,.30,1.12,.94],
-         [-0.44,1.00,.30,1.52,.66],[ 0.40,1.00,.30,1.56,.72],[ 1.18,.98,.32,1.42,.60],
-         [ 1.76,.94,.34,1.00,.78],[ 2.10,.82,.40,.92,.66]],
-    mat:["bb","bb","gg","bg","gg","bb","bb"],
-    wh:[[-1.32,.86,.42,.20],[1.38,.84,.42,.19]],
-    wing:[-1.98,1.46,1.60,.92,.13], lights:true
+    st:[[-2.04,.84,.40,.72,.76,.62],[-1.92,.96,.35,.86,.90,.80],[-1.45,1.00,.34,.90,.96,.86],
+        [-1.00,1.00,.34,.92,1.05,.84],[-0.52,1.00,.34,.93,1.47,.70],[ 0.36,1.00,.34,.93,1.51,.72],
+        [ 0.98,.99,.34,.91,1.10,.84],[ 1.55,.96,.34,.86,.95,.86],[ 1.96,.90,.36,.76,.80,.76],
+        [ 2.14,.78,.40,.62,.64,.60]],
+    cab:[-1.00,1.00], wh:[[-1.32,.84,.42,.20],[1.38,.82,.42,.19]],
+    wing:{z:-1.90,y0:1.44,y1:1.54,w:.94,t:.17,plate:1}, lights:"rally", flaps:1, stripe:1, mirror:.98
   },
   f1:{
-    sec:[[-2.26,.28,.28,.60,.22],[-1.92,.36,.26,.74,.30],[-1.20,.52,.24,.88,.42],
-         [-0.34,.56,.22,1.02,.30],[ 0.34,.58,.22,.92,.34],[ 0.98,.52,.22,.64,.34],
-         [ 1.86,.32,.24,.50,.24],[ 2.32,.22,.22,.42,.18]],
-    mat:["bb","bb","bb","bb","bb","bb","bb"],
-    wh:[[-1.56,1.00,.42,.24],[1.58,.98,.40,.22]],
-    wing:[-2.14,.92,1.16,.90,.09], fwing:[2.26,.16,.26,.94,.10], lights:false
+    st:[[-2.12,.20,.26,.42,.48,.14],[-1.84,.30,.24,.48,.60,.18],[-1.30,.48,.22,.52,.80,.15],
+        [-0.72,.60,.22,.55,1.00,.15],[-0.22,.60,.22,.55,1.05,.17],[ 0.30,.50,.22,.52,.66,.24],
+        [ 0.80,.34,.22,.48,.56,.24],[ 1.50,.24,.24,.42,.46,.18],[ 2.10,.16,.24,.34,.36,.12],
+        [ 2.34,.12,.24,.30,.31,.09]],
+    open:1, wh:[[-1.56,1.00,.42,.24],[1.58,.98,.40,.22]],
+    wing:{z:-2.08,y0:1.00,y1:1.055,w:.86,t:.17,plate:1,f1:1}, fwing:{z:2.24,y0:.10,y1:.19,w:.98,t:.13,plate:1},
+    helmet:[0,.80,.36,.17], lights:"f1"
   }
 };
-
 const MESH={};
-function quad(x0,x1,y0,y1,z){ return [[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]]; }
+
+/* cubic Hermite through the key stations, with a monotone guard so the roof
+   line never overshoots into a bump between two keys */
+function cspline(K,z,ix){
+  const n=K.length;
+  if(z<=K[0][0]) return K[0][ix];
+  if(z>=K[n-1][0]) return K[n-1][ix];
+  let i=0; while(z>K[i+1][0]) i++;
+  const z0=K[i][0], h=K[i+1][0]-z0, t=(z-z0)/h, p0=K[i][ix], p1=K[i+1][ix];
+  const sl=k=>{ const a=K[Math.max(0,k-1)], b=K[Math.min(n-1,k+1)]; return (b[ix]-a[ix])/(b[0]-a[0]); };
+  let m0=sl(i)*h, m1=sl(i+1)*h; const d=p1-p0;
+  if(Math.abs(d)<1e-6){ m0=0; m1=0; }
+  else { m0=clamp(m0/d,0,3)*d; m1=clamp(m1/d,0,3)*d; }
+  const t2=t*t, t3=t2*t;
+  return (2*t3-3*t2+1)*p0+(t3-2*t2+t)*m0+(-2*t3+3*t2)*p1+(t3-t2)*m1;
+}
+
+/* one cross-section: bottom centre, round the right flank, over the roof and
+   back down the left. 20 points; edge e (0..9) names the band it belongs to */
+function bodyRing(w,y0,ym,y1,tw){
+  const gh=Math.max(0,y1-ym), sd=ym-y0;
+  const h=[[0,y0],[w*.84,y0],[w*.95,y0+sd*.22],[w,y0+sd*.58],[w*.975,ym-sd*.06],
+           [w*.93,ym+Math.min(.03,gh*.3)],[lerp(w*.90,tw,.55),ym+gh*.55],
+           [tw,y1-gh*.12],[tw*.72,y1],[tw*.22,y1+.011],[0,y1+.012]];
+  const R=h.slice();
+  for(let i=9;i>=1;i--) R.push([-h[i][0],h[i][1]]);
+  return R;
+}
+
+function addFace(F,v,m,ref,extra){ const f={v:v,m:m,ref:ref}; if(extra) Object.assign(f,extra); F.push(f); return f; }
+function addBoxR(F,x0,x1,y0,y1,z0,z1,m){
+  const p=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
+  const ref=[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2];
+  [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]]
+    .forEach(ix=>addFace(F,ix.map(i=>p[i]),m,ref));
+}
+function circ(cx,cy,z,r,n){ const o=[]; for(let i=0;i<n;i++){ const a=i/n*Math.PI*2; o.push([cx+Math.cos(a)*r,cy+Math.sin(a)*r,z]); } return o; }
+function rrect(x0,x1,y0,y1,z,c){   // chamfered rectangle in the x/y plane
+  return [[x0+c,y0,z],[x1-c,y0,z],[x1,y0+c,z],[x1,y1-c,z],[x1-c,y1,z],[x0+c,y1,z],[x0,y1-c,z],[x0,y0+c,z]];
+}
 
 function addWheel(F,cx,cy,cz,r,hw,sg,pivot){
-  const N=12,out=[],inn=[];
-  for(let i=0;i<N;i++){ const a=i/N*Math.PI*2;
-    out.push([cx+sg*hw, cy+Math.sin(a)*r, cz+Math.cos(a)*r]);
-    inn.push([cx-sg*hw, cy+Math.sin(a)*r, cz+Math.cos(a)*r]); }
+  const N=20;
+  const ring=(rad,x)=>{ const o=[]; for(let i=0;i<N;i++){ const a=i/N*Math.PI*2;
+    o.push([x,cy+Math.sin(a)*rad,cz+Math.cos(a)*rad]); } return o; };
+  const xo=cx+sg*hw, xi=cx-sg*hw, xb=cx+sg*hw*.62;
+  const tO=ring(r,xb), tI=ring(r,xi), sO=ring(r*.86,xo), ref=[cx,cy,cz];
   for(let i=0;i<N;i++){ const k=(i+1)%N;
-    F.push({v:[out[i],out[k],inn[k],inn[i]],m:"tyre",p:pivot}); }
-  F.push({v:inn.slice(),m:"tyre",p:pivot});
-  F.push({v:out.slice(),m:"rim",p:pivot});
-  // hub cap so the rim reads as a wheel and not a flat disc
-  const hub=out.map(p=>[p[0]+sg*.012,(p[1]-cy)*.42+cy,(p[2]-cz)*.42+cz]);
-  F.push({v:hub,m:"hub",p:pivot});
+    addFace(F,[tO[i],tO[k],tI[k],tI[i]],"tyre",ref,{p:pivot,tyre:1});
+    addFace(F,[sO[i],sO[k],tO[k],tO[i]],"wall",ref,{p:pivot,tyre:1});
+  }
+  addFace(F,tI.slice(),"tyre",ref,{p:pivot,tyre:1});
+  const rx=xo+sg*.004, kids=[{v:ring(r*.66,rx),m:"rim"}];
+  const pt=(rad,a)=>[rx+sg*.004,cy+Math.sin(a)*rad,cz+Math.cos(a)*rad];
+  for(let s=0;s<5;s++){ const a=s/5*Math.PI*2+.3, d=.19;
+    kids.push({v:[pt(r*.13,a-d*1.5),pt(r*.62,a-d*.55),pt(r*.62,a+d*.55),pt(r*.13,a+d*1.5)],m:"spoke"}); }
+  const hub=[]; for(let i=0;i<10;i++){ const a=i/10*Math.PI*2; hub.push(pt(r*.15,a)); }
+  kids.push({v:hub,m:"hub"});
+  addFace(F,sO.slice(),"wall",ref,{p:pivot,tyre:1,kids:kids});
 }
-function addBox(F,x0,x1,y0,y1,z0,z1,m){
-  const p=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],
-           [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
-  [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]]
-    .forEach(ix=>F.push({v:ix.map(i=>p[i]),m:m}));
+function addWingR(F,W){
+  const z=W.z,y0=W.y0,y1=W.y1,w=W.w,t=W.t;
+  addBoxR(F,-w,w,y0,y1,z-t,z+t,"wing");
+  if(W.plate){                                  // end plates
+    const ph=W.f1?.42:.20;
+    addBoxR(F,-w-.03,-w+.02,y0-ph*.6,y1+ph*.15,z-t*1.4,z+t*1.2,"wing");
+    addBoxR(F, w-.02, w+.03,y0-ph*.6,y1+ph*.15,z-t*1.4,z+t*1.2,"wing");
+  }
+  if(W.f1){ addBoxR(F,-w,w,y1+.02,y1+.06,z-t*1.7,z-t*.7,"wing");          // upper flap
+    addBoxR(F,-.03,.03,.46,y0+.01,z+t*.2,z+t*.9,"trim"); }                 // pylon
+  const sx=W.strut||w*.55;
+  if(!W.f1 && y0>.2){
+    const sb=W.y0-(W.strut?.12:.46);
+    addBoxR(F,-sx-.04,-sx+.04,sb,y0+.01,z-t*.4,z+t*.4,"trim");
+    addBoxR(F, sx-.04, sx+.04,sb,y0+.01,z-t*.4,z+t*.4,"trim");
+  }
 }
-function addWing(F,W){
-  const z=W[0],y0=W[1],y1=W[2],w=W[3],t=W[4];
-  addBox(F,-w,w,y0,y1,z-t,z+t,"wing");
-  addBox(F,-w*.80,-w*.66,y0-.30,y0+.02,z-t*.45,z+t*.45,"under");
-  addBox(F, w*.66, w*.80,y0-.30,y0+.02,z-t*.45,z+t*.45,"under");
+function addSphere(F,c,r,m){
+  const NA=12,NB=7,P=[];
+  for(let j=0;j<=NB;j++){ const b=-Math.PI/2+j/NB*Math.PI, row=[];
+    for(let i=0;i<NA;i++){ const a=i/NA*Math.PI*2;
+      row.push([c[0]+Math.cos(b)*Math.cos(a)*r, c[1]+Math.sin(b)*r*.9, c[2]+Math.cos(b)*Math.sin(a)*r*1.15]); }
+    P.push(row); }
+  for(let j=0;j<NB;j++) for(let i=0;i<NA;i++){ const k=(i+1)%NA;
+    addFace(F,[P[j][i],P[j][k],P[j+1][k],P[j+1][i]],m,c); }
 }
 
 function buildMesh(type){
-  const M=CAR_MODELS[type], F=[];
-  const S=M.sec.map(s=>{
-    const z=s[0],w=s[1],y0=s[2],y1=s[3],tw=s[4], ym=y0+(y1-y0)*.62;
-    return [[-w,y0,z],[-w,ym,z],[-tw,y1,z],[tw,y1,z],[w,ym,z],[w,y0,z]];
-  });
-  for(let i=0;i<S.length-1;i++){
-    const a=S[i],b=S[i+1],m=M.mat[i]||"bb";
-    for(let j=0;j<6;j++){
-      const k=(j+1)%6;
-      let mat="body";
-      if(j===2) mat=(m[0]==="g")?"glass":"body";
-      else if(j===1||j===3) mat=(m[1]==="g")?"glass":"body";
-      else if(j===5) mat="under";
-      F.push({v:[a[j],a[k],b[k],b[j]],m:mat});
+  const M=CAR_MODELS[type], F=[], K=M.st;
+  const z0=K[0][0], z1=K[K.length-1][0], N=44;
+  const S=[];
+  for(let i=0;i<=N;i++){
+    const z=z0+(z1-z0)*i/N;
+    const w=cspline(K,z,1), ym=cspline(K,z,3), y1=Math.max(ym,cspline(K,z,4)), tw=cspline(K,z,5);
+    let y0=cspline(K,z,2);
+    if(!M.open) for(const a of M.wh){            // wheel arches cut into the sill
+      const R=a[2]*1.20, d=Math.abs(z-a[0]);
+      if(d<R) y0=Math.max(y0, Math.min(a[2]+Math.sqrt(R*R-d*d)*.97, ym-.08));
+    }
+    S.push({z:z,w:w,y0:y0,ym:ym,y1:y1,tw:tw,ring:bodyRing(w,y0,ym,y1,tw)});
+  }
+  for(let i=0;i<N;i++){
+    const A=S[i],B=S[i+1], L=A.ring.length;
+    const zc=(A.z+B.z)/2, slope=(B.y1-A.y1)/(B.z-A.z), gh=Math.min(A.y1-A.ym,B.y1-B.ym);
+    const ref=[0,(A.y0+A.y1)/2,zc];
+    for(let k=0;k<L;k++){
+      const e = k<=9 ? k : 19-k, k2=(k+1)%L;
+      let m="body";
+      if(e===0) m="under";
+      else if(e===5||e===6){ if(M.cab && zc>M.cab[0] && zc<M.cab[1] && gh>.15) m="glass"; }
+      else if(e>=7){
+        if(M.cab && Math.abs(slope)>.32 && gh>.06 && zc>M.cab[0]-.45 && zc<M.cab[1]+.45) m="glass";
+        else if(e===9 && M.stripe) m="stripe";
+      }
+      if(e===4 && M.cab) m=(m==="body")?"body":m;
+      addFace(F,[[A.ring[k][0],A.ring[k][1],A.z],[A.ring[k2][0],A.ring[k2][1],A.z],
+                 [B.ring[k2][0],B.ring[k2][1],B.z],[B.ring[k][0],B.ring[k][1],B.z]],m,ref);
     }
   }
-  F.push({v:S[0].slice(),m:"body"});
-  F.push({v:S[S.length-1].slice(),m:"body"});
+  // end caps; the rear one carries the lights as decals
+  const R0=S[0], R1=S[N];
+  const rear=addFace(F,R0.ring.map(q=>[q[0],q[1],R0.z]),"body",[0,(R0.y0+R0.ym)/2,R0.z+1]);
+  addFace(F,R1.ring.map(q=>[q[0],q[1],R1.z]),"body",[0,(R1.y0+R1.ym)/2,R1.z-1]);
+  const rz=R0.z-.006, rw=R0.w, ry0=R0.y0, rym=R0.ym, kids=[];
+  if(M.lights==="gt"){
+    kids.push({v:rrect(-rw*.86,rw*.86,rym-.17,rym-.035,rz,.03),m:"trim"});
+    kids.push({v:rrect(-rw*.84,-rw*.32,rym-.155,rym-.05,rz-.002,.025),m:"light",lt:1});
+    kids.push({v:rrect( rw*.32, rw*.84,rym-.155,rym-.05,rz-.002,.025),m:"light",lt:1});
+  } else if(M.lights==="rally"){
+    kids.push({v:rrect(-rw*.88,rw*.88,rym-.19,rym-.04,rz,.04),m:"trim"});
+    for(const sx of [-1,1]) for(const o of [.46,.70]){
+      kids.push({v:circ(sx*rw*o,rym-.115,rz-.002,.062,12),m:"light",lt:1});
+    }
+  } else {
+    kids.push({v:rrect(-.07,.07,ry0+.06,ry0+.15,rz,.015),m:"light",lt:1});
+  }
+  if(M.lights!=="f1"){
+    kids.push({v:rrect(-.23,.23,ry0+.05,ry0+.16,rz-.003,.015),m:"plate"});
+    kids.push({v:rrect(-rw*.80,rw*.80,ry0-.005,ry0+.04,rz-.002,.01),m:"under"});
+    for(const sx of [-1,1]){
+      kids.push({v:circ(sx*rw*.52,ry0+.035,rz-.004,.05,10),m:"pipe"});
+      kids.push({v:circ(sx*rw*.52,ry0+.035,rz-.006,.03,10),m:"under"});
+    }
+  }
+  rear.kids=kids;
+  // dark wheel wells behind the arches, so you never see daylight through them
+  if(!M.open) for(const a of M.wh) for(const sg of [-1,1]){
+    const R=a[2]*1.18, pts=[];
+    for(let i=0;i<=10;i++){ const t=i/10*Math.PI; pts.push([sg*(a[1]-a[3]*.4),a[2]+Math.sin(t)*R,a[0]+Math.cos(t)*R]); }
+    F.push({v:pts,m:"liner",bias:6});
+  }
   M.wh.forEach((wd,ax)=>{
     for(const sg of [-1,1]) addWheel(F,sg*wd[1],wd[2],wd[0],wd[2],wd[3],sg, ax===1?[sg*wd[1],wd[0]]:null);
   });
-  if(M.wing)  addWing(F,M.wing);
-  if(M.fwing) addWing(F,M.fwing);
-  const rz=M.sec[0][0]-.05, rw=M.sec[0][1];
-  if(M.lights){
-    F.push({v:quad(-rw*.84,-rw*.30,.56,.74,rz),m:"light",decal:1});
-    F.push({v:quad( rw*.30, rw*.84,.56,.74,rz),m:"light",decal:1});
-    F.push({v:quad(-.22,.22,.38,.52,rz),m:"plate",decal:1});
+  if(M.wing)  addWingR(F,M.wing);
+  if(M.fwing) addWingR(F,M.fwing);
+  if(M.open) M.wh.forEach(a=>{                  // wishbones out to the wheels
+    for(const sg of [-1,1]) for(const dy of [-.07,.08]){
+      const x0=sg*.22, x1=sg*(a[1]-a[3]*.9), lo=Math.min(x0,x1), hi=Math.max(x0,x1);
+      addBoxR(F,lo,hi,a[2]+dy-.018,a[2]+dy+.018,a[0]-.05,a[0]+.05,"trim");
+    }
+  });
+  if(M.helmet){ const h=M.helmet; addSphere(F,[h[0],h[1],h[2]],h[3],"helmet");
+    addBoxR(F,-.20,.20,.50,.62,h[2]-.32,h[2]-.18,"trim"); }
+  if(M.flaps){ const a=M.wh[0];
+    for(const sg of [-1,1]) addBoxR(F,sg*a[1]-.16,sg*a[1]+.16,.10,.34,a[0]-a[2]-.10,a[0]-a[2]-.075,"under"); }
+  if(M.mirror) for(const sg of [-1,1]){
+    const z=.86, y=cspline(K,z,3)+.10, x=sg*M.mirror;
+    addBoxR(F,x-.09,x+.09,y-.05,y+.05,z-.06,z+.04,"body");
   }
-  F.push({v:quad(-rw*.92,rw*.92,.24,.36,rz),m:"under",decal:1});
-  F.push({v:quad(-rw*.34,-rw*.12,.30,.40,rz-.03),m:"pipe",decal:1});
-  F.push({v:quad( rw*.12, rw*.34,.30,.40,rz-.03),m:"pipe",decal:1});
   return F;
 }
 
@@ -772,80 +982,120 @@ function projCar(P){
 }
 const LIGHT=(function(){ const v=[-.34,.86,-.38], l=Math.hypot(v[0],v[1],v[2]);
   return [v[0]/l,v[1]/l,v[2]/l]; })();
+const SKYREF=[178,205,228];
+function hexRGB(h){ const n=parseInt(h.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255]; }
+/* material: base colour, ambient, diffuse, specular strength, gloss, sky reflection */
+const MAT={
+  glass:[[12,19,27],.80,.18,.95,70,.55], tyre:[22,22,24],  wall:[34,34,37],
+  rim:[58,61,66,.5],  spoke:[196,201,208], hub:[140,146,154], under:[16,17,19],
+  trim:[22,24,28], plate:[226,226,218], pipe:[120,124,130], liner:[9,9,10],
+  helmet:[236,236,232]
+};
+function shadeFace(mat,paint,stripe,n,V,brake){
+  let base,amb=.42,dif=.70,spec=.10,pw=10,refl=0;
+  switch(mat){
+    case "body":   base=paint;  spec=.62; pw=42; refl=.20; break;
+    case "stripe": base=stripe; spec=.62; pw=42; refl=.20; break;
+    case "wing":   base=[paint[0]*.62,paint[1]*.62,paint[2]*.62]; spec=.35; pw=28; break;
+    case "glass":  base=MAT.glass[0]; amb=.80; dif=.18; spec=.95; pw=70; refl=.55; break;
+    case "tyre": case "wall": base=MAT[mat]; amb=.85; dif=.40; spec=.05; pw=6; break;
+    case "rim":    base=MAT.rim; spec=.4; pw=24; break;
+    case "spoke": case "hub": case "pipe": base=MAT[mat]; amb=.48; dif=.62; spec=.85; pw=30; refl=.15; break;
+    case "helmet": base=MAT.helmet; spec=.7; pw=40; break;
+    case "light":  base=brake?[255,58,40]:[168,22,18]; amb=1; dif=.15; spec=.5; pw=30; break;
+    case "plate":  base=MAT.plate; amb=.7; dif=.4; break;
+    default:       base=MAT[mat]||[30,30,30]; amb=.9; dif=.15; spec=.12; pw=20;
+  }
+  const nl=Math.max(0,n[0]*LIGHT[0]+n[1]*LIGHT[1]+n[2]*LIGHT[2]);
+  const k=amb*(.72+.28*n[1])+dif*nl;
+  const hx=LIGHT[0]+V[0], hy=LIGHT[1]+V[1], hz=LIGHT[2]+V[2], hl=Math.hypot(hx,hy,hz)||1;
+  const s=spec*Math.pow(Math.max(0,(n[0]*hx+n[1]*hy+n[2]*hz)/hl),pw)*255;
+  let r=refl*Math.max(0,n[1]);
+  if(mat==="glass") r*= .45+Math.pow(1-Math.abs(n[0]*V[0]+n[1]*V[1]+n[2]*V[2]),2)*1.4;
+  const c=i=> clamp(Math.round(base[i]*k*(1-r)+SKYREF[i]*r+s),0,255);
+  return "rgb("+c(0)+","+c(1)+","+c(2)+")";
+}
 
-function renderCar(color,yaw,type,brake){
+function renderCar(color,yaw,type,brake,res){
+  res=res||1;
   const F=MESH[type]||(MESH[type]=buildMesh(type));
+  const M=CAR_MODELS[type];
   const cy=Math.cos(yaw), sy=Math.sin(yaw);
   const st=yaw*1.6, cs=Math.cos(st), ss=Math.sin(st);
-  const polys=[];
-  for(const f of F){
-    const P3=f.v.map(p=>{
-      let x=p[0], z=p[2];
-      if(f.p){ const ax=x-f.p[0], az=z-f.p[1];
-               x=f.p[0]+ax*cs+az*ss; z=f.p[1]-ax*ss+az*cs; }
-      return [x*cy+z*sy, p[1], -x*sy+z*cy];
-    });
-    const S=P3.map(projCar);
-    let d=0; for(let i=0;i<S.length;i++) d+=S[i][2]; d/=S.length;
-    const a=P3[0],b=P3[1],c=P3[2];
-    const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
-    let n=[u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
-    const nl=Math.hypot(n[0],n[1],n[2])||1; n=[n[0]/nl,n[1]/nl,n[2]/nl];
-    let mx=0,my=0,mz=0; for(const p of P3){ mx+=p[0]; my+=p[1]; mz+=p[2]; }
-    const k=P3.length; mx/=k; my/=k; mz/=k;
-    if(n[0]*mx + n[1]*(my-.70) + n[2]*mz < 0) n=[-n[0],-n[1],-n[2]];
-    const lit=clamp(.40+.70*Math.max(0,n[0]*LIGHT[0]+n[1]*LIGHT[1]+n[2]*LIGHT[2]),0,1.2);
-    polys.push({S:S,d:d,m:f.m,lit:lit,decal:f.decal});
-  }
-  // rear decals always paint on top of the bodywork, whatever the yaw angle
-  polys.sort((a,b)=>(a.decal?1:0)-(b.decal?1:0) || b.d-a.d);
-  // where the tyres actually meet the road, in sprite pixels
+  const xf=(p,pv)=>{ let x=p[0], z=p[2];
+    if(pv){ const ax=x-pv[0], az=z-pv[1]; x=pv[0]+ax*cs+az*ss; z=pv[1]-ax*ss+az*cs; }
+    return [x*cy+z*sy, p[1], -x*sy+z*cy]; };
+  const paint=hexRGB(color);
+  const lum=paint[0]*.3+paint[1]*.59+paint[2]*.11;
+  const stripe= lum>150 ? [26,26,30] : [238,238,232];
+  const CY=CARCV.camY, CZ=CARCV.camZ;
+  const polys=[], lightPts=[];
   let minX=1e9,maxX=-1e9,maxY=-1e9;
-  for(const p of polys) for(const q of p.S){
-    if(q[0]<minX) minX=q[0]; if(q[0]>maxX) maxX=q[0]; if(q[1]>maxY) maxY=q[1];
+  const prep=(v,pv)=>{ const P3=v.map(p=>xf(p,pv)); return {P3:P3,S:P3.map(projCar)}; };
+  for(const f of F){
+    const T=prep(f.v,f.p), P3=T.P3, S=T.S, L=P3.length;
+    for(const q of S){ if(q[0]<minX)minX=q[0]; if(q[0]>maxX)maxX=q[0]; if(f.tyre&&q[1]>maxY)maxY=q[1]; }
+    let nx=0,ny=0,nz=0,mx=0,my=0,mz=0;
+    for(let i=0;i<L;i++){ const a=P3[i], b=P3[(i+1)%L];
+      nx+=(a[1]-b[1])*(a[2]+b[2]); ny+=(a[2]-b[2])*(a[0]+b[0]); nz+=(a[0]-b[0])*(a[1]+b[1]);
+      mx+=a[0]; my+=a[1]; mz+=a[2]; }
+    mx/=L; my/=L; mz/=L;
+    const nl=Math.hypot(nx,ny,nz); if(nl<1e-9) continue;
+    nx/=nl; ny/=nl; nz/=nl;
+    let vx=-mx, vy=CY-my, vz=CZ-mz; const vl=Math.hypot(vx,vy,vz); vx/=vl; vy/=vl; vz/=vl;
+    if(f.ref){
+      const r=xf(f.ref,f.p);
+      if(nx*(mx-r[0])+ny*(my-r[1])+nz*(mz-r[2])<0){ nx=-nx; ny=-ny; nz=-nz; }
+      if(nx*vx+ny*vy+nz*vz<=0.002) continue;          // facing away
+    } else if(nx*vx+ny*vy+nz*vz<0){ nx=-nx; ny=-ny; nz=-nz; }
+    let area=0; for(let i=0;i<L;i++){ const a=S[i], b=S[(i+1)%L]; area+=a[0]*b[1]-b[0]*a[1]; }
+    if(Math.abs(area)<.03) continue;
+    let d=0; for(const q of S) d+=q[2]; d=d/L+(f.bias||0);
+    const n=[nx,ny,nz], V=[vx,vy,vz];
+    const poly={S:S,d:d,col:shadeFace(f.m,paint,stripe,n,V,brake),kids:null};
+    if(f.kids){
+      poly.kids=f.kids.map(k=>{ const t=prep(k.v,f.p);
+        if(k.lt){ let ax=0,ay=0; for(const q of t.S){ax+=q[0];ay+=q[1];} lightPts.push([ax/t.S.length,ay/t.S.length]); }
+        return {S:t.S,col:shadeFace(k.m,paint,stripe,n,V,brake),lt:k.lt}; });
+    }
+    polys.push(poly);
   }
-  const cnv = mk(CARCV.w,CARCV.h,function(g){
-    // contact shadow, hugging the wheels so the car sits on the road
-    const cxm=(minX+maxX)/2, rx=(maxX-minX)*.44;
-    g.fillStyle="rgba(0,0,0,.20)";
-    g.beginPath(); g.ellipse(cxm,maxY-2,rx,5.5,0,0,7); g.fill();
-    g.fillStyle="rgba(0,0,0,.42)";
-    g.beginPath(); g.ellipse(cxm,maxY-2,rx*.74,3.4,0,0,7); g.fill();
+  polys.sort((a,b)=>b.d-a.d);
+  // soft footprint shadow, blurred via an offset canvas shadow (works on iOS too)
+  const K=M.st, zr=K[0][0]-.05, zf=K[K.length-1][0]+.05, hw=M.open?1.12:.98;
+  const foot=[[-hw,0,zr],[hw,0,zr],[hw,0,zf],[-hw,0,zf]].map(p=>projCar(xf(p)));
+  const cnv = mk(Math.round(CARCV.w*res),Math.round(CARCV.h*res),function(g){
+    g.scale(res,res);
+    g.save();
+    g.shadowColor="rgba(0,0,0,.62)"; g.shadowBlur=7*res; g.shadowOffsetX=1000*res;
+    g.fillStyle="#000"; g.beginPath();
+    foot.forEach((q,i)=> i?g.lineTo(q[0]-1000,q[1]):g.moveTo(q[0]-1000,q[1]));
+    g.closePath(); g.fill(); g.restore();
+    g.lineJoin="round"; g.lineWidth=.9/res;
+    const fillP=(S,col)=>{ g.fillStyle=col; g.strokeStyle=col; g.beginPath(); g.moveTo(S[0][0],S[0][1]);
+      for(let i=1;i<S.length;i++) g.lineTo(S[i][0],S[i][1]); g.closePath(); g.fill(); g.stroke(); };
     for(const p of polys){
-      let col;
-      switch(p.m){
-        case "glass": col=shade("#1b2b3a",(p.lit-.95)*.55); break;
-        case "tyre":  col=shade("#1a1a1d",(p.lit-1)*.5);   break;
-        case "rim":   col=shade("#232327",(p.lit-1)*.6);   break;
-        case "hub":   col=shade("#9aa3ad",(p.lit-1)*.75);  break;
-        case "under": col=shade("#141619",(p.lit-1)*.4);   break;
-        case "wing":  col=shade(shade(color,-.32),(p.lit-1)*.8); break;
-        case "light": col=brake?(p.lit>.62?"#ff7a68":"#ff2a1c"):(p.lit>.62?"#c9302a":"#8e1c16"); break;
-        case "plate": col="#e9e9e2"; break;
-        case "pipe":  col=shade("#565c63",(p.lit-1)*.6);   break;
-        default:      col=shade(color,(p.lit-1)*.9);
-      }
-      g.fillStyle=col; g.strokeStyle=col; g.lineWidth=.7;
-      g.beginPath(); g.moveTo(p.S[0][0],p.S[0][1]);
-      for(let i=1;i<p.S.length;i++) g.lineTo(p.S[i][0],p.S[i][1]);
-      g.closePath(); g.fill(); g.stroke();
-      if(brake && p.m==="light"){
-        g.save(); g.globalAlpha=.45; g.shadowColor="#ff2a1c"; g.shadowBlur=14;
-        g.fillStyle="#ff5a48"; g.fill(); g.restore();
+      fillP(p.S,p.col);
+      if(p.kids) for(const k of p.kids){
+        fillP(k.S,k.col);
+        if(brake && k.lt){ g.save(); g.globalAlpha=.55; g.shadowColor="#ff2a1c"; g.shadowBlur=12*res;
+          g.fillStyle="#ff6a50"; g.fill(); g.restore(); }
       }
     }
   });
-  cnv.contact = maxY/CARCV.h;   // fraction of sprite height down to the tyres
+  cnv.res=res;
+  cnv.contact = maxY/CARCV.h;    // fraction of sprite height down to the tyres
+  cnv.lights = lightPts;         // in CARCV pixels, for the night / brake glow
   return cnv;
 }
 
 const carCache={};
-function carSprite(color,yaw01,type,steps,brake){
-  const st=steps||6;
+function carSprite(color,yaw01,type,steps,brake,res){
+  const st=steps||6, r=res||1;
   const q=Math.round(clamp(yaw01||0,-1,1)*st)/st;
-  const key=color+"|"+q+"|"+type+(brake?"|b":"");
+  const key=color+"|"+q+"|"+type+(brake?"|b":"")+"|"+r;
   if(carCache[key]) return carCache[key];
-  const img=renderCar(color,q*YAW_MAX,type,brake);
+  const img=renderCar(color,q*YAW_MAX,type,brake,r);
   carCache[key]=img; return img;
 }
 function carBBox(type,yaw){          // used by the test harness
@@ -930,16 +1180,16 @@ const TRACKS=[
 /* ---------- cars ---------- */
 const CARS=[
   {id:"lt12", name:"Lotus LT-12 Turbo", type:"gt", color:"#f2c400",
-   top:1.00, accel:.92, grip:.94, hand:.90, kmh:250,
+   top:1.00, accel:.95, grip:.94, hand:.90, kmh:250, drive:"rwd", turbo:1,
    desc:"Grup turbo cu întârziere, dar vârf de viteză uriaș. Clasicul anilor '90."},
   {id:"gpx", name:"GPX Formula", type:"f1", color:"#e0322c",
-   top:1.10, accel:1.06, grip:1.10, hand:1.05, kmh:310,
+   top:1.10, accel:1.06, grip:1.08, hand:1.05, kmh:310, drive:"rwd", aero:1,
    desc:"Monopost. Aderență și frânare excepționale, dar fragil la contact."},
   {id:"rc4", name:"RC-4 Evo", type:"rally", color:"#2f7de0",
-   top:.90, accel:1.00, grip:1.16, hand:1.12, kmh:205,
+   top:.90, accel:1.00, grip:1.16, hand:1.12, kmh:205, drive:"awd",
    desc:"Tracțiune integrală. Cea mai bună alegere pe pietriș, zăpadă și noroi."},
   {id:"duel", name:"Duel GT-500", type:"gt", color:"#8a2be2",
-   top:1.04, accel:.86, grip:.86, hand:.82, kmh:265,
+   top:1.04, accel:.86, grip:.86, hand:.82, kmh:265, drive:"rwd",
    desc:"Muscle car greu. Iese lat în viraje, dar nu-l oprește nimeni pe drept."}
 ];
 
@@ -1192,8 +1442,19 @@ function buildTrack(track){
   for(let n=0;n<RUMBLE;n++){
     segments[n].color=Object.assign({},theme.light,{road:"#f0f0f0"});
     segments[segments.length-1-n].color=Object.assign({},theme.dark,{road:"#141414"});
+    segments[n].line=segments[segments.length-1-n].line=true;
   }
   segments[0].start=true;
+  // surface texture: patches of slightly lighter or darker tarmac, gravel and grass
+  const nz=noise1(track.id.length*977+segments.length);
+  for(const sg of segments){
+    const a=nz(sg.index*.11)-.5, b=nz(sg.index*.53+40)-.5;
+    sg.rcol=sg.line ? sg.color.road : shade(sg.color.road, a*.10+b*.05);
+    sg.gcol=shade(sg.color.grass, a*.12-b*.08);
+    sg.rub=shade(sg.rcol,-.07); sg.rut=shade(sg.rcol,-.13); sg.crown=shade(sg.rcol,.06);
+    const ro=RUNOFF[track.theme];
+    if(ro && !theme.rally) sg.ro = (sg.color===theme.dark) ? shade(ro,-.05) : ro;
+  }
 
   // scenery
   const pool=theme.scen;
@@ -1202,11 +1463,11 @@ function buildTrack(track){
     if(n%4===0 && Math.random()<.82){
       const side=Math.random()<.5?-1:1;
       const off=side*(1.48+Math.random()*2.7);
-      s.sprites.push({src:SPR[pick(pool)],offset:off});
+      s.sprites.push({src:sprOf(pick(pool)),offset:off});
     }
     if(n%150===0) s.sprites.push({src:SPR.sign,offset:Math.random()<.5?-2.1:2.1});
     if(Math.abs(s.curve)>=C.HARD && n%3===0)
-      s.sprites.push({src:theme.rally?SPR.spec:SPR.hay,offset:(s.curve>0?1:-1)*1.30});
+      s.sprites.push({src:sprOf(theme.rally?"spec":"hay"),offset:(s.curve>0?1:-1)*1.30});
   }
   // finish banners
   segments[2].sprites.push({src:SPR.flag,offset:-1.5});
@@ -1240,12 +1501,19 @@ function startRace(){
   segments.forEach(s=>s.cars=[]);
   G.position=0; G.playerX=0; G.speed=0; G.lateral=0; G.yawVis=0; G.rollV=0; G.pitchV=0;
   G.psi=0; G.slide=0; G.gear=0; G.rpm=0; G.shiftT=0; G.steerPos=0; G.vLat=0;
+  G.load=1; G.heave=0; G.heaveV=0; G.rollVel=0; G.pitchVel=0; G.boost=0; PARTS.length=0;
   G.lap=0; G.lapTime=0; G.raceTime=0; G.lastLap=null; G.lapTimes=[];
   G.damage=0; G.finished=false; G.started=false; G.countdown=3.99;
   G.results=null; G.skidT=0;
   G.laps = G.track.rally ? 1 : G.laps;
   G.mapPts = computePath(segments,!G.track.rally);
   resetCars();
+  // render every car sprite this race can need during the countdown,
+  // so nothing has to be built (and stutter) once you are racing
+  G.warm=[];
+  for(let i=-8;i<=8;i++){ G.warm.push([G.car.color,i/8,G.car.type,8,false,CRES_PLAYER]);
+                          G.warm.push([G.car.color,i/8,G.car.type,8,true,CRES_PLAYER]); }
+  for(const c of G.cars) for(let i=-3;i<=3;i++) G.warm.push([c.color,i/3,c.type,3,false,CRES_AI]);
   G.mode="race";
   showScreen(null);
   $("hud").classList.remove("hidden");
@@ -1261,6 +1529,7 @@ function update(dt){
   if(G.mode!=="race") return;
 
   if(!G.started){
+    for(let k=0;k<3 && G.warm && G.warm.length;k++) carSprite.apply(null,G.warm.shift());
     const before=Math.ceil(G.countdown);
     G.countdown-=dt;
     const after=Math.ceil(G.countdown);
@@ -1282,6 +1551,8 @@ function update(dt){
   const playerSeg=findSegment(G.position+PLAYER_Z);
   const onRoad = Math.abs(G.playerX)<=1;
   G.offroad=!onRoad;
+  // how much of the car has dropped off the tarmac (0 = all four on, 1 = all off)
+  const offFrac = clamp((Math.abs(G.playerX)-.86)/.30,0,1);
   const dmgPen = 1 - clamp(G.damage-.45,0,.5)*.34;
   // slipstream: tucking in behind a rival is worth real speed
   let slip=1;
@@ -1299,9 +1570,15 @@ function update(dt){
   G.gas = gas;
 
   /* ---------- tyre grip available right now ---------- */
-  const surf = onRoad ? theme.grip : (theme.rally?.62:.44)*theme.grip;
+  const surf = lerp(theme.grip, (theme.rally?.62:.44)*theme.grip, offFrac);
   const aid  = ASSIST[G.diff];
-  const mu   = surf * car.grip * (1 - clamp(G.damage-.5,0,.5)*.30) * (1+aid);
+  // vertical load: over a crest the car goes light, in a dip it is pressed down
+  const kappa = (roadSlope(playerSeg.index+2)-roadSlope(playerSeg.index-2))/(4*SEG);
+  const loadT = clamp(1 + G.speed*G.speed*kappa*VERT_K/G_ACC, .30, 1.6);
+  G.load = lerp(G.load||1, loadT, clamp(dt*14,0,1));            // the springs take a moment
+  const loadK = clamp(G.load,.45,1.15);
+  const mu   = surf * car.grip * (1 - clamp(G.damage-.5,0,.5)*.30) * (1+aid)
+             * aeroK(car,G.speed) * loadK;
 
   /* ---------- gearbox ---------- */
   const f = clamp(G.speed/vmax,0,1.15);
@@ -1311,20 +1588,29 @@ function update(dt){
   G.rpm = rpmFrac(f,G.gear);
 
   /* ---------- longitudinal: torque, drag, brakes ---------- */
-  const torque = .50+.64*Math.sin(clamp(G.rpm,0,1)*2.5+.34);      // peaky, falls off at redline
+  let torque = .50+.64*Math.sin(clamp(G.rpm,0,1)*2.5+.34);      // peaky, falls off at redline
+  if(car.turbo){                    // boost builds with revs and drops when you lift: turbo lag
+    const bt = gas ? clamp(.25+G.rpm*.45+G.speed/vmax*.9,0,1) : 0;   // spools with revs and road speed
+    G.boost = lerp(G.boost||0, bt, clamp(dt*(bt>G.boost?2.6:1.6),0,1));
+    torque *= .82+.28*G.boost;
+  }
   let F = 0;
+  const trac = car.drive==="awd" ? 1.55 : 1.30;                   // four driven wheels find more grip
   if(gas && G.shiftT<=0)
-    F = ACC0*car.accel*GEARF[G.gear]*torque*clamp(mu*1.30,.30,1);  // no traction, no drive
+    F = ACC0*car.accel*GEARF[G.gear]*torque*clamp(mu*trac,.30,1);  // no traction, no drive
   const TQ_TOP = .50+.64*Math.sin(2.84);          // torque left at the redline
   const dragRef = ACC0*car.accel*GEARF[5]*TQ_TOP*.94;
   let drag = dragRef*Math.pow(clamp(G.speed/vmax,0,1.3),2.6) + ACC0*.035;
   // the verge scrubs speed off, but you can always crawl back out of it
-  if(!onRoad) drag += ACC0*(theme.rally?.34:.70)*(1-aid*.5)*clamp(G.speed/vmax*3.5,0,1);
+  if(offFrac>0) drag += ACC0*(theme.rally?.34:.70)*(1-aid*.5)*clamp(G.speed/vmax*3.5,0,1)*offFrac;
   let brake = 0;
   if(key.dn) brake += ACC0*1.80*mu;
   if(hb)     brake += ACC0*0.85*mu;
   if(!gas && !key.dn) brake += ACC0*.15;                            // engine braking
-  G.speed = clamp(G.speed + (F-drag-brake)*dt, 0, vmax*1.02);
+  // gravity along the road: climbs cost speed, descents give it back
+  const grade = roadSlope(playerSeg.index);
+  const aGrav = -G_ACC*grade/Math.sqrt(1+grade*grade);
+  G.speed = clamp(G.speed + (F-drag-brake+aGrav)*dt, 0, vmax*(1.02+clamp(-grade*2,0,.06)));   // a descent can carry you a little past the flat-road top speed
   G.engWork = clamp((F-drag)/(ACC0*.62),0,1);      // drives the engine note
 
   /* ---------- friction circle: braking eats cornering grip ---------- */
@@ -1344,6 +1630,11 @@ function update(dt){
   let slideReq = 0;
   if(hb) slideReq += steerIn*1.10;
   if(gas && G.rpm>.45 && mu<.90) slideReq += steerIn*.40*(1-mu);
+  // rear-drive cars step out under power in the low gears...
+  if(car.drive==="rwd" && gas && G.gear<=1 && G.rpm>.5 && G.speed>vmax*.12)
+    slideReq += steerIn*.20*(1-G.gear*.45);
+  // ...and every car rotates a little if you trail the brakes into the turn
+  if(key.dn && G.speed>vmax*.45) slideReq += steerIn*.14;
   G.slide = lerp(G.slide, slideReq, clamp(dt*4.5,0,1));
   if(steerIn && Math.sign(steerIn)!==Math.sign(G.slide)) G.slide*=Math.max(0,1-dt*3.2);
   if(aid>0) G.slide *= Math.max(0,1-dt*aid*2.2);
@@ -1351,12 +1642,18 @@ function update(dt){
   // more lock is usable at low speed, exactly like a real steering rack
   const lockEff = STEER_MAX*car.hand*(1 + 1.3*Math.max(0,1-G.speed/6000));
   const aKin  = G.speed*G.speed*Math.tan(lockEff)/WHEELB;             // geometry at low speed
-  const aWheel= (G.steerPos + G.slide*.45) * Math.min(aLat, aKin);    // what you ask for
+  // weight transfer: braking loads the front tyres and sharpens turn-in,
+  // accelerating unloads them and the nose pushes wide
+  const lt = clamp(netLong/(ACC0*1.8),-1,1);
+  const frontK = 1 - .10*lt;
+  const aWheel= (G.steerPos + G.slide*.45) * Math.min(aLat*frontK, aKin);    // what you ask for
   const aRoad = playerSeg.curve*CURVE_K*G.speed*G.speed/(SEG*SEG);    // what the bend demands
   const understeer = Math.abs(aRoad) > aLat*1.02 ||
                      Math.abs(aWheel) >= aLat*.98;
+  // two wheels in the dirt tug the car toward the verge
+  const aPull = Math.sign(G.playerX)*offFrac*(1-offFrac)*4*G_ACC*.12*clamp(G.speed/vmax,0,1);
   // tyres resist sliding sideways, so lateral speed settles instead of running away
-  G.vLat = (G.vLat + (aWheel-aRoad)*dt) * Math.max(0, 1-dt*LAT_DAMP*(aid>0?1+aid:1));
+  G.vLat = (G.vLat + (aWheel-aRoad+aPull)*dt) * Math.max(0, 1-dt*LAT_DAMP*(aid>0?1+aid:1));
   G.lateral = G.vLat*dt/ROADW;
   G.playerX += G.lateral;
   G.psi = Math.atan2(G.vLat, Math.max(G.speed,600));        // slip angle, for the visuals
@@ -1366,8 +1663,11 @@ function update(dt){
   G.skidT = lerp(G.skidT, skid*clamp(G.speed/vmax,0,1), clamp(dt*8,0,1));
   G.yawVis = clamp(G.steerPos*.52 + G.psi*1.7 + G.slide*.30, -1, 1);
   const latG = clamp(aWheel/A_LAT, -1.2, 1.2);
-  G.rollV  = lerp(G.rollV,  latG, clamp(dt*4.5,0,1));
-  G.pitchV = lerp(G.pitchV, clamp((F-drag-brake)/(ACC0*1.4),-1,1), clamp(dt*5,0,1));
+  // the body rides on springs: roll and pitch overshoot a touch and settle
+  const sprung=(x,v,tgt,k,c)=>{ const st=Math.min(dt,1/30); v+=((tgt-x)*k - v*c)*st; return [x+v*st,v]; };
+  let r=sprung(G.rollV,G.rollVel||0,latG,70,10.5);           G.rollV=r[0];  G.rollVel=r[1];
+  r=sprung(G.pitchV,G.pitchVel||0,clamp((F-drag-brake)/(ACC0*1.4),-1,1),85,12); G.pitchV=r[0]; G.pitchVel=r[1];
+  r=sprung(G.heave||0,G.heaveV||0,clamp(1-G.load,-.5,.8),110,13); G.heave=r[0]; G.heaveV=r[1];
 
   /* ---------- off road ---------- */
   if(!onRoad){
@@ -1404,7 +1704,7 @@ function update(dt){
 }
 function increase(start,inc,max){ let r=start+inc; while(r>=max) r-=max; while(r<0) r+=max; return r; }
 function spriteHit(s,px){
-  const w=s.src.width*UPP_SCEN/ROADW;
+  const w=s.src.width/(s.src.res||1)*UPP_SCEN/ROADW;
   const x=s.offset + (s.offset>0? w/2 : -w/2);
   return overlap(px,PLAYER_W,x,w,.8);
 }
@@ -1571,8 +1871,6 @@ function render(){
   const playerY=lerp(playerSeg.p1.world.y,playerSeg.p2.world.y,playerPct);
   let maxy=CH, x=0, dx=-(baseSeg.curve*basePct);
 
-  drawSky(theme, baseSeg.curve, playerY);
-
   // where the farthest visible segment lands: everything below it is ground,
   // never sky, so nothing can bleed through the track surface
   let yTop=CH;
@@ -1584,6 +1882,7 @@ function render(){
     if(yy<yTop) yTop=yy;
   }
   yTop=Math.max(0,Math.floor(yTop));
+  drawSky(theme, baseSeg.curve, playerY, yTop);
   ctx.fillStyle=theme.light.grass;
   ctx.fillRect(0,yTop,CW,CH-yTop);
   if(yTop>0){                       // soften the join between ground and sky
@@ -1606,6 +1905,7 @@ function render(){
     maxy=s.p2.screen.y;
   }
   // sprites & cars back to front
+  const night=(G.track&&G.track.theme==="night");
   for(let n=DRAW-1;n>0;n--){
     const s=segments[(baseSeg.index+n)%segments.length];
     for(const c of s.cars){
@@ -1613,16 +1913,32 @@ function render(){
       const sc=lerp(s.p1.screen.scale,s.p2.screen.scale,pct);
       const sx=lerp(s.p1.screen.x,s.p2.screen.x,pct);
       const sy=lerp(s.p1.screen.y,s.p2.screen.y,pct);
-      const spr=carSprite(c.color,c.yaw||0,c.type,3);
-      drawSprite(spr,UPP_CAR,sc,sx+sc*c.offset*ROADW*CW/2,sy,-.5,-(spr.contact||.915),
+      const spr=carSprite(c.color,c.yaw||0,c.type,3,false,CRES_AI);
+      const cx=sx+sc*c.offset*ROADW*CW/2;
+      drawSprite(spr,UPP_CAR,sc,cx,sy,-.5,-(spr.contact||.915),
                  s.clip,s.fog,theme,-(c.yaw||0)*.10);
+      if(night && sy<s.clip){                       // rivals' tail lights at night
+        const k=UPP_CAR*sc*(CW/2), w=CARCV.w*k, h=CARCV.h*k;
+        if(w>14) glowLights(spr,cx-w/2,sy-h*(spr.contact||.915),w,h,.30*s.fog);
+      }
     }
     for(const sp of s.sprites){
       const sc=s.p1.screen.scale, sx=s.p1.screen.x, sy=s.p1.screen.y;
-      drawSprite(sp.src,UPP_SCEN,sc,sx+sc*sp.offset*ROADW*CW/2,sy,(sp.offset<0?-1:0),-1,s.clip,s.fog,theme);
+      const bx=sx+sc*sp.offset*ROADW*CW/2;
+      // a soft contact shadow so the scenery stands on the ground
+      const sw=sp.src.width/(sp.src.res||1)*UPP_SCEN*sc*(CW/2);
+      if(sw>10 && sy<s.clip){
+        const cx=bx+(sp.offset<0?-sw/2:sw/2);
+        ctx.globalAlpha=.26*s.fog; ctx.fillStyle="#000";
+        ctx.beginPath(); ctx.ellipse(cx+sw*.08,sy,sw*.40,Math.max(1,sw*.06),0,0,7); ctx.fill();
+        ctx.globalAlpha=1;
+      }
+      drawSprite(sp.src,UPP_SCEN,sc,bx,sy,(sp.offset<0?-1:0),-1,s.clip,s.fog,theme);
     }
   }
   drawPlayer(playerSeg,playerPct);
+  drawWeather(G.frameDt||1/60);
+  if(!COARSE) drawVignette();                      // a full-screen blend: skip it on phones
   drawMiniMap();
   drawPaceNote();
 }
@@ -1640,45 +1956,288 @@ function project(p,camX,camY,camZ){
   p.screen.w=Math.round(p.screen.scale*ROADW*CW/2);
 }
 
-function buildSkyline(){
+function buildSkyline(){                    // kept for the old harness; no longer drawn
   const p=[];
   for(let i=0;i<=40;i++)
     p.push(Math.sin(i*.83)*17 + Math.sin(i*.31+1.2)*26 + Math.cos(i*1.9)*7);
   return p;
 }
-function drawSky(theme,curve,y){
-  const g=ctx.createLinearGradient(0,0,0,CH*.62);
-  g.addColorStop(0,theme.sky[0]); g.addColorStop(.55,theme.sky[1]); g.addColorStop(1,theme.sky[2]);
-  ctx.fillStyle=g; ctx.fillRect(0,0,CW,CH);
-  // fixed ridge line — the horizon only rises and falls with the road's elevation
-  const R=G.skyline||(G.skyline=buildSkyline());
-  ctx.fillStyle=shade(theme.sky[0],.10);
-  ctx.beginPath(); ctx.moveTo(0,CH*.62);
-  for(let i=0;i<R.length;i++) ctx.lineTo(i/(R.length-1)*CW, CH*.44 + R[i] + y*.005);
-  ctx.lineTo(CW,CH*.62); ctx.closePath(); ctx.fill();
-  ctx.fillStyle=shade(theme.sky[0],.02);
-  ctx.beginPath(); ctx.moveTo(0,CH*.62);
-  for(let i=0;i<R.length;i++) ctx.lineTo(i/(R.length-1)*CW, CH*.50 + R[i]*.45 + y*.005);
-  ctx.lineTo(CW,CH*.62); ctx.closePath(); ctx.fill();
+
+/* ---------- backdrop ----------
+   Painted once per theme into two cached canvases: the sky (gradient, sun or
+   moon, clouds, stars) which never moves, and the land (mountain ranges with
+   snow caps and slope shading, hills, tree lines, dunes, sea, a city) which
+   only rises and falls a little with the road's elevation. Seeded noise, so
+   the skyline is identical every time you see it.                          */
+function rng(seed){ let a=seed>>>0; return ()=>{ a=(a+0x6D2B79F5)|0;
+  let t=Math.imul(a^(a>>>15),1|a); t=(t+Math.imul(t^(t>>>7),61|t))^t; return ((t^(t>>>14))>>>0)/4294967296; }; }
+function noise1(seed){ const R=rng(seed), v=[]; for(let i=0;i<512;i++) v.push(R());
+  return x=>{ const i=Math.floor(x), f=x-i, a=v[i&511], b=v[(i+1)&511], t=f*f*(3-2*f); return a+(b-a)*t; }; }
+function fbm(n,x,oct,ridged){ let s=0,amp=1,tot=0,fr=1;
+  for(let o=0;o<oct;o++){ let v=n(x*fr+o*31.7); if(ridged) v=1-Math.abs(v*2-1); s+=v*amp; tot+=amp; amp*=.5; fr*=2.07; }
+  return s/tot; }
+
+const BACKS={
+  tarmac:{sun:[.80,.15,22,"#fffbe6"], clouds:{n:6,col:[255,255,255],y:[.06,.26],a:.80,sc:.65},
+    layers:[{k:"mount",top:.47,amp:92,f:.0075,col:["#8aa6c2","#a9c3d8"],snow:.62,seed:3},
+            {k:"hills",top:.50,amp:30,f:.013,col:["#5e8a67","#7aa287"],seed:7},
+            {k:"trees",top:.506,amp:13,col:["#2f5f34","#3d6e42"],seed:11}]},
+  coast:{sun:[.66,.45,36,"#ffe7b0"], glow:"rgba(255,140,80,", clouds:{n:7,col:[255,196,170],y:[.10,.32],a:.55,flat:1},
+    layers:[{k:"sea",top:.485,col:["#7a5a8a","#d98a8a"]},
+            {k:"mount",top:.49,amp:64,f:.009,col:["#5a3a6a","#7d5276"],seed:5,span:[0,.40]},
+            {k:"hills",top:.50,amp:22,f:.018,col:["#4f3d38","#6a5040"],seed:9,span:[0,.30]}]},
+  night:{moon:[.17,.15,15], stars:200,
+    layers:[{k:"city",top:.505,amp:150,col:["#121a3a","#1b2550"],seed:4},
+            {k:"city",top:.51,amp:84,col:["#090e22","#0f1634"],seed:8,lit:1}]},
+  mountain:{sun:[.22,.11,20,"#ffffff"], clouds:{n:5,col:[255,255,255],y:[.03,.22],a:.75,sc:.6},
+    layers:[{k:"mount",top:.46,amp:170,f:.0055,col:["#7d9ab2","#b2c8d8"],snow:.42,seed:13},
+            {k:"mount",top:.49,amp:96,f:.0095,col:["#4a6f70","#6f9090"],snow:.80,seed:17},
+            {k:"trees",top:.505,amp:18,col:["#1f4a33","#2a5a3f"],seed:19,pine:1}]},
+  desert:{sun:[.50,.09,26,"#fffdf0"], haze:"rgba(255,220,160,",
+    layers:[{k:"mount",top:.48,amp:54,f:.008,col:["#b98058","#d9a678"],seed:21},
+            {k:"dunes",top:.50,amp:26,col:["#cc9a5e","#e6bb80"],seed:23}]},
+  forest:{overcast:[150,165,145], cloudA:.55,
+    layers:[{k:"mount",top:.47,amp:80,f:.008,col:["#66775f","#90a088"],seed:27},
+            {k:"trees",top:.50,amp:30,col:["#22402a","#2f5034"],seed:29,pine:1},
+            {k:"trees",top:.506,amp:18,col:["#18321f","#223f28"],seed:31,pine:1}]},
+  snow:{sun:[.76,.30,20,"#fff8ec"], clouds:{n:5,col:[244,248,255],y:[.04,.20],a:.75,flat:1},
+    layers:[{k:"mount",top:.47,amp:120,f:.006,col:["#8fa3ba","#c7d5e2"],snow:.18,seed:33},
+            {k:"hills",top:.50,amp:30,f:.013,col:["#d8e4ee","#eef4fa"],seed:35},
+            {k:"trees",top:.506,amp:18,col:["#2c423c","#3b544d"],seed:37,pine:1,snowy:1}]},
+  mud:{overcast:[112,120,130], cloudA:.75, rain:1,
+    layers:[{k:"hills",top:.48,amp:52,f:.008,col:["#5e6670","#80888f"],seed:39},
+            {k:"hills",top:.50,amp:26,f:.015,col:["#41503a","#58664c"],seed:41},
+            {k:"trees",top:.506,amp:15,col:["#28341f","#34432a"],seed:43}]}
+};
+const BACKCACHE={};
+const BQ=()=>Math.min(QLT,1.6);
+function backdrop(themeName){
+  const key=themeName+"|"+BQ();
+  if(BACKCACHE[key]) return BACKCACHE[key];
+  for(const k in BACKCACHE) delete BACKCACHE[k];          // one theme in memory at a time
+  const th=THEMES[themeName], B=BACKS[themeName]||BACKS.tarmac, q=BQ();
+  const W=Math.round(CW*q), H=Math.round(CH*q);
+  const sky=document.createElement("canvas"); sky.width=W; sky.height=H;
+  const land=document.createElement("canvas"); land.width=W; land.height=H;
+  paintSky(sky.getContext("2d"),th,B,q);
+  paintLand(land.getContext("2d"),th,B,q);
+  let lt=1; for(const L of B.layers) lt=Math.min(lt, L.top-((L.amp||0)+4)/CH);
+  B.landTop=Math.max(0,lt-.02);
+  return (BACKCACHE[key]={sky:sky,land:land,B:B});
+}
+function paintSky(g,th,B,q){
+  g.scale(q,q);
+  const gr=g.createLinearGradient(0,0,0,CH*.56);
+  gr.addColorStop(0,th.sky[0]); gr.addColorStop(.58,th.sky[1]); gr.addColorStop(1,th.sky[2]);
+  g.fillStyle=gr; g.fillRect(0,0,CW,CH);
+  const R=rng(101);
+  if(B.stars){
+    for(let i=0;i<B.stars;i++){ const x=R()*CW, y=R()*CH*.48, s=R();
+      g.globalAlpha=.35+s*.65; g.fillStyle=s>.93?"#ffe9c0":"#ffffff";
+      g.fillRect(x,y,s>.85?1.8:1.1,s>.85?1.8:1.1); }
+    g.globalAlpha=1;
+  }
+  if(B.moon){ const mx=B.moon[0]*CW, my=B.moon[1]*CH, mr=B.moon[2];
+    const gl=g.createRadialGradient(mx,my,mr*.5,mx,my,mr*7);
+    gl.addColorStop(0,"rgba(190,210,255,.35)"); gl.addColorStop(1,"rgba(190,210,255,0)");
+    g.fillStyle=gl; g.fillRect(mx-mr*7,my-mr*7,mr*14,mr*14);
+    g.fillStyle="#eef2ff"; g.beginPath(); g.arc(mx,my,mr,0,7); g.fill();
+    g.fillStyle="rgba(150,160,190,.35)";
+    [[-.3,-.2,.28],[.35,.15,.2],[-.05,.4,.16]].forEach(c=>{ g.beginPath(); g.arc(mx+c[0]*mr,my+c[1]*mr,c[2]*mr,0,7); g.fill(); });
+  }
+  if(B.sun){ const sx=B.sun[0]*CW, sy=B.sun[1]*CH, sr=B.sun[2];
+    const gl=g.createRadialGradient(sx,sy,sr*.6,sx,sy,sr*9);
+    const c0=B.glow||"rgba(255,250,225,";
+    gl.addColorStop(0,c0+".55)"); gl.addColorStop(.25,c0+".18)"); gl.addColorStop(1,c0+"0)");
+    g.fillStyle=gl; g.fillRect(0,0,CW,CH);
+    g.fillStyle=B.sun[3]; g.beginPath(); g.arc(sx,sy,sr,0,7); g.fill();
+  }
+  if(B.haze){ const hz=g.createLinearGradient(0,CH*.30,0,CH*.52);
+    hz.addColorStop(0,B.haze+"0)"); hz.addColorStop(1,B.haze+".55)");
+    g.fillStyle=hz; g.fillRect(0,CH*.30,CW,CH*.25); }
+  if(B.clouds){ const C=B.clouds;
+    for(let i=0;i<C.n;i++){
+      const cx=(i+.25+R()*.6)/C.n*CW*1.1-CW*.05, cy=(C.y[0]+R()*(C.y[1]-C.y[0]))*CH;
+      cloud(g,cx,cy,(40+R()*70)*(C.flat?1.5:1)*(C.sc||1),C.flat?.32:.55,C.col,C.a,R);
+    }
+  }
+  if(B.overcast){ const c=B.overcast;
+    for(let i=0;i<46;i++){
+      const cx=R()*CW, cy=R()*CH*.42, rx=80+R()*160, ry=14+R()*26, sh=.80+R()*.35;
+      const gr2=g.createRadialGradient(cx,cy,0,cx,cy,rx);
+      const col=`rgba(${Math.round(c[0]*sh)},${Math.round(c[1]*sh)},${Math.round(c[2]*sh)},`;
+      gr2.addColorStop(0,col+B.cloudA+")"); gr2.addColorStop(1,col+"0)");
+      g.save(); g.translate(cx,cy); g.scale(1,ry/rx); g.translate(-cx,-cy);
+      g.fillStyle=gr2; g.beginPath(); g.arc(cx,cy,rx,0,7); g.fill(); g.restore();
+    }
+  }
+}
+function cloud(g,cx,cy,size,flat,col,alpha,R){
+  const n=7+Math.floor(R()*6);
+  for(let pass=0;pass<2;pass++){
+    for(let i=0;i<n;i++){
+      const a=i/n, px=cx+(a-.5)*size*2.2+(R()-.5)*size*.4;
+      const py=cy-Math.sin(a*Math.PI)*size*flat*(.6+R()*.6);
+      const r=size*(.35+R()*.35)*(pass?0.75:1);
+      const lift=pass?-.25*r:0;
+      const gr=g.createRadialGradient(px-r*.2,py+lift-r*.3,r*.1,px,py+lift,r);
+      const k=pass?1:.86;
+      const c=`rgba(${Math.round(col[0]*k)},${Math.round(col[1]*k)},${Math.round(col[2]*k)},`;
+      gr.addColorStop(0,c+alpha+")"); gr.addColorStop(.6,c+(alpha*.75)+")"); gr.addColorStop(1,c+"0)");
+      g.fillStyle=gr; g.beginPath(); g.arc(px,py+lift,r,0,7); g.fill();
+    }
+  }
+}
+function paintLand(g,th,B,q){
+  g.scale(q,q);
+  for(const L of B.layers){
+    const n=noise1(L.seed||1), R=rng((L.seed||1)*7+1);
+    const base=L.top*CH;
+    const gr=g.createLinearGradient(0,base-(L.amp||40),0,base+30);
+    gr.addColorStop(0,L.col[0]); gr.addColorStop(1,L.col[1]);
+    if(L.k==="sea"){
+      g.fillStyle=gr; g.fillRect(0,base,CW,CH-base);
+      const sx=(B.sun?B.sun[0]:.5)*CW;
+      for(let y=base+2;y<base+70;y+=2.2){ const t=(y-base)/70, wv=18+t*90;
+        g.globalAlpha=(1-t)*.55; g.fillStyle="#ffd9a8";
+        for(let k=0;k<3;k++) g.fillRect(sx-wv/2+(R()-.5)*wv, y, 6+R()*wv*.35, 1.2); }
+      g.globalAlpha=1; continue;
+    }
+    const x0=(L.span?L.span[0]:0)*CW, x1=(L.span?L.span[1]:1)*CW;
+    const pts=[];
+    if(L.k==="mount"||L.k==="hills"){
+      for(let x=x0;x<=x1+4;x+=3){
+        let v=L.k==="mount" ? fbm(n,x*L.f,5,true) : fbm(n,x*L.f,3,false);
+        if(L.span){ const e=Math.min(1,(x-x0)/80,(x1-x)/80); v*=Math.max(0,e); }
+        pts.push([x, base-v*L.amp]);
+      }
+    } else if(L.k==="dunes"){
+      for(let x=x0;x<=x1+4;x+=3){
+        const v=.5+.5*Math.sin(x*.011+n(x*.004)*6)*.6+.4*n(x*.02);
+        pts.push([x, base-v*L.amp]);
+      }
+    } else if(L.k==="trees"){
+      let x=x0-10;
+      pts.push([x,base]);
+      while(x<x1+10){
+        const h=L.amp*(.45+R()*.75), w=L.pine? 5+R()*6 : 9+R()*10;
+        if(L.pine){ pts.push([x+w*.5,base-h]); pts.push([x+w,base-h*.25]); }
+        else { pts.push([x+w*.2,base-h*.75]); pts.push([x+w*.5,base-h]); pts.push([x+w*.8,base-h*.7]); pts.push([x+w,base-h*.3]); }
+        x+=w*(L.pine?.8:.9);
+      }
+      pts.push([x,base]);
+    } else if(L.k==="city"){
+      let x=-5; pts.push([x,base]);
+      const win=[];
+      while(x<CW+5){
+        const w=18+R()*46, h=L.amp*(.25+R()*.75);
+        pts.push([x,base-h]); pts.push([x+w,base-h]);
+        if(L.lit) for(let wy=base-h+6;wy<base-4;wy+=7) for(let wx=x+4;wx<x+w-4;wx+=6)
+          if(R()<.32) win.push([wx,wy,R()]);
+        x+=w+R()*3;
+      }
+      pts.push([x,base]);
+      L._win=win;
+    }
+    g.beginPath(); g.moveTo(pts[0][0],CH);
+    for(const p of pts) g.lineTo(p[0],p[1]);
+    g.lineTo(pts[pts.length-1][0],CH); g.closePath();
+    g.fillStyle=gr; g.fill();
+    if(L.k==="mount"){
+      // shaded slopes: the faces turned away from the sun sit in shadow
+      const sunLeft = !B.sun || B.sun[0]<.5;
+      // light the mountain as broad faces: split the (smoothed) ridge at its
+      // peaks and valleys, and shade each face by which way it leans
+      const sm=pts.map((p,i)=>{ let t=0,c=0; for(let j=-5;j<=5;j++){ const q=pts[clamp(i+j,0,pts.length-1)]; t+=q[1]; c++; } return t/c; });
+      const cuts=[0];
+      for(let i=2;i<sm.length-2;i++){
+        const d0=sm[i]-sm[i-1], d1=sm[i+1]-sm[i];
+        if(d0*d1<0 && i-cuts[cuts.length-1]>3) cuts.push(i);
+      }
+      cuts.push(pts.length-1);
+      const shadeCols=(yTo,dark,light)=>{
+        for(let c=0;c<cuts.length-1;c++){
+          const i0=cuts[c], i1=cuts[c+1];
+          const sl=(sm[i1]-sm[i0])/((pts[i1][0]-pts[i0][0])||1);
+          const k=clamp((sunLeft?sl:-sl)*1.4,-1,1), a=Math.abs(k);
+          if(a<.04) continue;
+          let top=1e9; for(let i=i0;i<=i1;i++) top=Math.min(top,pts[i][1]);
+          const bot=yTo(i0,i1);
+          const gr2=g.createLinearGradient(0,top,0,bot);
+          const col=k>0?dark:light;
+          gr2.addColorStop(0,col+(a*.36)+")"); gr2.addColorStop(1,col+"0)");
+          g.fillStyle=gr2; g.beginPath(); g.moveTo(pts[i0][0],bot);
+          for(let i=i0;i<=i1;i++) g.lineTo(pts[i][0],pts[i][1]-1);
+          g.lineTo(pts[i1][0],bot); g.closePath(); g.fill();
+        }
+      };
+      g.save(); g.clip();
+      shadeCols(()=>base+4,"rgba(16,28,52,","rgba(255,250,235,");
+      if(L.snow!==undefined){
+        const sl=base-L.amp*L.snow;
+        g.beginPath(); g.moveTo(0,0); g.lineTo(CW,0);
+        for(let x=CW;x>=0;x-=6) g.lineTo(x, sl+(n(x*.05)-.5)*14+(n(x*.21)-.5)*6);
+        g.closePath();
+        const sg=g.createLinearGradient(0,base-L.amp,0,sl);
+        sg.addColorStop(0,"#ffffff"); sg.addColorStop(1,"#dce8f2");
+        g.fillStyle=sg; g.fill();
+        g.save(); g.clip();
+        shadeCols(()=>sl+10,"rgba(70,95,140,","rgba(255,255,255,");
+        g.restore();
+      }
+      // atmospheric haze toward the valley floor
+      const hz=g.createLinearGradient(0,base-L.amp*.35,0,base);
+      hz.addColorStop(0,"rgba(255,255,255,0)"); hz.addColorStop(1,th.fog);
+      g.globalAlpha=.45; g.fillStyle=hz; g.fillRect(0,base-L.amp*.35,CW,CH); g.globalAlpha=1;
+      g.restore();
+    }
+    if(L.k==="dunes"){ g.save(); g.clip();
+      for(let i=1;i<pts.length;i++){ const d=pts[i][1]-pts[i-1][1]; if(d>0){ g.fillStyle=`rgba(120,60,20,${clamp(d*.25,0,.22)})`; g.fillRect(pts[i-1][0],pts[i][1]-1,3.4,CH); } }
+      g.restore(); }
+    if(L.snowy){ g.fillStyle="rgba(240,246,252,.55)";
+      for(let i=1;i<pts.length-1;i++) if(pts[i][1]<pts[i-1][1]&&pts[i][1]<pts[i+1][1]){
+        g.beginPath(); g.moveTo(pts[i][0],pts[i][1]); g.lineTo(pts[i][0]-2.4,pts[i][1]+5); g.lineTo(pts[i][0]+2.4,pts[i][1]+5); g.fill(); } }
+    if(L._win){ for(const w of L._win){ g.fillStyle=w[2]>.8?"#7fe8ff":(w[2]>.5?"#ffd36a":"#ffb347");
+        g.globalAlpha=.55+w[2]*.45; g.fillRect(w[0],w[1],3,3.6); } g.globalAlpha=1;
+      g.fillStyle="#ff3b5c"; for(let i=1;i<pts.length;i+=4){ g.fillRect(pts[i][0]+4,pts[i][1]-3,2,2); } }
+  }
+}
+function drawSky(theme,curve,y,yTop){
+  const name=G.track?G.track.theme:"tarmac";
+  const BD=backdrop(name), q=BD.sky.width/CW;
+  // the ground covers everything below yTop, so only blit what can be seen
+  const bot=clamp(Math.ceil((yTop===undefined?CH:yTop)+2),1,CH);
+  ctx.drawImage(BD.sky,0,0,BD.sky.width,bot*q,0,0,CW,bot);
+  const dy=clamp(y*.003,-80,80), top=Math.max(0,Math.floor(BD.B.landTop*CH+dy));
+  if(bot>top) ctx.drawImage(BD.land,0,(top-dy)*q,BD.land.width,(bot-top)*q,0,top,CW,bot-top);
 }
 
+const RUNOFF={tarmac:"#a39a80", coast:"#d8c49a", night:"#2c3042", mountain:"#8d877a"};
 function drawSegment(s,theme){
   const c=s.color, p1=s.p1.screen, p2=s.p2.screen;
   // grass: fill right up to whatever the nearer segments already covered, so
   // sub-pixel segments can never leave a gap
-  ctx.fillStyle=c.grass;
+  ctx.fillStyle=s.gcol||c.grass;
   ctx.fillRect(0,p2.y,CW,Math.max(p1.y,s.clip)-p2.y);
-  const r1=p1.w/Math.max(6,6), r2=p2.w/Math.max(6,6);
-  const l1=p1.w/32, l2=p2.w/32;
+  const r1=p1.w/6, r2=p2.w/6;
+  const rd=s.rcol||c.road;
+  // run-off strip outside the kerbs on the tarmac circuits
+  if(s.ro){ const o1=r1*1.6, o2=r2*1.6;
+    poly(p1.x-p1.w-r1-o1,p1.y,p1.x+p1.w+r1+o1,p1.y,p2.x+p2.w+r2+o2,p2.y,p2.x-p2.w-r2-o2,p2.y,s.ro); }
   poly(p1.x-p1.w-r1,p1.y,p1.x-p1.w,p1.y,p2.x-p2.w,p2.y,p2.x-p2.w-r2,p2.y,c.rumble);
   poly(p1.x+p1.w+r1,p1.y,p1.x+p1.w,p1.y,p2.x+p2.w,p2.y,p2.x+p2.w+r2,p2.y,c.rumble);
-  poly(p1.x-p1.w,p1.y,p1.x+p1.w,p1.y,p2.x+p2.w,p2.y,p2.x-p2.w,p2.y,c.road);
-  if(c.lane && (Math.floor(s.index/RUMBLE)%2)===0){
-    const lw1=p1.w*2/6, lw2=p2.w*2/6;
-    let lx1=p1.x-p1.w+lw1, lx2=p2.x-p2.w+lw2;
-    for(let l=1;l<6;l++){
-      poly(lx1-l1/2,p1.y,lx1+l1/2,p1.y,lx2+l2/2,p2.y,lx2-l2/2,p2.y,c.lane);
-      lx1+=lw1; lx2+=lw2;
+  poly(p1.x-p1.w,p1.y,p1.x+p1.w,p1.y,p2.x+p2.w,p2.y,p2.x-p2.w,p2.y,rd);
+  const band=(a,b,col)=>poly(p1.x+p1.w*a,p1.y,p1.x+p1.w*b,p1.y,p2.x+p2.w*b,p2.y,p2.x+p2.w*a,p2.y,col);
+  if(s.line || p1.w<5){}                           // too far away to matter
+  else if(theme.rally){
+    // two wheel ruts worn into the gravel, a loose crown between them
+    band(-.56,-.30,s.rut); band(.30,.56,s.rut);
+    if(!COARSE) band(-.10,.10,s.crown);
+  } else {
+    band(-.34,.34,s.rub);                          // rubbered-in racing line
+    if(c.lane!==null && c.lane!==undefined){       // solid white edge lines
+      const lc=theme.light.lane||"#efefef";
+      band(-.975,-.935,lc); band(.935,.975,lc);
     }
   }
   if(s.fog<1){
@@ -1693,7 +2252,8 @@ function poly(x1,y1,x2,y2,x3,y3,x4,y4,col){
 }
 
 function drawSprite(img,upp,scale,destX,destY,offX,offY,clipY,fog,theme,roll){
-  const w=img.width*upp*scale*(CW/2), h=img.height*upp*scale*(CW/2);
+  const rs=img.res||1;
+  const w=img.width/rs*upp*scale*(CW/2), h=img.height/rs*upp*scale*(CW/2);
   const dx=destX+(w*(offX||0)), dy=destY+(h*(offY||0));
   const clipH = clipY ? Math.max(0,dy+h-clipY) : 0;
   if(clipH>=h) return;
@@ -1710,29 +2270,126 @@ function drawSprite(img,upp,scale,destX,destY,offX,offY,clipY,fog,theme,roll){
   if(roll) ctx.restore();
 }
 
-function drawPlayer(seg,pct){
-  const sp=G.speed/MAXSPEED;
-  const bounce = (1.5*Math.random()*sp*(G.offroad?2.4:1))*(Math.random()>.5?1:-1);
-  const braking = (key.dn||key.hb) && G.speed>60;
-  const img=carSprite(G.car.color,G.yawVis,G.car.type,8,braking);
-  const scale=CAM_D/PLAYER_Z;
-  const w=img.width*UPP_CAR*scale*(CW/2), h=img.height*UPP_CAR*scale*(CW/2);
-  // body roll out of the corner + weight transfer under power/braking
-  const roll = -G.rollV*.075;
-  const squat = clamp(G.pitchV,-1,1);
-  const foot=img.contact||.915;
-  const dx=CW/2-w/2 + G.yawVis*30, dy=CH-2-h*foot+bounce - squat*h*.012;
-  // skid dust
-  if((G.offroad||G.skidT>.35) && sp>.12){
-    ctx.globalAlpha=.35;
-    ctx.fillStyle = THEMES[G.track.theme].off==="snow"?"#ffffff":
-                    (THEMES[G.track.theme].off==="sand"?"#e0c48a":"#8b7a55");
-    for(let i=0;i<7;i++){
-      const r=8+Math.random()*26;
-      ctx.beginPath();
-      ctx.arc(dx+w*(i<4?.22:.78)+rnd(-16,16), dy+h*foot-rnd(-4,22), r,0,7); ctx.fill();
+/* ---------- particles, weather and lighting ---------- */
+const PARTS=[];
+const PUFF={};
+function puffImg(col){
+  if(PUFF[col]) return PUFF[col];
+  const c=document.createElement("canvas"); c.width=c.height=64;
+  const g=c.getContext("2d"), q=hexRGB(col);
+  const gr=g.createRadialGradient(30,28,2,32,32,32);
+  gr.addColorStop(0,`rgba(${q[0]},${q[1]},${q[2]},.85)`);
+  gr.addColorStop(.55,`rgba(${q[0]},${q[1]},${q[2]},.40)`);
+  gr.addColorStop(1,`rgba(${q[0]},${q[1]},${q[2]},0)`);
+  g.fillStyle=gr; g.fillRect(0,0,64,64);
+  return (PUFF[col]=c);
+}
+const DUST={grass:"#8b7a55",sand:"#dcc08a",snow:"#ffffff"};
+const ROADDUST={desert:"#d8b98a",forest:"#9c8a6c",snow:"#f4f8ff",mud:"#5b4734"};
+function emitDust(x0,x1,y,w,dt){
+  const th=THEMES[G.track.theme], sp=clamp(G.speed/MAXSPEED,0,1.2);
+  if(sp<.08 || G.finished&&G.speed<300) return;
+  let rate=0, col="#d6d6d6";
+  if(G.offroad){ rate=1; col=DUST[th.off]||DUST.grass; }
+  else if(th.rally){ rate=.30+G.skidT*.9; col=ROADDUST[G.track.theme]||"#a08f70"; }
+  else if(G.skidT>.30){ rate=(G.skidT-.30)*1.6; col="#d8d8d8"; }   // tyre smoke
+  if(rate<=0) return;
+  let n=rate*sp*dt*70;
+  while(n>0){
+    if(n<1 && Math.random()>n) break; n--;
+    const side=Math.random()<.5?0:1, x=side?x1:x0;
+    PARTS.push({x:x+rnd(-w*.03,w*.03), y:y-rnd(0,w*.05), vx:(side?1:-1)*rnd(10,70)+rnd(-30,30),
+      vy:rnd(15,70), r:w*rnd(.05,.09), gr:w*rnd(.18,.34), t:0, life:rnd(.55,1.05),
+      a:(G.offroad?.55:.38)*(col==="#d8d8d8"?.8:1), img:puffImg(col)});
+  }
+  if(PARTS.length>220) PARTS.splice(0,PARTS.length-220);
+}
+function drawParts(dt){
+  for(let i=PARTS.length-1;i>=0;i--){
+    const p=PARTS[i]; p.t+=dt;
+    if(p.t>=p.life){ PARTS.splice(i,1); continue; }
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.r+=p.gr*dt; p.vx*=.97;
+    const k=p.t/p.life;
+    ctx.globalAlpha=p.a*(1-k)*(k<.12?k/.12:1);
+    ctx.drawImage(p.img,p.x-p.r,p.y-p.r*.8,p.r*2,p.r*1.6);
+  }
+  ctx.globalAlpha=1;
+}
+const WX={drops:null};
+function drawWeather(dt){
+  const t=G.track && G.track.theme;
+  const B=BACKS[t]||{};
+  if(!(B.rain||t==="snow")) return;
+  if(!WX.drops || WX.kind!==t){
+    WX.kind=t; WX.drops=[];
+    for(let i=0;i<(t==="snow"?110:150);i++) WX.drops.push([Math.random()*CW,Math.random()*CH,Math.random()]);
+  }
+  const sp=clamp(G.speed/MAXSPEED,0,1.2);
+  ctx.save();
+  if(t==="snow"){
+    ctx.fillStyle="#ffffff";
+    for(const d of WX.drops){
+      d[1]+=dt*(40+d[2]*60+sp*160); d[0]+=dt*(Math.sin(d[1]*.02+d[2]*9)*30+(d[0]-CW/2)*sp*.9);
+      if(d[1]>CH||d[0]<-10||d[0]>CW+10){ d[0]=Math.random()*CW; d[1]=-5; }
+      ctx.globalAlpha=.45+d[2]*.45; ctx.beginPath(); ctx.arc(d[0],d[1],1+d[2]*2.2,0,7); ctx.fill();
     }
-    ctx.globalAlpha=1;
+  } else {
+    ctx.strokeStyle="rgba(200,210,225,.32)"; ctx.lineWidth=1.1; ctx.beginPath();
+    for(const d of WX.drops){
+      const len=14+d[2]*18+sp*20, vx=-60-(CW/2-d[0])*sp*.4;
+      d[1]+=dt*(900+d[2]*500); d[0]+=dt*vx;
+      if(d[1]>CH){ d[0]=Math.random()*CW*1.1; d[1]=-len; }
+      ctx.moveTo(d[0],d[1]); ctx.lineTo(d[0]-vx*.02,d[1]-len);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+let VIGNETTE=null;
+function drawVignette(){
+  if(!VIGNETTE){
+    VIGNETTE=document.createElement("canvas"); VIGNETTE.width=256; VIGNETTE.height=144;
+    const g=VIGNETTE.getContext("2d"), gr=g.createRadialGradient(128,70,40,128,72,150);
+    gr.addColorStop(0,"rgba(0,0,0,0)"); gr.addColorStop(.7,"rgba(0,0,0,.10)"); gr.addColorStop(1,"rgba(0,0,0,.42)");
+    g.fillStyle=gr; g.fillRect(0,0,256,144);
+  }
+  ctx.drawImage(VIGNETTE,0,0,CW,CH);
+}
+function lightGlow(x,y,r,a){
+  const gr=ctx.createRadialGradient(x,y,0,x,y,r);
+  gr.addColorStop(0,`rgba(255,70,50,${a})`); gr.addColorStop(.35,`rgba(255,40,30,${a*.45})`); gr.addColorStop(1,"rgba(255,30,20,0)");
+  ctx.fillStyle=gr; ctx.fillRect(x-r,y-r,r*2,r*2);
+}
+function glowLights(img,dx,dy,w,h,a){
+  if(!img.lights||!img.lights.length) return;
+  ctx.save(); ctx.globalCompositeOperation="lighter";
+  for(const lp of img.lights) lightGlow(dx+lp[0]/CARCV.w*w, dy+lp[1]/CARCV.h*h, w*.075, a);
+  ctx.restore();
+}
+
+function drawPlayer(seg,pct){
+  const dt=G.frameDt||1/60;
+  const sp=G.speed/MAXSPEED;
+  const braking = (key.dn||key.hb) && G.speed>60;
+  const img=carSprite(G.car.color,G.yawVis,G.car.type,8,braking,CRES_PLAYER);
+  const scale=CAM_D/PLAYER_Z, rs=img.res||1;
+  const w=img.width/rs*UPP_CAR*scale*(CW/2), h=img.height/rs*UPP_CAR*scale*(CW/2);
+  // body roll and pitch come from the suspension springs in update();
+  // heave lifts the car over crests and squashes it into compressions
+  const roll = -G.rollV*.075;
+  const squat = clamp(G.pitchV,-1.2,1.2);
+  const foot=img.contact||.915;
+  const rough=(G.offroad?2.2:(THEMES[G.track.theme].rally?1:.35))*sp;
+  const buzz=(Math.random()-.5)*1.6*rough;
+  const dx=CW/2-w/2 + G.yawVis*30, dy=CH-2-h*foot + buzz - squat*h*.012 - (G.heave||0)*h*.06;
+  const night=G.track.theme==="night";
+  if(night){                                   // headlight pool on the road ahead
+    ctx.save(); ctx.globalCompositeOperation="lighter";
+    const hx=CW/2+G.yawVis*60, hy=dy+h*.12;
+    const gr=ctx.createRadialGradient(hx,hy,4,hx,hy,w*.9);
+    gr.addColorStop(0,"rgba(255,235,190,.20)"); gr.addColorStop(1,"rgba(255,235,190,0)");
+    ctx.translate(hx,hy); ctx.scale(1,.32); ctx.translate(-hx,-hy);
+    ctx.fillStyle=gr; ctx.fillRect(hx-w,hy-w,w*2,w*2); ctx.restore();
   }
   ctx.save();
   ctx.translate(dx+w/2, dy+h*foot);
@@ -1740,6 +2397,9 @@ function drawPlayer(seg,pct){
   ctx.scale(1, 1+squat*.018);
   ctx.drawImage(img,-w/2,-h*foot,w,h);
   ctx.restore();
+  if(night||braking) glowLights(img,dx,dy,w,h,braking?.55:.32);
+  emitDust(dx+w*.24, dx+w*.76, dy+h*foot-h*.02, w, dt);
+  drawParts(dt);
 }
 
 /* ---------- HUD ---------- */
@@ -1789,9 +2449,19 @@ function drawHUD(){
    LOOP
    ============================================================ */
 let last=performance.now();
+const PERF={t:0,n:0};
 function loop(now){
   let dt=(now-last)/1000; last=now;
-  dt=Math.min(dt,1/24);
+  dt=Math.min(dt,1/24); G.frameDt=dt;
+  // adaptive resolution: if frames keep running long, draw fewer pixels
+  if(G.mode==="race" && G.started){
+    PERF.t+=dt; PERF.n++;
+    if(PERF.t>2.5){
+      const avg=PERF.t/PERF.n; PERF.t=0; PERF.n=0;
+      const floor=COARSE?.62:1;
+      if(avg>1/42 && QMAX>floor+.01){ QMAX=Math.max(floor,Math.min(QMAX,QLT)-.2); fit(); }
+    }
+  } else { PERF.t=0; PERF.n=0; }
   if(G.mode==="race"){
     update(dt);
     render();
