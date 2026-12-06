@@ -744,7 +744,7 @@ const ASSIST=[.10,.04,0];              // grip help by difficulty (Legend is raw
 const SURF={tarmac:1.32,coast:1.32,night:1.28,mountain:1.32,desert:1.02,forest:.98,snow:.70,mud:.82};
 const RALLYPAD=220;      // rally stages finish this far before the road ends, so there is room to stop
 const OWH={lock:1.6,rlim:1.15,gain:1,grip:1.05,catchK:1,rlim2:1.55,yawK:12,latK:.85,slipK:9};   // open-world handling
-const OFFMU={grass:.86,sand:.76,snow:.60};
+const OFFMU={grass:1.0,sand:.88,snow:.66};
 const RUNOFF={cluj:16,riviera:7,eiger:6,neon:2.6,dakar:22,pine:16,snow:20,mud:16,lago:20,hakone:8,costa:9,transfag:6,outback:22,ardennes:14};
 
 /* ============================================================
@@ -896,7 +896,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // traction control: drive force only gets what the tyres can spare from cornering.
   // Full priority on the assisted levels, partial on Legend so the tail can step out
   const lp=[1,1,.90][G.diff];
-  const spare=(Fy,Fz,k)=> mu*(k||1)*Fz*Math.sqrt(Math.max(.04,1-Math.pow(lp*Math.abs(Fy)/(mu*(k||1)*Fz),2)));
+  const spare=(Fy,Fz,k)=> mu*(k||1)*Fz*Math.sqrt(Math.max(B.onRoad?.04:.12,1-Math.pow(lp*Math.abs(Fy)/(mu*(k||1)*Fz),2)));
   let Fxf=0, Fxr=0;
   if(C.drive==="awd"){ Fxf+=Fdrive*.42; Fxr+=Fdrive*.58; } else if(C.drive==="fwd") Fxf+=Fdrive; else Fxr+=Fdrive;
   Fxr+=Frev;
@@ -933,7 +933,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // at walking pace slip angles mean nothing; damp the lateral motion instead
   const lowK=clamp(1-au/4,0,1);
   // ---- resistances
-  const roll = (B.onRoad? (theme.rally?.035:.015) : .04+.03*offFrac)*m*GRAV*Math.sign(u)*Math.min(1,au/2);   // grass drags, but a car still drives on it
+  const roll = (B.onRoad? (theme.rally?.035:.015) : .03+.02*offFrac)*m*GRAV*Math.sign(u)*Math.min(1,au/2);   // grass drags, but a car still drives on it
   const drag = kd*u*au + (C.aero?kd*.25*u*au:0);
   const gravL = -m*GRAV*clamp(gradeL,-.55,.55);                 // past ~30 degrees the tyres climb on the bank lip, not on the plane through the wheels
   const cd=Math.cos(B.delta), sd=Math.sin(B.delta);
@@ -1005,9 +1005,12 @@ function collideWorld(B,T,dt){
     const pen=Math.abs(B.d)-lim;
     B.x-=nx*pen; B.z-=nz*pen; B.d=sg*lim;
     if(vn>0){
-      vx-=vn*nx*1.35; vz-=vn*nz*1.35;                 // bounce back a little
-      vx*=.90; vz*=.90;                                // scrape
-      B.u=vx*sy+vz*cy; B.w=vx*cy-vz*sy; B.r*=.5;
+      // the barrier takes the speed into it (with a little bounce) and scrapes the rest in proportion to the impact:
+      // brushing along it costs a little, a square hit costs a lot. No more being glued to it
+      vx-=vn*nx*1.3; vz-=vn*nz*1.3;
+      const tx=vx+vn*.3*nx, tz=vz+vn*.3*nz, tl=Math.hypot(vx,vz)||1, loss=Math.min(.6,vn*.6/tl);
+      vx*=1-loss; vz*=1-loss;
+      B.u=vx*sy+vz*cy; B.w=vx*cy-vz*sy; B.r*=1-Math.min(.5,vn*.05);
       hit(vn*.010, vn);
     }
   }
@@ -1016,6 +1019,7 @@ function collideWorld(B,T,dt){
   for(const o of near){
     const dx=B.x-o.x, dz=B.z-o.z, rr=o.r+1.0, d2=dx*dx+dz*dz;
     if(d2<rr*rr){
+      if(o.kind==="bush"){ const k=1-Math.min(1,dt*1.2); B.u*=k; B.w*=k; if(!o._hitT||G.raceTime-o._hitT>1){ o._hitT=G.raceTime; hit(.002*Math.abs(B.u),Math.abs(B.u)*.3); } continue; }   // you drive through a bush: it drags, it does not stop you
       const d=Math.sqrt(d2)||1e-3, nx=dx/d, nz=dz/d;
       B.x+=nx*(rr-d); B.z+=nz*(rr-d);
       const sy=Math.sin(B.yaw), cy=Math.cos(B.yaw);
