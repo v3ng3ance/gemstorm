@@ -894,7 +894,7 @@ function stepCar(B,C,inp,dt,T,theme){
     ? (a)=>{ const x=16*a; return Math.sin(1.4*Math.atan(x-.2*(x-Math.atan(x)))); }    // Pacejka: peaks near 8 degrees, sheds ~10% in a full slide
     : (a)=> Math.sin(1.35*Math.atan(14*a));               // flat past the peak: slides stay catchable
   const hb=inp.hb && au>1;
-  const rb=SIM?1.16:[1.18,1.14,1.08][G.diff];                     // rear grip bias: stable, a touch of understeer
+  const rb=SIM?1.16:[1.18,1.14,1.08][G.diff]*(DRIFT?.9:1);   // sideways on purpose the rear lets go a little more, so the drift holds                     // rear grip bias: stable, a touch of understeer
   let Fyf=-mu*Fzf*MF(af), Fyr=-mu*rb*Fzr*MF(ar);
   // traction control: drive force only gets what the tyres can spare from cornering.
   // Full priority on the assisted levels, partial on Legend so the tail can step out
@@ -913,7 +913,7 @@ function stepCar(B,C,inp,dt,T,theme){
   const hbK=G.level===2?(loose?.85:.55):.85;                               // Pro: the handbrake pulls the rear, it doesn't lock it solid
   if(hb) Fxr -= Math.sign(u)*mu*Fzr*hbK;
   let capXr=spare(Fyr,Fzr,rb)*(G.diff<2?.92:1.0), capXf=spare(Fyf,Fzf);
-  const bSp=(Fy,Fz,k)=> mu*(k||1)*Fz*Math.sqrt(Math.max(G.level>=2?.55:.30,1-Math.pow(Math.abs(Fy)/(mu*(k||1)*Fz),2)));
+  const bSp=(Fy,Fz,k)=> mu*(k||1)*Fz*Math.sqrt(Math.max(G.level>=2?.40:.30,1-Math.pow(Math.abs(Fy)/(mu*(k||1)*Fz),2)));
   const absR=SIM?capXr:bSp(Fyr,Fzr,rb), absF=SIM?capXf:bSp(Fyf,Fzf);   // the brakes keep most of the grip: braking in a corner slows you and pushes the nose wide, as it should                                // ABS: the brakes always leave the tyres enough grip to steer
   if(SIM){
     {                                                     // Pro: a drift-mode TC, like a modern sports car's track mode
@@ -954,8 +954,9 @@ function stepCar(B,C,inp,dt,T,theme){
     const err=B.r-rRef;
     const over = Math.abs(B.r)>Math.abs(rRef) && Math.sign(B.r)===Math.sign(rRef||B.r);
     if(over || Math.sign(B.r)!==Math.sign(rRef)){
-      const tol=[.03,.08,.16][G.diff]+(G.driftMode?.22:0);
-      if(Math.abs(err)>tol && !(G.driftMode&&hb)) Mz -= (err-Math.sign(err)*tol)*Iz*[14,8,5][G.diff]*(G.driftMode?.35:1)*(G.ow&&!G.driftMode?OWH.catchK:1);   // catch the slide
+      const ed=G.level===2?1:G.diff;                              // Pro: Amateur grip, but the stability control lets a deliberate slide start
+      const tol=[.03,.08,.16][ed]+(G.driftMode?.22:0);
+      if(Math.abs(err)>tol && !(G.driftMode&&hb)) Mz -= (err-Math.sign(err)*tol)*Iz*[14,8,5][ed]*(G.driftMode?.35:1)*(G.ow&&!G.driftMode?OWH.catchK:1);   // catch the slide
     } else {
       Mz -= err*Iz*[7,4.5,1.5][G.diff]*(G.ow?OWH.gain:1);                               // help it turn in
     }
@@ -974,7 +975,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // open world: arcade assist. The car goes where the wheels point (within the grip),
   // instead of yawing and sliding sideways like a sledge. Handbrake and drift events skip it.
   if(!hb && !G.driftMode && !SIM && !DRIFT && au>2){                         // every mode: the car goes where it points
-    const rL=mu*GRAV/Math.max(au,4)*(G.ow?OWH.rlim2:1.4)*(G.level===2&&loose?1+clamp(-B.ax/GRAV,0,1)*.5:1);   // Pro on gravel: braking moves the weight forward and the car tucks into the corner
+    const rL=mu*GRAV/Math.max(au,4)*(G.ow?OWH.rlim2:1.4)*(G.level===2?1+clamp(-B.ax/GRAV,0,1)*(loose?.5:.3):1);   // Pro on gravel: braking moves the weight forward and the car tucks into the corner
     const rRef=clamp(u*Math.tan(B.delta)/L,-rL,rL);
     const ak=LV().assist;
     B.r=lerp(B.r,rRef,clamp(dt*OWH.yawK*ak,0,1));
@@ -1459,7 +1460,7 @@ const LEVELS=[
    desc:"Adversari lenți, frânare automată înainte de viraje, mașina ține drumul aproape singură, avarii mici."},
   {name:"Amator",    diff:0, ai:.74, assist:1.15, brake:true,  dmg:.55, reward:1.0, police:.95, rally:1.45, ow:.97,
    desc:"Adversari ușor de prins, frânare automată, ajutor de stabilitate. Bun pentru a învăța traseele."},
-  {name:"Pro",       diff:1, ai:.88, assist:1.0,  brake:false, dmg:1.0, reward:1.25,police:1.05,rally:1.24, ow:1.0,
+  {name:"Pro",       diff:0, ai:.88, assist:1.0,  brake:false, dmg:1.0, reward:1.25,police:1.05,rally:1.24, ow:1.0,
    desc:"Se conduce ca la Amator, dar fără frânare automată. Driftul e posibil: pornești derapajul cu frâna de mână sau din accelerație și, cât timp contrezi, ajutoarele te lasă să-l ții. Credite +25% în carieră."},
   {name:"Legendă",   diff:2, ai:.975,assist:.7,   brake:false, dmg:1.4, reward:1.6, police:1.15,rally:1.06, ow:1.03,
    desc:"Fizică de simulare: fără control de stabilitate, doar ABS și un control de tracțiune sport. Mașina face exact ce fac cauciucurile, derapajele le prinzi tu. Adversari aproape perfecți, avarii mari. Credite +60% în carieră."}];
@@ -6032,10 +6033,11 @@ function audioUpdate(){
   const t=AC.currentTime;
   const off = (G.mode!=="race") || G.finished || audioMode>=1;
   if(off || !G.track){
-    ENG.eg.gain.setTargetAtTime(0,t,G.finished?.22:.12);
+    ENG.eg.gain.setTargetAtTime(0,t,G.finished?.22:.12); if(ENG.twg) ENG.twg.gain.setTargetAtTime(0,t,.08);
     if(G.mode!=="race"||G.finished){
       ENG.ng.gain.setTargetAtTime(0,t,.12);
       ENG.wg.gain.setTargetAtTime(0,t,.12);
+      if(ENG.twg) ENG.twg.gain.setTargetAtTime(0,t,.08);       // the turbo whistle used to hang on after the finish
       return;
     }
   }
