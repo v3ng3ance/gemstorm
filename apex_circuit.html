@@ -744,7 +744,7 @@ const ASSIST=[.10,.04,0];              // grip help by difficulty (Legend is raw
 const SURF={tarmac:1.32,coast:1.32,night:1.28,mountain:1.32,desert:1.02,forest:.98,snow:.70,mud:.82};
 const RALLYPAD=220;      // rally stages finish this far before the road ends, so there is room to stop
 const OWH={lock:1.6,rlim:1.15,gain:1,grip:1.05,catchK:1,rlim2:1.55,yawK:12,latK:.85,slipK:9};   // open-world handling
-const OFFMU={grass:.72,sand:.66,snow:.55};
+const OFFMU={grass:.86,sand:.76,snow:.60};
 const RUNOFF={cluj:16,riviera:7,eiger:6,neon:2.6,dakar:22,pine:16,snow:20,mud:16,lago:20,hakone:8,costa:9,transfag:6,outback:22,ardennes:14};
 
 /* ============================================================
@@ -831,14 +831,19 @@ function stepCar(B,C,inp,dt,T,theme){
   // Pro and Legend: the raw model. No stability control, no traction control, no yaw pinning:
   // the car does what the tyres do, and slides are yours to start and to catch
   const SIM=G.level>=2;
-  let dmax=Math.min(.66,steerLock(C,mu,au)*OWH.lock);
+  // Pro/Legend: full lock on the key is the lock the front tyres can use, not more: holding the key turns as hard
+  // as the grip allows instead of scrubbing the front past its peak (the assisted levels keep their quicker rack)
+  let dmax=SIM ? Math.min(.62,(C.a+C.b)*mu*GRAV*.95/Math.max(au*au,1)+lerp(.07,.035,clamp(au/40,0,1)))*(.9+.1*C.hand)
+               : Math.min(.66,steerLock(C,mu,au)*OWH.lock);
   if(SIM && au>3){                                             // a real rack has the lock to catch the slide: opposite lock grows with the body slip
     const beta=Math.atan2(B.w,Math.max(Math.abs(u),.1));
-    if(Math.sign(inp.steer||0)===Math.sign(-B.r||0) || Math.abs(beta)>.08) dmax=Math.max(dmax,Math.min(.58,Math.abs(beta)*1.15+.06));
+    if((inp.steer||0)*B.r<0 && Math.abs(beta)>.05) dmax=Math.max(dmax,Math.min(.58,Math.abs(beta)*1.15+.06));
   }
   const st=inp.steer;
   // quick at low speed, progressive at speed: a tap is a small correction, holding gives full lock
-  const rate = (Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? lerp(13,6.5,clamp(au/50,0,1)) : 15;
+  const rate = SIM
+    ? ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? lerp(9,4,clamp(au/40,0,1)) : lerp(9,5,clamp(au/40,0,1)))   // a steady hand at speed: a tap is a small correction
+    : ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? lerp(13,6.5,clamp(au/50,0,1)) : 15);
   B.steer += clamp(st-B.steer,-rate*dt,rate*dt);
   B.delta = B.steer*dmax;
   // ---- drive & brakes
@@ -874,10 +879,10 @@ function stepCar(B,C,inp,dt,T,theme){
   const af=Math.atan2(B.w+C.a*B.r, ue) - B.delta*Math.sign(u||1);
   const ar=Math.atan2(B.w-C.b*B.r, ue);
   const MF= SIM
-    ? (a)=>{ const x=11*a; return Math.sin(1.45*Math.atan(x-.35*(x-Math.atan(x)))); }   // Pacejka: peaks near 8 degrees, sheds ~20% in a full slide
+    ? (a)=>{ const x=16*a; return Math.sin(1.4*Math.atan(x-.2*(x-Math.atan(x)))); }    // Pacejka: peaks near 8 degrees, sheds ~10% in a full slide
     : (a)=> Math.sin(1.35*Math.atan(14*a));               // flat past the peak: slides stay catchable
   const hb=inp.hb && au>1;
-  const rb=SIM?1.10:[1.18,1.14,1.08][G.diff];                     // rear grip bias: stable, a touch of understeer
+  const rb=SIM?1.16:[1.18,1.14,1.08][G.diff];                     // rear grip bias: stable, a touch of understeer
   let Fyf=-mu*Fzf*MF(af), Fyr=-mu*rb*Fzr*MF(ar);
   // traction control: drive force only gets what the tyres can spare from cornering.
   // Full priority on the assisted levels, partial on Legend so the tail can step out
@@ -888,7 +893,7 @@ function stepCar(B,C,inp,dt,T,theme){
   Fxr+=Frev;
   // brakes share the work by load, like a good bias valve
   const bf=Fzf/(Fzf+Fzr);
-  Fxf -= brakeF*bf; Fxr -= brakeF*(1-bf)*(SIM?.72:.92);
+  Fxf -= brakeF*bf; Fxr -= brakeF*(1-bf)*(SIM?.60:.92);
   if(hb) Fxr -= Math.sign(u)*mu*Fzr*.85;
   let capXr=spare(Fyr,Fzr,rb)*(G.diff<2?.92:1.0), capXf=spare(Fyf,Fzf);
   const absR=capXr, absF=capXf;                                // ABS: the brakes always leave the tyres enough grip to steer
@@ -897,16 +902,17 @@ function stepCar(B,C,inp,dt,T,theme){
     else {                                                     // Pro: a drift-mode TC, like a modern sports car's track mode
       const beta=Math.atan2(B.w,Math.max(au,1)), db=beta-(B.betaP||0); B.betaP=beta;
       const sp2=(Fy,Fz,k,l)=> mu*k*Fz*Math.sqrt(Math.max(.25,1-Math.pow(l*Math.abs(Fy)/(mu*k*Fz),2)));
-      const opp=B.delta*B.r<0 && Math.abs(beta)>.05;            // opposite lock held: you are driving the slide
+      const opp=B.delta*beta>0 && Math.abs(beta)>.06;            // opposite lock held: you are driving the slide
       // driving the slide: the throttle is all yours, wheelspin and all, so it holds the drift.
       // Otherwise the tail may step out a little on the power, but a spin from mashing the throttle mid-corner is held back
-      capXr = opp ? mu*rb*Fzr : sp2(Fyr,Fzr,rb,.95); capXf=sp2(Fyf,Fzf,1,.95);
+      capXr = opp ? mu*rb*Fzr : sp2(Fyr,Fzr,rb,1.0); capXf=sp2(Fyf,Fzf,1,1.0);
       if(Math.abs(beta)>.52 && beta*db>0) capXr=Math.min(capXr,sp2(Fyr,Fzr,rb,1));   // past ~30 degrees and still opening: stop the spin
     }
   }
   const spinR = ((SIM||G.diff===2) && Fxr>capXr*1.02 && Fdrive>0 && (G.level>=3||capXr>=mu*rb*Fzr*.99)) ? 1 : 0;      // wheelspin (not while the TC holds the drive back)
-  Fxf = clamp(Fxf,-absF*.98, capXf);
-  Fxr = clamp(Fxr,hb?-mu*Fzr*.85:-absR*.98, capXr);
+  // ABS holds each tyre near its best slip: braking never takes more than ~80% of the grip, so the front still steers
+  Fxf = clamp(Fxf,-Math.min(absF*.98,mu*Fzf*(SIM?.85:1)), capXf);
+  Fxr = clamp(Fxr,hb?-mu*Fzr*.85:-Math.min(absR*.98,mu*rb*Fzr*(SIM?.85:1)), capXr);
   const latR = hb ? .45 : (spinR ? (SIM?1:.93) : 1);
   const capF=Math.sqrt(Math.max(0,Math.pow(mu*Fzf,2)-Fxf*Fxf));
   const capR=Math.sqrt(Math.max(0,Math.pow(mu*rb*Fzr,2)-Fxr*Fxr))*latR;
@@ -914,7 +920,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // at walking pace slip angles mean nothing; damp the lateral motion instead
   const lowK=clamp(1-au/4,0,1);
   // ---- resistances
-  const roll = (B.onRoad? (theme.rally?.035:.015) : .11+.06*offFrac)*m*GRAV*Math.sign(u)*Math.min(1,au/2);
+  const roll = (B.onRoad? (theme.rally?.035:.015) : .04+.03*offFrac)*m*GRAV*Math.sign(u)*Math.min(1,au/2);   // grass drags, but a car still drives on it
   const drag = kd*u*au + (C.aero?kd*.25*u*au:0);
   const gravL = -m*GRAV*clamp(gradeL,-.55,.55);                 // past ~30 degrees the tyres climb on the bank lip, not on the plane through the wheels
   const cd=Math.cos(B.delta), sd=Math.sin(B.delta);
@@ -939,8 +945,8 @@ function stepCar(B,C,inp,dt,T,theme){
   // Pro: the ABS has yaw control, like any modern car. On the brakes only, it trims a tail that is stepping out;
   // off the brakes, and whenever you hold opposite lock, the car is all yours
   if(SIM && G.level===2 && inp.brk>0 && au>6 && !hb && B.delta*B.r>=0){
-    const beta=Math.atan2(B.w,au), rRef=u*Math.tan(B.delta)/L, err=B.r-rRef;
-    if(Math.abs(beta)>.06 && Math.sign(err)===Math.sign(B.r||err)) Mz-=err*Iz*6*inp.brk;
+    const beta=Math.atan2(B.w,au), rLm=mu*GRAV/au, rRef=clamp(u*Math.tan(B.delta)/L,-rLm,rLm), err=B.r-rRef;
+    if(Math.abs(beta)>.06 && Math.sign(err)===Math.sign(B.r||err)) Mz-=err*Iz*14*inp.brk;
   }
   B.dbg=[Fyf,Fyr,Mz,af,ar,Fxr,Fxf,Fzf,Fzr,mu];
   B.ax = Fx/m; B.ay = Fy/m;
@@ -6049,9 +6055,9 @@ function audioUpdate(){
     ENG.wasGas=gasOn; ENG.lastBoost=boost; ENG.wasShift=shift<1;
   } else if(ENG.twg) ENG.twg.gain.setTargetAtTime(0,t,.1);
   // tyres and wind carry the speed once the engine backs off
-  ENG.nf.frequency.setTargetAtTime(640+sp*1000,t,.10);
+  ENG.nf.frequency.setTargetAtTime(G.offroad?180+sp*320:640+sp*1000,t,.10);   // grass and gravel: a low rumble under the car, not a hiss
   ENG.ng.gain.setTargetAtTime(
-    clamp(sp*.020+((G.offroad?.055:0)+clamp(G.skidT,0,1)*.055)*clamp((G.speed-.5)/6,0,1),0,.11)*(G.speed<.3?0:1),t,.06);   // a car standing still makes no tyre noise, on grass or anywhere
+    clamp(sp*.020+((G.offroad?.030*clamp(G.speed/20,.3,1):0)+clamp(G.skidT,0,1)*(G.offroad?.025:.050))*clamp((G.speed-.5)/6,0,1),0,.11)*(G.speed<.3?0:1),t,.06);   // a car standing still makes no tyre noise, on grass or anywhere
   ENG.wf.frequency.setTargetAtTime(360+sp*700,t,.10);
   ENG.wg.gain.setTargetAtTime(Math.pow(sp,2.1)*.075,t,.10);
 }
