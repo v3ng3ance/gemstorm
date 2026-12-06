@@ -834,8 +834,8 @@ function stepCar(B,C,inp,dt,T,theme){
   // Pro: the assisted chassis (it drives like Amateur, without the brake help), but a slide you start yourself
   // (handbrake, or power, then opposite lock) is left to you: the aids stand back while you hold opposite lock
   const betaD=Math.atan2(B.w,Math.max(au,1));
-  if(inp.hb) B.hbT=1.2; else if(B.hbT>0) B.hbT-=dt;
-  const DRIFT = G.level===2 && au>5 && Math.abs(betaD)>.06 && B.delta*betaD>0;
+  if(inp.hb) B.hbT=.7; else if(B.hbT>0) B.hbT-=dt;
+  const DRIFT = G.level===2 && au>5 && Math.abs(betaD)>.06 && (B.delta*betaD>0 || (loose && B.hbT>0));   // on gravel and snow the handbrake swings the tail for a hairpin, as in a rally car
   // Pro/Legend: full lock on the key is the lock the front tyres can use, not more: holding the key turns as hard
   // as the grip allows instead of scrubbing the front past its peak (the assisted levels keep their quicker rack)
   let dmax=SIM ? Math.min(.62,(C.a+C.b)*mu*GRAV*.95/Math.max(au*au,1)+lerp(.07,.035,clamp(au/40,0,1)))*(.9+.1*C.hand)
@@ -907,7 +907,7 @@ function stepCar(B,C,inp,dt,T,theme){
   const betaB=Math.atan2(B.w,Math.max(au,1));
   const relR = SIM ? clamp(1-(Math.abs(betaB)-.10)*6,0,1) : 1;
   Fxf -= brakeF*bf*(SIM?clamp(1-(Math.abs(betaB)-.10)*2.5,.45,1):1); Fxr -= brakeF*(1-bf)*(SIM?.60:.92)*relR;
-  const hbK=G.level===2?.55:.85;                               // Pro: the handbrake pulls the rear, it doesn't lock it solid
+  const hbK=G.level===2?(loose?.85:.55):.85;                               // Pro: the handbrake pulls the rear, it doesn't lock it solid
   if(hb) Fxr -= Math.sign(u)*mu*Fzr*hbK;
   let capXr=spare(Fyr,Fzr,rb)*(G.diff<2?.92:1.0), capXf=spare(Fyf,Fzf);
   const bSp=(Fy,Fz,k)=> mu*(k||1)*Fz*Math.sqrt(Math.max(.30,1-Math.pow(Math.abs(Fy)/(mu*(k||1)*Fz),2)));
@@ -928,7 +928,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // ABS holds each tyre near its best slip: braking never takes more than ~80% of the grip, so the front still steers
   Fxf = clamp(Fxf,-Math.min(absF*.98,mu*Fzf*(SIM?.85:1)), capXf);
   Fxr = clamp(Fxr,hb?-mu*Fzr*hbK:-Math.min(absR*.98,mu*rb*Fzr*(SIM?.85:1)), capXr);
-  const latR = hb ? (G.level===2?.62:.45) : (spinR ? (SIM?1:.93) : 1);
+  const latR = hb ? (G.level===2&&!loose?.62:.45) : (spinR ? (SIM?1:.93) : 1);
   const capF=Math.sqrt(Math.max(0,Math.pow(mu*Fzf,2)-Fxf*Fxf));
   const capR=Math.sqrt(Math.max(0,Math.pow(mu*rb*Fzr,2)-Fxr*Fxr))*latR;
   Fyf=clamp(Fyf,-capF,capF); Fyr=clamp(Fyr,-capR,capR);
@@ -971,7 +971,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // open world: arcade assist. The car goes where the wheels point (within the grip),
   // instead of yawing and sliding sideways like a sledge. Handbrake and drift events skip it.
   if(!hb && !G.driftMode && !SIM && !DRIFT && au>2){                         // every mode: the car goes where it points
-    const rL=mu*GRAV/Math.max(au,4)*(G.ow?OWH.rlim2:1.4);
+    const rL=mu*GRAV/Math.max(au,4)*(G.ow?OWH.rlim2:1.4)*(G.level===2&&loose?1+clamp(-B.ax/GRAV,0,1)*.5:1);   // Pro on gravel: braking moves the weight forward and the car tucks into the corner
     const rRef=clamp(u*Math.tan(B.delta)/L,-rL,rL);
     const ak=LV().assist;
     B.r=lerp(B.r,rRef,clamp(dt*OWH.yawK*ak,0,1));
