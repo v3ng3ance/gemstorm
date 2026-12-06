@@ -736,7 +736,7 @@ const CARS=[
    top:.88, accel:.90, grip:1.08, hand:1.00, kmh:230, drive:"awd", turbo:1,
    m:1400, P:180e3, a:1.25, b:1.35, h:.52, mu:1.00, loose:1.14, cs:1.0,
    desc:"Legenda de raliu a anilor '90: 2.0 turbo, tracțiune integrală. Iertător pe orice suprafață."},
-  {id:"dacia", name:"Dacia 1310 Raliu", type:"dacia", color:"#f1efe6",
+  {id:"dacia", name:"Dacia 1310 Raliu", type:"dacia", color:"#2c7a28",
    top:.74, accel:.72, grip:.96, hand:1.06, kmh:178, drive:"fwd",
    m:930, P:92e3, a:1.05, b:1.39, h:.52, mu:.98, loose:1.12, cs:1.0,
    desc:"Dacia 1310 pregătită de raliu: 1.4 cu carburatoare duble, 125 CP, tracțiune față, ușoară. Lentă pe drept, vioaie în viraje strânse."}
@@ -1651,13 +1651,34 @@ function carGeometry(type){
   } else if(M.lights==="tribar"){                                     // three vertical bars each side, on a black panel
     trim.poly(rrect(-rw*.88,rw*.88,rym-.20,rym-.03,rz,.03),back);
     for(const sx of [-1,1]) for(let k=0;k<3;k++){ const x0=rw*(.42+k*.15), x1=x0+rw*.09; lights.poly(rrect(sx>0?x0:-x1,sx>0?x1:-x0,rym-.185,rym-.045,rz-.024,.012),back); }
+  } else if(M.lights==="dacia"){                                     // drawn with the rest of the old-saloon rear below
   } else if(M.lights==="rally"){
     trim.poly(rrect(-rw*.88,rw*.88,rym-.19,rym-.04,rz,.04),back);
     for(const sx of [-1,1]) for(const o of [.46,.70]) lights.poly(circ(sx*rw*o,rym-.115,rz-.024,.062,14),back);
   } else {
     lights.poly(rrect(-.07,.07,ry0+.06,ry0+.15,rz,.015),back);
   }
+  if(M.lights==="dacia"){
+    // Dacia 1310 berlina rear: wide horizontal lamp clusters at the corners (red with an amber/clear inner part),
+    // the plate between them on the tail panel, "DACIA 1310" script above the left lamp, a deep black wrap-round bumper, one thin exhaust
+    for(const sx of [-1,1]){ const a=rw*.50, b=rw*.95, y0=rym-.19, y1=rym-.05;
+      trim.box(sx>0?a-.01:-b-.01, sx>0?b+.01:-a+.01, y0-.01, y1+.01, rz-.014, rz+.01);
+      lights.poly(rrect(sx>0?a+(b-a)*.30:-b, sx>0?b:-a-(b-a)*.30, y0+.008, y1-.008, rz-.018, .008),back);   // red, outer
+      head.poly(rrect(sx>0?a:-a-(b-a)*.30, sx>0?a+(b-a)*.28:-a, y0+.008, y1-.008, rz-.018, .006),back);  // pale inner section
+      trim.poly(rrect(sx>0?a+(b-a)*.28:-a-(b-a)*.30, sx>0?a+(b-a)*.30:-a-(b-a)*.28, y0+.008, y1-.008, rz-.02, .001),back); }
+    const px=.24, ph=.10, py0=rym-.175;
+    trim.box(-px-.012,px+.012,py0-.012,py0+ph+.012,rz-.016,rz+.01); plate.poly(rrect(-px,px,py0,py0+ph,rz-.02,.008),back);
+    trim.poly(rrect(-px+.004,-px+px*.17,py0+.006,py0+ph-.006,rz-.024,.003),back);
+    for(let ch=0;ch<7;ch++){ if(ch===2) continue; const cw=px*.16, x0=-px+px*.27+ch*px*.243; trim.poly(rrect(x0,x0+cw,py0+ph*.2,py0+ph*.8,rz-.024,.004),back); }
+    chrome.poly(rrect(-rw*.80,-rw*.56,rym-.03,rym-.012,rz-.006,.003),back);                                // "DACIA 1310" script
+    chrome.poly(rrect(rw*.66,rw*.76,rym-.03,rym-.012,rz-.006,.003),back);                                  // "LI" badge
+    chrome.poly(circ(0,rym-.015,rz-.008,.014,10),back);                                                    // boot lock
+    trim.box(-rw*.97,rw*.97,ry0-.01,ry0+.17,rz-.07,rz+.20);                                                // black wrap-round bumper
+    const n=12, cx=-rw*.40, cy=ry0-.015, r=.022, za=rz+.02, zb=rz-.09;
+    for(let k=0;k<n;k++){ const a0=k/n*Math.PI*2, a1=(k+1)/n*Math.PI*2; chrome.poly([[cx+Math.cos(a0)*r,cy+Math.sin(a0)*r,za],[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r,za],[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r,zb],[cx+Math.cos(a0)*r,cy+Math.sin(a0)*r,zb]],[cx,cy,(za+zb)/2]); }
+  }
   if(M.lights!=="f1" && !M.open){
+   if(M.lights!=="dacia"){
     // ---- the back of a real car: lamp housings that stand proud and wrap onto the wings, a bumper with its shut line,
     //      diffuser fins, a European plate, proper exhaust tips, reflectors and a badge
     const ringX=(st,y)=>{ const r=st.ring; for(let k=1;k<7;k++){ const a=r[k], b=r[k+1]; if(y>=a[1]&&y<=b[1]){ const t=(y-a[1])/Math.max(1e-4,b[1]-a[1]); return a[0]+(b[0]-a[0])*t; } } return r[3][0]; };
@@ -1693,20 +1714,21 @@ function carGeometry(type){
       under.poly(circ(cx,cy,zb+.012,r*.86,n),back); };
     const ey=ry0+.035, EX={mustang:[-.66,-.50,.50,.66], giulia:[-.42,-.30,.30,.42], galant:[.55], dacia:[.62]}[M.face]||[-.52,.52];
     for(const f of EX) tube(rw*f, ey, M.face==="galant"?.04:M.face==="dacia"?.032:.045);
+   }
     // headlights on the nose
     const fz=R1.z+.006, fw=R1.w, fy=R1.ym, front=[0,.5,R1.z-2];
     if(M.face==="galant") for(const sx of [-1,1]) head.poly(rrect(sx>0?fw*.46:-fw*.92, sx>0?fw*.92:-fw*.46, fy-.17, fy-.04, fz, .01),front);       // big square lamps
-    else if(M.face==="dacia") for(const sx of [-1,1]) for(const [a,b] of [[.50,.70],[.72,.92]]) head.poly(rrect(sx>0?fw*a:-fw*b, sx>0?fw*b:-fw*a, fy-.15, fy-.05, fz, .008),front);   // 1310: two rectangular lamps each side
+    else if(M.face==="dacia") for(const sx of [-1,1]) for(const cx of [.60,.82]){ chrome.poly(circ(sx*fw*cx,fy-.10,fz+.016,.078,22),front); head.poly(circ(sx*fw*cx,fy-.10,fz+.019,.068,22),front); }   // 1310: four round lamps in black panels
     else if(M.face==="mustang") for(const sx of [-1,1]) head.poly(rrect(sx>0?fw*.52:-fw*.90, sx>0?fw*.90:-fw*.52, fy-.09, fy-.025, fz, .015),front);
     else if(M.face==="alfa") for(const sx of [-1,1]) head.poly([[sx*fw*.36,fy-.085,fz],[sx*fw*.88,fy-.05,fz],[sx*fw*.90,fy-.015,fz],[sx*fw*.40,fy-.03,fz]],front);   // slim, swept
     else for(const sx of [-1,1]) head.poly(rrect(sx>0?fw*.38:-fw*.86, sx>0?fw*.86:-fw*.38, fy-.11, fy-.02, fz, .02),front);
     if(!M.open){
-      const HL={galant:[.46,.92,fy-.17,fy-.04],dacia:[.50,.92,fy-.15,fy-.05],mustang:[.52,.90,fy-.09,fy-.025],alfa:[.38,.88,fy-.085,fy-.02]}[M.face]||[.38,.86,fy-.11,fy-.02];
+      const HL={galant:[.46,.92,fy-.17,fy-.04],dacia:[.47,.95,fy-.19,fy-.01],mustang:[.52,.90,fy-.09,fy-.025],alfa:[.38,.88,fy-.085,fy-.02]}[M.face]||[.38,.86,fy-.11,fy-.02];
       for(const sx of [-1,1]){ const a=HL[0]*fw, b=HL[1]*fw, y0=HL[2], y1=HL[3], cxl=sx*(a+b)/2;
         trim.box(sx>0?a-.012:-b-.012, sx>0?b+.012:-a+.012, y0-.012, y1+.012, fz-.006, fz+.016);                 // housing, proud of the bumper
         const pr=Math.min(.032,(y1-y0)*.36);
         const OLD=M.face==="galant"||M.face==="dacia";
-        if(!OLD) for(const o of [-.25,.25]) chrome.poly(circ(cxl+sx*(b-a)*o,(y0+y1)/2,fz+.018,pr,12),front);   // projector lenses
+        if(M.face==="dacia"){} else if(!OLD) for(const o of [-.25,.25]) chrome.poly(circ(cxl+sx*(b-a)*o,(y0+y1)/2,fz+.018,pr,12),front);   // projector lenses
         else for(let g=1;g<4;g++){ const x=sx*(a+(b-a)*g/4); chrome.poly(rrect(x-.003,x+.003,y0+.005,y1-.005,fz+.018,.001),front); }   // the old ribbed glass
         if(!OLD) head.poly(rrect(sx>0?a:-b, sx>0?b:-a, y1-.012, y1-.002, fz+.019, .003),front); }   // daytime running brow
       // front number plate
@@ -1748,11 +1770,13 @@ function carGeometry(type){
       grille.poly([[-.14,fy-.03,fz],[.14,fy-.03,fz],[.03,fy0+.07,fz],[-.03,fy0+.07,fz]],front);
       chrome.poly([[-.16,fy-.015,fz-.002],[.16,fy-.015,fz-.002],[.035,fy0+.05,fz-.002],[-.035,fy0+.05,fz-.002]],front);
       for(const sx of [-1,1]) grille.poly(rrect(sx>0?fw*.24:-fw*.80,sx>0?fw*.80:-fw*.24,fy0+.04,fy0+.18,fz,.04),front);
-    } else if(M.face==="dacia"){                                                                    // Dacia 1310: a black full-width grille with chrome slats between the lamps, chrome bumper
-      trim.poly(rrect(-fw*.49,fw*.49,fy-.15,fy-.05,fz,.008),front);
-      for(let k=0;k<4;k++){ const y=fy-.14+k*.026; chrome.poly(rrect(-fw*.47,fw*.47,y,y+.006,fz+.003,.002),front); }
-      chrome.poly(rrect(-.05,.05,fy-.115,fy-.085,fz+.005,.01),front);                                 // badge
-      chrome.poly(rrect(-fw*.90,fw*.90,fy0+.04,fy0+.10,fz+.004,.02),front);                           // chrome bumper
+    } else if(M.face==="dacia"){                                                                    // Dacia 1310: a tall black slatted grille between the lamp panels, shield badge, chrome bumper with black ends
+      under.poly(rrect(-fw*.46,fw*.46,fy-.19,fy-.01,fz+.001,.004),front);
+      for(let k=0;k<7;k++){ const y=fy-.18+k*.025; trim.poly(rrect(-fw*.45,fw*.45,y,y+.012,fz+.004,.002),front); }
+      chrome.poly([[-.03,fy-.07,fz+.008],[.03,fy-.07,fz+.008],[.03,fy-.10,fz+.008],[0,fy-.125,fz+.008],[-.03,fy-.10,fz+.008]],front);   // shield badge
+      chrome.box(-fw*.86,fw*.86,fy0+.03,fy0+.095,fz-.01,fz+.05);                                       // chrome bumper
+      for(const sx of [-1,1]){ trim.box(sx>0?fw*.86:-fw*1.0, sx>0?fw*1.0:-fw*.86, fy0+.025,fy0+.10,fz-.08,fz+.055);   // black rubber ends wrapping round
+        trim.box(sx*fw*.50-.05, sx*fw*.50+.05, fy0+.02, fy0+.105, fz+.04, fz+.07); }                       // overriders
     } else if(M.face==="galant"){                                                                   // a full-width slatted grille between square lamps
       trim.poly(rrect(-fw*.44,fw*.44,fy-.17,fy-.04,fz,.01),front);
       for(let k=0;k<3;k++){ const y=fy-.15+k*.04; chrome.poly(rrect(-fw*.43,fw*.43,y,y+.008,fz+.003,.002),front); }
@@ -1793,7 +1817,7 @@ function carGeometry(type){
     const parts=[], c0=M.cab[0], c1=M.cab[1], B=(w,h,d,x,y,z,col,rx)=>{ const g=new THREE.BoxGeometry(w,h,d); if(rx) g.rotateX(rx); g.translate(x,y,-z); parts.push(colorGeo(g,col,.04)); };
     const zs=Math.max(c0+.45,c1-1.0), fl=cspline(K,zs,2)+.10, ymz=cspline(K,zs,3), wz=cspline(K,zs,1);
     for(const sx of [-1,1]){ const x=sx*Math.min(.38,wz*.42);
-      B(.46,.13,.48,x,fl+.22,zs,0x2a2c30); B(.46,.60,.11,x,fl+.56,zs-.27,0x2e3034,-.22); B(.26,.17,.10,x,fl+.95,zs-.36,0x2e3034,-.22); }
+      B(.46,.13,.48,x,fl+.22,zs,0x2a2c30); B(.46,.60,.11,x,fl+.56,zs-.27,0x2e3034,-.22); B(.26,.17,.10,x,Math.min(fl+.95,cspline(K,zs-.36,4)-.16),zs-.36,0x2e3034,-.22); }   // headrests stay under the roof
     B(.16,.22,.55,0,fl+.18,zs+.05,0x1c1d20);                                                 // centre console
     const zd=c1-.18, ymd=cspline(K,zd,3); B(cspline(K,zd,1)*1.7,.16,.42,0,ymd-.04,zd,0x1a1b1e); // dashboard
     { const t=new THREE.TorusGeometry(.17,.022,6,18); t.rotateX(-.35); t.translate(-Math.min(.38,wz*.42),ymd+.02,-(zd-.36)); parts.push(colorGeo(t,0x111214,.02)); }
@@ -1820,7 +1844,12 @@ function wheelGeometry(style){
   const disc=new THREE.CircleGeometry(.63,24); disc.rotateY(Math.PI/2); disc.translate(.30,0,0);
   const spokes=[];
   const SP={five:[5,.06,.11],ten:[10,.05,.05],tele:[5,.05,.24],eight:[8,.05,.06]}[style]||[5,.06,.11];
-  for(let s=0;s<SP[0];s++){ const b=new THREE.BoxGeometry(SP[1],.50,SP[2]); b.translate(0,.27,0); b.rotateZ(.16); b.translate(.36,0,0); b.rotateX(s/SP[0]*Math.PI*2); spokes.push(b); }   // dished: the spokes lean in toward the rim
+  if(style==="steel"){                                   // pressed steel wheel with a domed hubcap (old saloons)
+    const face=new THREE.CylinderGeometry(.62,.62,.04,24); face.rotateZ(Math.PI/2); face.translate(.33,0,0); spokes.push(face);
+    const step=new THREE.TorusGeometry(.46,.03,6,24); step.rotateY(Math.PI/2); step.translate(.36,0,0); spokes.push(step);
+    for(let h=0;h<6;h++){ const hole=new THREE.CylinderGeometry(.04,.04,.02,8); hole.rotateZ(Math.PI/2); hole.translate(.355,.39,0); hole.rotateX(h/6*Math.PI*2); spokes.push(hole); }
+    const dome=new THREE.SphereGeometry(.30,16,8,0,Math.PI*2,0,Math.PI/2.6); dome.rotateZ(-Math.PI/2); dome.translate(.30,0,0); spokes.push(dome); }
+  else for(let s=0;s<SP[0];s++){ const b=new THREE.BoxGeometry(SP[1],.50,SP[2]); b.translate(0,.27,0); b.rotateZ(.16); b.translate(.36,0,0); b.rotateX(s/SP[0]*Math.PI*2); spokes.push(b); }   // dished: the spokes lean in toward the rim
   if(style==="eight"||style==="tele"){ const ring=new THREE.TorusGeometry(.33,.035,6,24); ring.rotateY(Math.PI/2); ring.translate(.35,0,0); spokes.push(ring); }
   const hub=new THREE.CylinderGeometry(.14,.14,.1,12); hub.rotateZ(Math.PI/2); hub.translate(.37,0,0);
   for(let n=0;n<5;n++){ const nut=new THREE.CylinderGeometry(.022,.022,.05,6); nut.rotateZ(Math.PI/2); nut.translate(.43,.095,0); nut.rotateX(n/5*Math.PI*2+.3); spokes.push(nut); }   // wheel nuts
@@ -5489,11 +5518,11 @@ CAR_MODELS.galant={     // Mitsubishi Galant VR-4 (1988-92): a three-box saloon,
       [1.70,.85,.34,.85,.92,.83],[2.18,.84,.36,.80,.84,.82],[2.28,.80,.40,.74,.76,.78]],
   cab:[-1.38,0.98], wh:[[-1.22,.75,.31,.13],[1.38,.75,.31,.13]], wing:null, lights:"gt", stripe:0, mirror:.92, face:"galant", prof:[.93,.995,1.0], rims:"eight", rimC:"#d8dadc"
 };
-CAR_MODELS.dacia={      // Dacia 1310 (Renault 12 based, 1979-): narrow three-box saloon, tall thin-pillared glasshouse, long sloping boot
-  st:[[-2.20,.76,.36,.76,.80,.72],[-2.12,.79,.33,.81,.88,.76],[-1.70,.80,.32,.82,.92,.77],[-1.32,.80,.32,.82,.94,.76],
-      [-0.92,.80,.32,.82,1.33,.71],[0.00,.80,.32,.82,1.40,.73],[0.48,.80,.32,.82,1.39,.73],[0.92,.80,.32,.81,.97,.78],
-      [1.58,.80,.33,.79,.88,.78],[2.06,.78,.35,.75,.80,.76],[2.16,.75,.38,.70,.72,.72]],
-  cab:[-1.30,0.92], wh:[[-1.10,.72,.29,.12],[1.34,.72,.29,.12]], wing:null, lights:"gt", stripe:1, mirror:.88, face:"dacia", prof:[.94,.995,1.0], rims:"eight", rimC:"#2a2c30"
+CAR_MODELS.dacia={      // Dacia 1310 (1979-83, Renault 12 body): long falling bonnet, tall upright glasshouse, sloping rear window onto a short boot
+  st:[[-2.17,.75,.40,.80,.86,.72],[-2.08,.79,.36,.85,.96,.76],[-1.80,.80,.34,.86,1.00,.77],[-1.45,.80,.33,.86,1.03,.76],
+      [-1.05,.80,.33,.86,1.30,.70],[-0.70,.80,.33,.86,1.41,.70],[0.30,.80,.33,.86,1.42,.71],[0.62,.80,.33,.86,1.38,.72],
+      [1.05,.80,.33,.85,1.00,.78],[1.65,.80,.34,.82,.90,.78],[2.10,.79,.36,.79,.82,.78],[2.18,.78,.37,.78,.81,.77]],
+  cab:[-1.20,1.00], wh:[[-1.08,.71,.28,.11],[1.36,.71,.28,.11]], wing:null, lights:"dacia", stripe:0, mirror:.86, face:"dacia", prof:[.97,1.0,1.0], rims:"steel", rimC:"#b9bcc0"
 };
 const cr=n=>Math.round(n).toLocaleString("ro-RO")+" CR";
 
