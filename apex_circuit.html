@@ -736,7 +736,7 @@ const CARS=[
    top:.88, accel:.90, grip:1.08, hand:1.00, kmh:230, drive:"awd", turbo:1,
    m:1400, P:180e3, a:1.25, b:1.35, h:.52, mu:1.00, loose:1.14, cs:1.0,
    desc:"Legenda de raliu a anilor '90: 2.0 turbo, tracțiune integrală. Iertător pe orice suprafață."},
-  {id:"dacia", name:"Dacia 1310 Raliu", type:"dacia", color:"#2c7a28",
+  {id:"dacia", name:"Dacia 1310 Raliu", type:"dacia", color:"#2a8c96",
    top:.74, accel:.72, grip:.96, hand:1.06, kmh:178, drive:"fwd",
    m:930, P:92e3, a:1.05, b:1.39, h:.52, mu:.98, loose:1.12, cs:1.0,
    desc:"Dacia 1310 pregătită de raliu: 1.4 cu carburatoare duble, 125 CP, tracțiune față, ușoară. Lentă pe drept, vioaie în viraje strânse."}
@@ -838,9 +838,10 @@ function stepCar(B,C,inp,dt,T,theme){
   const SIM=G.level>=3;
   // Pro: the assisted chassis (it drives like Amateur, without the brake help), but a slide you start yourself
   // (handbrake, or power, then opposite lock) is left to you: the aids stand back while you hold opposite lock
-  const betaD=Math.atan2(B.w,Math.max(au,1));
+  // the slide angle: body slip beyond what plain rolling through the corner gives (at low speed a car turning tightly has some anyway)
+  const betaD=Math.atan2(B.w,Math.max(au,1))-Math.atan(C.b*(B.r||0)/Math.max(au,1));
   if(inp.hb) B.hbT=.7; else if(B.hbT>0) B.hbT-=dt;
-  const DRIFT = G.level===2 && au>5 && Math.abs(betaD)>.06 && (B.delta*betaD>0 || (loose && B.hbT>0));   // on gravel and snow the handbrake swings the tail for a hairpin, as in a rally car
+  const DRIFT = G.level===2 && au>5 && Math.abs(betaD)>.06 && ((B.delta*betaD>0 && B.delta*B.r<.05) || (loose && B.hbT>0));   // on gravel and snow the handbrake swings the tail for a hairpin, as in a rally car
   // Pro/Legend: full lock on the key is the lock the front tyres can use, not more: holding the key turns as hard
   // as the grip allows instead of scrubbing the front past its peak (the assisted levels keep their quicker rack)
   let dmax=SIM ? Math.min(.62,(C.a+C.b)*mu*GRAV*.95/Math.max(au*au,1)+lerp(.07,.035,clamp(au/40,0,1)))*(.9+.1*C.hand)
@@ -953,7 +954,13 @@ function stepCar(B,C,inp,dt,T,theme){
   // stability control on the assisted levels: trims the yaw rate to what grip allows
   // stability control (Amateur and Pro): the yaw rate is steered toward what the
   // driver is asking for, within what the grip allows. Legend gets only a light touch.
-  if(au>4 && !SIM && !DRIFT){
+  // Pro: how far into a slide the car is. The aids fade out smoothly as the slide grows (0 = gripping, 1 = ~20 degrees),
+  // so a slide you start with the handbrake or the throttle is yours to steer and hold, with no sudden snap back
+  const betaS=betaD, dBeta=betaS-(B.betaS0||0); B.betaS0=betaS;
+  const SF = G.level===2 ? Math.max(inp.brk>0?0:clamp((Math.abs(betaS)-.05)/.30,0,1), B.hbT>0?.65:0) : 0;   // on the footbrake the aids stay on: braking into a corner never turns into a slide   // a handbrake pull also tells the aids to step back
+  if(G.level===2 && !G.driftMode && au>4 && Math.abs(betaS)>.38 && betaS*dBeta>0)   // spin guard: past ~26 degrees and still opening, the rotation is damped
+    Mz -= B.r*Iz*9*clamp((Math.abs(betaS)-.38)/.25,0,1);
+  if(au>4 && !SIM && SF<1){
     const rLim=mu*GRAV/au*(G.ow?OWH.rlim:1.15);   // Pro: no rotation past what the tyres give, so a corner taken too fast runs wide                  // open world: lets the car rotate a bit past grip, NFS style
     const rRef=clamp(u*Math.tan(B.delta)/L,-rLim,rLim);
     const err=B.r-rRef;
@@ -961,9 +968,9 @@ function stepCar(B,C,inp,dt,T,theme){
     if(over || Math.sign(B.r)!==Math.sign(rRef)){
       const ed=G.level===2?1:G.diff;                              // Pro: Amateur grip, but the stability control lets a deliberate slide start
       const tol=[.03,.08,.16][ed]+(G.driftMode?.22:0);
-      if(Math.abs(err)>tol && !(G.driftMode&&hb)) Mz -= (err-Math.sign(err)*tol)*Iz*[14,8,5][ed]*(G.driftMode?.35:1)*(G.ow&&!G.driftMode?OWH.catchK:1);   // catch the slide
+      if(Math.abs(err)>tol && !(G.driftMode&&hb)) Mz -= (DRIFT?0:1-.6*SF)*(err-Math.sign(err)*tol)*Iz*[14,8,5][ed]*(G.driftMode?.35:1)*(G.ow&&!G.driftMode?OWH.catchK:1);   // catch the slide
     } else {
-      Mz -= err*Iz*[7,4.5,1.5][G.diff]*(G.ow?OWH.gain:1);                               // help it turn in
+      Mz -= (DRIFT?0:1-.6*SF)*err*Iz*[7,4.5,1.5][G.diff]*(G.ow?OWH.gain:1);                               // help it turn in
     }
   }
   // Pro: the ABS has yaw control, like any modern car. On the brakes only, it trims a tail that is stepping out;
@@ -979,10 +986,10 @@ function stepCar(B,C,inp,dt,T,theme){
   B.r += Mz/Iz*dt;
   // open world: arcade assist. The car goes where the wheels point (within the grip),
   // instead of yawing and sliding sideways like a sledge. Handbrake and drift events skip it.
-  if(!hb && !G.driftMode && !SIM && !DRIFT && au>2){                         // every mode: the car goes where it points
+  if(!hb && !G.driftMode && !SIM && au>2){                         // every mode: the car goes where it points
     const rL=mu*GRAV/Math.max(au,4)*(G.ow?OWH.rlim2:1.4)*(G.level===2?1+clamp(-B.ax/GRAV,0,1)*(loose?.5:.3):1);   // Pro on gravel: braking moves the weight forward and the car tucks into the corner
     const rRef=clamp(u*Math.tan(B.delta)/L,-rL,rL);
-    const ak=LV().assist;
+    const ak=DRIFT?0:LV().assist*(1-.55*SF);                             // Pro: the 'goes where it points' help fades out in a slide
     B.r=lerp(B.r,rRef,clamp(dt*OWH.yawK*ak,0,1));
     const aMax=mu*GRAV*OWH.latK*ak;
     B.w+=clamp(-B.w*dt*OWH.slipK*ak,-aMax*dt,aMax*dt);
@@ -1718,12 +1725,12 @@ function carGeometry(type){
     // headlights on the nose
     const fz=R1.z+.006, fw=R1.w, fy=R1.ym, front=[0,.5,R1.z-2];
     if(M.face==="galant") for(const sx of [-1,1]) head.poly(rrect(sx>0?fw*.46:-fw*.92, sx>0?fw*.92:-fw*.46, fy-.17, fy-.04, fz, .01),front);       // big square lamps
-    else if(M.face==="dacia") for(const sx of [-1,1]) for(const cx of [.60,.82]){ chrome.poly(circ(sx*fw*cx,fy-.10,fz+.016,.078,22),front); head.poly(circ(sx*fw*cx,fy-.10,fz+.019,.068,22),front); }   // 1310: four round lamps in black panels
+    else if(M.face==="dacia") for(const sx of [-1,1]){ chrome.poly(circ(sx*fw*.76,fy-.105,fz+.016,.108,26),front); head.poly(circ(sx*fw*.76,fy-.105,fz+.020,.096,26),front); }   // 1300/1310: one big round lamp each side in a chrome bezel
     else if(M.face==="mustang") for(const sx of [-1,1]) head.poly(rrect(sx>0?fw*.52:-fw*.90, sx>0?fw*.90:-fw*.52, fy-.09, fy-.025, fz, .015),front);
     else if(M.face==="alfa") for(const sx of [-1,1]) head.poly([[sx*fw*.36,fy-.085,fz],[sx*fw*.88,fy-.05,fz],[sx*fw*.90,fy-.015,fz],[sx*fw*.40,fy-.03,fz]],front);   // slim, swept
     else for(const sx of [-1,1]) head.poly(rrect(sx>0?fw*.38:-fw*.86, sx>0?fw*.86:-fw*.38, fy-.11, fy-.02, fz, .02),front);
     if(!M.open){
-      const HL={galant:[.46,.92,fy-.17,fy-.04],dacia:[.47,.95,fy-.19,fy-.01],mustang:[.52,.90,fy-.09,fy-.025],alfa:[.38,.88,fy-.085,fy-.02]}[M.face]||[.38,.86,fy-.11,fy-.02];
+      const HL={galant:[.46,.92,fy-.17,fy-.04],dacia:[.60,.93,fy-.215,fy+.005],mustang:[.52,.90,fy-.09,fy-.025],alfa:[.38,.88,fy-.085,fy-.02]}[M.face]||[.38,.86,fy-.11,fy-.02];
       for(const sx of [-1,1]){ const a=HL[0]*fw, b=HL[1]*fw, y0=HL[2], y1=HL[3], cxl=sx*(a+b)/2;
         trim.box(sx>0?a-.012:-b-.012, sx>0?b+.012:-a+.012, y0-.012, y1+.012, fz-.006, fz+.016);                 // housing, proud of the bumper
         const pr=Math.min(.032,(y1-y0)*.36);
@@ -1770,13 +1777,14 @@ function carGeometry(type){
       grille.poly([[-.14,fy-.03,fz],[.14,fy-.03,fz],[.03,fy0+.07,fz],[-.03,fy0+.07,fz]],front);
       chrome.poly([[-.16,fy-.015,fz-.002],[.16,fy-.015,fz-.002],[.035,fy0+.05,fz-.002],[-.035,fy0+.05,fz-.002]],front);
       for(const sx of [-1,1]) grille.poly(rrect(sx>0?fw*.24:-fw*.80,sx>0?fw*.80:-fw*.24,fy0+.04,fy0+.18,fz,.04),front);
-    } else if(M.face==="dacia"){                                                                    // Dacia 1310: a tall black slatted grille between the lamp panels, shield badge, chrome bumper with black ends
-      under.poly(rrect(-fw*.46,fw*.46,fy-.19,fy-.01,fz+.001,.004),front);
-      for(let k=0;k<7;k++){ const y=fy-.18+k*.025; trim.poly(rrect(-fw*.45,fw*.45,y,y+.012,fz+.004,.002),front); }
-      chrome.poly([[-.03,fy-.07,fz+.008],[.03,fy-.07,fz+.008],[.03,fy-.10,fz+.008],[0,fy-.125,fz+.008],[-.03,fy-.10,fz+.008]],front);   // shield badge
-      chrome.box(-fw*.86,fw*.86,fy0+.03,fy0+.095,fz-.01,fz+.05);                                       // chrome bumper
-      for(const sx of [-1,1]){ trim.box(sx>0?fw*.86:-fw*1.0, sx>0?fw*1.0:-fw*.86, fy0+.025,fy0+.10,fz-.08,fz+.055);   // black rubber ends wrapping round
-        trim.box(sx*fw*.50-.05, sx*fw*.50+.05, fy0+.02, fy0+.105, fz+.04, fz+.07); }                       // overriders
+    } else if(M.face==="dacia"){                                                                    // Dacia 1300/1310: a wide black grille of thin horizontal bars between the lamps, a chrome top strip, the shield badge, chrome bumper with black overriders
+      under.poly(rrect(-fw*.60,fw*.60,fy-.20,fy-.01,fz+.001,.004),front);
+      for(let k=0;k<9;k++){ const y=fy-.19+k*.02; trim.poly(rrect(-fw*.58,fw*.58,y,y+.008,fz+.004,.001),front); }
+      chrome.poly(rrect(-fw*.60,fw*.60,fy-.012,fy+.002,fz+.006,.002),front);                          // chrome strip along the top
+      chrome.poly([[-.035,fy-.06,fz+.009],[.035,fy-.06,fz+.009],[.035,fy-.095,fz+.009],[0,fy-.125,fz+.009],[-.035,fy-.095,fz+.009]],front);   // shield badge
+      chrome.box(-fw*.97,fw*.97,fy0+.03,fy0+.10,fz-.06,fz+.05);                                       // chrome bumper, wrapping round
+      for(const sx of [-1,1]){ trim.box(sx*fw*.46-.035, sx*fw*.46+.035, fy0-.01, fy0+.13, fz+.03, fz+.08);   // black overriders
+        head.poly(rrect(sx>0?fw*.66:-fw*.86, sx>0?fw*.86:-fw*.66, fy-.27, fy-.235, fz+.004, .006),front); }   // indicator lenses under the lamps
     } else if(M.face==="galant"){                                                                   // a full-width slatted grille between square lamps
       trim.poly(rrect(-fw*.44,fw*.44,fy-.17,fy-.04,fz,.01),front);
       for(let k=0;k<3;k++){ const y=fy-.15+k*.04; chrome.poly(rrect(-fw*.43,fw*.43,y,y+.008,fz+.003,.002),front); }
@@ -5521,7 +5529,7 @@ CAR_MODELS.galant={     // Mitsubishi Galant VR-4 (1988-92): a three-box saloon,
 CAR_MODELS.dacia={      // Dacia 1310 (1979-83, Renault 12 body): long falling bonnet, tall upright glasshouse, sloping rear window onto a short boot
   st:[[-2.17,.75,.40,.80,.86,.72],[-2.08,.79,.36,.85,.96,.76],[-1.80,.80,.34,.86,1.00,.77],[-1.45,.80,.33,.86,1.03,.76],
       [-1.05,.80,.33,.86,1.30,.70],[-0.70,.80,.33,.86,1.41,.70],[0.30,.80,.33,.86,1.42,.71],[0.62,.80,.33,.86,1.38,.72],
-      [1.05,.80,.33,.85,1.00,.78],[1.65,.80,.34,.82,.90,.78],[2.10,.79,.36,.79,.82,.78],[2.18,.78,.37,.78,.81,.77]],
+      [1.05,.80,.33,.84,.98,.78],[1.65,.80,.34,.81,.89,.78],[2.10,.79,.35,.79,.84,.78],[2.18,.78,.36,.78,.83,.77]],
   cab:[-1.20,1.00], wh:[[-1.08,.71,.28,.11],[1.36,.71,.28,.11]], wing:null, lights:"dacia", stripe:0, mirror:.86, face:"dacia", prof:[.97,1.0,1.0], rims:"steel", rimC:"#b9bcc0"
 };
 const cr=n=>Math.round(n).toLocaleString("ro-RO")+" CR";
