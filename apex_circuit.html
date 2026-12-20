@@ -1202,7 +1202,8 @@ function resetCars(){
     const C=G.car;
     const skill = r.skill*LV().ai;
     const th=THEMES[G.track.theme];
-    const mu=SURF[G.track.theme]*C.mu*(th.rally?C.loose:1)*skill;
+    // the same tyres as the player gets at this level (assists, Pro grip), then the rival's own skill
+    const mu=SURF[G.track.theme]*C.mu*(th.rally?C.loose:1)*(1+ASSIST[G.diff])*(G.level===2?1.12:1)*skill;
     const s0=(i+1)*9;
     G.cars.push({name:r.name, color:r.color, type:r.type||"gt", C:C, skill:skill,
       prof:speedProfile(T,C,mu,C.kmh/3.6*(.86+skill*.14)),
@@ -1365,6 +1366,10 @@ function updateCars(dt){
     if(c.err>0) c.err-=dt; else if(G.started && Math.random()<dt*.05) c.err=rnd(.6,1.8);
     if(c.err>0) tgt*=.82;
     if(G.finished && c.done) tgt=Math.min(tgt,c.v*.98);
+    // the pack stays in the race: a rival far behind you finds a little more, one far ahead eases a little
+    // (never more than a few per cent, so a clean lap still beats them)
+    if(G.started && !G.finished && G.raceType!=="online"){ const gap=c.total-playerTotal();
+      c.band=gap<0 ? 1+Math.min(.09,-gap/2200) : 1-Math.min(.04,gap/3500); tgt*=c.band; }
     // traffic: slow behind a slower car in the same lane, or move over
     let want=racingLine(T,i);
     for(let oi=0;oi<=G.cars.length;oi++){ const o=oi<G.cars.length?G.cars[oi]:null; if(o===c) continue;
@@ -1382,7 +1387,7 @@ function updateCars(dt){
         want = G.P.d + (c.d>=G.P.d ? 3.0 : -3.0); want=clamp(want,-T.hw+1.0,T.hw-1.0);
         if(gp>-1 && gp<5) tgt=Math.min(tgt,Math.max(G.speed-1.5,c.v*.985));   // ease off once you are alongside
       } }
-    const acc=accelAt(c.C,c.v)*(.80+.20*c.skill)*(c.err>0?.6:1);
+    const acc=accelAt(c.C,c.v)*(.80+.20*c.skill)*(c.err>0?.6:1)*(c.band>1?c.band:1);
     c.v = c.v<tgt ? Math.min(tgt,c.v+acc*dt) : Math.max(tgt,c.v-9*dt);
     want=c.d+(want-c.d)*launch*launch;
     const latMax=Math.min(2.6,.2+.11*c.v);                                   // a car moves sideways in proportion to its speed
@@ -1546,13 +1551,13 @@ function suspUpdate(B,dt){
    rally   rival stage times (bigger = slower rivals)
    ============================================================ */
 const LEVELS=[
-  {name:"Începător", diff:0, ai:.64, assist:1.35, brake:true,  dmg:.25, reward:.75, police:.85, rally:1.62, ow:.90,
+  {name:"Începător", diff:0, ai:.76, assist:1.35, brake:true,  dmg:.25, reward:.75, police:.85, rally:1.40, ow:.90,
    desc:"Adversari lenți, frânare automată înainte de viraje, mașina ține drumul aproape singură, avarii mici."},
-  {name:"Amator",    diff:0, ai:.74, assist:1.15, brake:true,  dmg:.55, reward:1.0, police:.95, rally:1.45, ow:.97,
+  {name:"Amator",    diff:0, ai:.86, assist:1.15, brake:true,  dmg:.55, reward:1.0, police:.95, rally:1.25, ow:.97,
    desc:"Adversari ușor de prins, frânare automată, ajutor de stabilitate. Bun pentru a învăța traseele."},
-  {name:"Pro",       diff:0, ai:.88, assist:1.0,  brake:false, dmg:1.0, reward:1.25,police:1.05,rally:1.24, ow:1.0,
+  {name:"Pro",       diff:0, ai:.92, assist:1.0,  brake:false, dmg:1.0, reward:1.25,police:1.05,rally:1.10, ow:1.0,
    desc:"Se conduce ca la Amator, dar fără frânare automată. Driftul e posibil: pornești derapajul cu frâna de mână sau din accelerație și, cât timp contrezi, ajutoarele te lasă să-l ții. Credite +25% în carieră."},
-  {name:"Legendă",   diff:2, ai:.975,assist:.7,   brake:false, dmg:1.4, reward:1.6, police:1.15,rally:1.06, ow:1.03,
+  {name:"Legendă",   diff:2, ai:.98,assist:.7,   brake:false, dmg:1.4, reward:1.6, police:1.15,rally:1.03, ow:1.03,
    desc:"Fizică de simulare: fără control de stabilitate, doar ABS și un control de tracțiune sport. Mașina face exact ce fac cauciucurile, derapajele le prinzi tu. Adversari aproape perfecți, avarii mari. Credite +60% în carieră."}];
 function LV(){ return LEVELS[G.level==null?2:G.level]; }
 function setLevel(l){
