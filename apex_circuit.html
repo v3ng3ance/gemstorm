@@ -1386,8 +1386,11 @@ function updateCars(dt){
     c.v = c.v<tgt ? Math.min(tgt,c.v+acc*dt) : Math.max(tgt,c.v-9*dt);
     want=c.d+(want-c.d)*launch*launch;
     const latMax=Math.min(2.6,.2+.11*c.v);                                   // a car moves sideways in proportion to its speed
-    const dd=clamp(want-c.d,-latMax*dt,latMax*dt);
-    c.dv=lerp(c.dv,dd/Math.max(dt,1e-3),clamp(dt*6,0,1));
+    // sideways like a car: a lateral speed that builds and fades, not full speed one frame and none the next
+    // (that on-off made the cars shiver across the road whenever their line moved a little)
+    const tvl=clamp((want-c.d)*2.2,-latMax,latMax); c.lv=(c.lv||0)+(tvl-(c.lv||0))*(1-Math.exp(-dt*5));
+    const dd=c.lv*dt;
+    if(dt>0) c.dv=lerp(c.dv,dd/dt,1-Math.exp(-dt*6));
     c.d+=dd;
     const before=c.s;
     c.s+=c.v*dt;
@@ -1397,12 +1400,25 @@ function updateCars(dt){
     if(!T.closed && c.s>=T.len-(G.openPad||14)){ if(!c.done && G.started){ c.done=true; c.time=G.raceTime; } c.s=Math.min(c.s,T.len-1); c.v*=Math.max(0,1-dt*2); }
     // pose for the renderer
     const f=frameAt(T,c.s);
+    // along a smooth curve through the track points (the straight segments between them gave a small kink
+    // every couple of metres, a visible shiver at speed): Hermite with the track's own headings as tangents
+    { const i0=f.i, i1=T.closed?(i0+1)%T.n:Math.min(i0+1,T.n-1);
+      const L=Math.hypot(T.x[i1]-T.x[i0],T.z[i1]-T.z[i0]);
+      if(L>1e-3){ const u=clamp((((c.s%T.len)+T.len)%T.len)/STEP-Math.floor((((c.s%T.len)+T.len)%T.len)/STEP),0,1), u2=u*u, u3=u2*u;
+        const h00=2*u3-3*u2+1, h10=u3-2*u2+u, h01=-2*u3+3*u2, h11=u3-u2;
+        f.x=h00*T.x[i0]+h10*Math.sin(T.hd[i0])*L+h01*T.x[i1]+h11*Math.sin(T.hd[i1])*L;
+        f.z=h00*T.z[i0]+h10*Math.cos(T.hd[i0])*L+h01*T.z[i1]+h11*Math.cos(T.hd[i1])*L; } }
     c.x=f.x+f.nx*c.d; c.z=f.z+f.nz*c.d; c.y=f.y+(G.ow?(G.openPad?.05:.06):.03);
-    c.yaw=f.h+Math.atan2(c.dv,Math.max(c.v,4))+clamp(T.ks[f.i]*c.v*.10,-.12,.12)*(THEMES[G.track.theme].rally?1:.3);
-    const ay=c.v*c.v*T.ks[f.i];
+    // curvature between the two track points around the car (read at the point alone it changed in steps every
+    // couple of metres and the car twitched), and the extra heading eased in rather than set
+    const fs2=((c.s%T.len)+T.len)%T.len/STEP, k0=Math.floor(fs2)%T.n, k1=T.closed?(k0+1)%T.n:Math.min(k0+1,T.n-1), kf=fs2-Math.floor(fs2), ksi=T.ks[k0]+(T.ks[k1]-T.ks[k0])*kf;
+    const yo=Math.atan2(c.dv,Math.max(c.v,4))+clamp(ksi*c.v*.10,-.12,.12)*(THEMES[G.track.theme].rally?1:.3);
+    c.yo=(c.yo===undefined||dt===0)?yo:c.yo+(yo-c.yo)*(1-Math.exp(-dt*8));
+    c.yaw=f.h+c.yo;
+    const ay=c.v*c.v*ksi;
     c.roll=lerp(c.roll,clamp(ay/GRAV,-1.3,1.3)*.04,clamp(dt*6,0,1));
     c.pitch=lerp(c.pitch,c.v<tgt?-.010:.012,clamp(dt*4,0,1));
-    c.wheelRot+=c.v*dt/.32; c.steer=clamp(T.ks[f.i]*c.C.a*8,-.5,.5);
+    c.wheelRot+=c.v*dt/.32; c.steer=clamp(ksi*c.C.a*8,-.5,.5);
     c.idx=f.i;
   }
   collideRivals();
