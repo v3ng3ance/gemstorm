@@ -1979,9 +1979,12 @@ function makeCar(type,color){
   }});
   // soft contact shadow, for when the car is beyond the shadow map
   const K0=M.st[0][0], K1=M.st[M.st.length-1][0], bw=(M.wh[0][1]+.22)*2*1.75, bl=(K1-K0)*1.38;
-  const blob=new THREE.Mesh(new THREE.PlaneGeometry(bw,bl),blobMat()); blob.rotation.x=-Math.PI/2; blob.position.set(0,.06,-(K0+K1)/2);
-  blob.renderOrder=1; root.add(blob);
-  return {root:root, body:body, wheels:wheels, lights:lightMat, head:hl, headMat:mats.head, type:type};
+  // a small grid, not a flat card: each frame it bends to follow the ground under the four tyres, so on a bumpy
+  // or cambered road it never cuts into the surface (the cut edges showed as hard black wedges by the wheels)
+  const bg=new THREE.PlaneGeometry(bw,bl,4,8); bg.rotateX(-Math.PI/2); bg.translate(0,.07,-(K0+K1)/2);
+  const blob=new THREE.Mesh(bg,blobMat()); blob.renderOrder=1; blob.frustumCulled=false; root.add(blob);
+  blob.userData.base=Float32Array.from(bg.attributes.position.array);
+  return {root:root, body:body, wheels:wheels, lights:lightMat, head:hl, headMat:mats.head, type:type, blob:blob};
 }
 let BLOBMAT=null;
 function blobMat(){
@@ -1993,12 +1996,13 @@ function blobMat(){
   for(let j=0;j<H;j++) for(let i=0;i<W;i++){ const px=(i+.5)/W-.5, py=(j+.5)/H-.5;
     const body=1-ss(-.16,.17,rbox(px,py,.25,.34,.12));
     let ty=0; for(const cx of [-.205,.205]) for(const cy of [-.215,.215]) ty=Math.max(ty,1-ss(-.01,.05,rbox(px-cx,py-cy,.05,.065,.02)));
-    const a=Math.min(1,Math.max(Math.pow(body,.8)*.95,ty))*255|0, k=(j*W+i)*4; d[k]=d[k+1]=d[k+2]=a; d[k+3]=255; }
+    const a=Math.min(1,Math.max(Math.pow(body,.8)*.85,ty*.7))*255|0, k=(j*W+i)*4; d[k]=d[k+1]=d[k+2]=a; d[k+3]=255; }
   const t=new THREE.DataTexture(d,W,H,THREE.RGBAFormat); t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearFilter; t.needsUpdate=true; t.__keep=true;
   BLOBMAT=new THREE.MeshBasicMaterial({color:0x000000,alphaMap:t,transparent:true,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}); BLOBMAT.__keep=true; return BLOBMAT;
 }
 /* pose a car: world position, heading, body roll/pitch, wheel spin and steer */
+let POSE_V=null;
 function poseCar(car,x,y,z,yaw,pitch,roll,heave,wheelRot,steer,grade,bank){
   car.root.position.set(x,y,-z);                       // the wheels stay on the ground...
   car.root.rotation.set(Math.atan(grade||0),-yaw,bank||0,"YXZ");
@@ -2009,14 +2013,29 @@ function poseCar(car,x,y,z,yaw,pitch,roll,heave,wheelRot,steer,grade,bank){
     w.pivot.rotation.y= w.front ? -steer : 0;
   }
   // independent suspension: each wheel drops into a dip or rises over a kerb on its own, the chassis stays smooth
-  if(car.surfFn){ car.root.updateMatrixWorld(true); const v=new THREE.Vector3();
+  if(car.surfFn){ car.root.updateMatrixWorld(true); const v=POSE_V||(POSE_V=new THREE.Vector3());
     for(const w of car.wheels){ if(w.x0===undefined){ w.x0=w.pivot.position.x; w.z0=w.pivot.position.z; }
       v.set(w.x0,w.baseY,w.z0).applyMatrix4(car.root.matrixWorld);
       const g=car.surfFn(v.x,-v.z), off=clamp(g-(v.y-w.r),-.12,.13);
-      w.off=(w.off===undefined?off:w.off+(off-w.off)*.6); w.pivot.position.y=w.baseY+w.off; } }
+      w.off=(w.off===undefined?off:w.off+(off-w.off)*.6); w.pivot.position.y=w.baseY+w.off; }
+    blobFollow(car); }
   else for(const w of car.wheels) if(w.off){ w.off=0; w.pivot.position.y=w.baseY; }
 }
 
+/* bend the contact shadow onto the ground the four tyres stand on (bilinear between them, a little beyond) */
+function blobFollow(car){
+  const b=car.blob; if(!b||car.wheels.length<4) return;
+  let fl=null,fr=null,rl=null,rr=null;
+  for(const w of car.wheels){ if(w.front){ if(w.sg<0) fl=w; else fr=w; } else { if(w.sg<0) rl=w; else rr=w; } }
+  if(!fl||!fr||!rl||!rr) return;
+  const gy=w=>w.baseY-w.r+(w.off||0);
+  const xL=(fl.x0+rl.x0)/2, xR=(fr.x0+rr.x0)/2, zF=(fl.z0+fr.z0)/2, zB=(rl.z0+rr.z0)/2;
+  if(Math.abs(xR-xL)<.1||Math.abs(zF-zB)<.1) return;
+  const a=gy(rl), bq=gy(rr), c=gy(fl), d=gy(fr), P=b.geometry.attributes.position, A=P.array, B0=b.userData.base;
+  for(let i=0;i<A.length;i+=3){ const u=clamp((B0[i]-xL)/(xR-xL),-.25,1.25), v=clamp((B0[i+2]-zB)/(zF-zB),-.25,1.25);
+    const g=(a*(1-u)+bq*u)*(1-v)+(c*(1-u)+d*u)*v; A[i+1]=g+.07; }
+  P.needsUpdate=true;
+}
 /* high-resolution car textures, drawn once: tyre sidewalls with lettering and a tread, grille mesh, lamp lenses */
 let CARTX=null;
 function carTextures(){
@@ -3435,21 +3454,31 @@ function sunFollow(B,cam){
    prefiltered, and used as the scene's environment, so paint, glass and towers mirror the street around them */
 function envProbe(B){
   if(COARSE||!W3.renderer||!W3.scene||window.__noProbe) return;
-  const now=W3.clock;
-  if(W3.probeScene===W3.scene && now-(W3.probeT||0)<3.5) return;
-  W3.probeT=now;
-  const r=W3.renderer, S=W3.scene;
-  if(!W3.cubeRT){ W3.cubeRT=new THREE.WebGLCubeRenderTarget(128,{type:THREE.HalfFloatType}); W3.cubeCam=new THREE.CubeCamera(1,1500,W3.cubeRT); W3.pmrem=new THREE.PMREMGenerator(r); }
-  if(W3.probeScene!==W3.scene){ W3.probeScene=W3.scene; W3.skyEnv=S.environment; }
-  const hid=[]; const hide=o=>{ if(o&&o.visible){ o.visible=false; hid.push(o); } };
-  if(W3.player) hide(W3.player.root); (W3.rivals||[]).forEach(m=>hide(m.root));
-  const au=r.shadowMap.autoUpdate; r.shadowMap.autoUpdate=false;
-  const tm=r.toneMapping; r.toneMapping=THREE.NoToneMapping;
-  S.environment=W3.skyEnv;
-  W3.cubeCam.position.set(B.x,(B.y||0)+1.6,-B.z); W3.cubeCam.update(r,S);
-  r.toneMapping=tm; r.shadowMap.autoUpdate=au; hid.forEach(o=>o.visible=true);
+  const now=W3.clock, r=W3.renderer, S=W3.scene;
+  if(!W3.cubeRT){ W3.cubeRT=new THREE.WebGLCubeRenderTarget(96,{type:THREE.HalfFloatType}); W3.cubeCam=new THREE.CubeCamera(1,900,W3.cubeRT); W3.pmrem=new THREE.PMREMGenerator(r); }
+  if(W3.probeScene!==W3.scene){ W3.probeScene=W3.scene; W3.skyEnv=S.environment; W3.probeFace=-1; W3.probeT=-99; }
+  // one face of the cube per frame, then the prefilter on the seventh: the work is spread out instead of
+  // landing in a single frame every few seconds (that was a visible hitch)
+  if(W3.probeFace===undefined||W3.probeFace<0){
+    if(now-(W3.probeT||0)<3.5) return;
+    W3.probeFace=0; W3.cubeCam.position.set(B.x,(B.ry!==undefined?B.ry:(B.y||0))+1.6,-B.z); W3.cubeCam.updateMatrixWorld(true);
+  }
+  const f=W3.probeFace;
+  if(f<6){
+    const hid=[]; const hide=o=>{ if(o&&o.visible){ o.visible=false; hid.push(o); } };
+    if(W3.player) hide(W3.player.root); (W3.rivals||[]).forEach(m=>hide(m.root));
+    const au=r.shadowMap.autoUpdate; r.shadowMap.autoUpdate=false;
+    const tm=r.toneMapping; r.toneMapping=THREE.NoToneMapping;
+    const env=S.environment; S.environment=W3.skyEnv;
+    const cur=r.getRenderTarget(), gm=W3.cubeRT.texture.generateMipmaps; W3.cubeRT.texture.generateMipmaps=false;
+    r.setRenderTarget(W3.cubeRT,f); r.render(S,W3.cubeCam.children[f]);
+    W3.cubeRT.texture.generateMipmaps=gm; r.setRenderTarget(cur);
+    S.environment=env; r.toneMapping=tm; r.shadowMap.autoUpdate=au; hid.forEach(o=>o.visible=true);
+    W3.probeFace++; return;
+  }
   const rt=W3.pmrem.fromCubemap(W3.cubeRT.texture);
   if(W3.probeRT) W3.probeRT.dispose(); W3.probeRT=rt; S.environment=rt.texture;
+  W3.probeFace=-1; W3.probeT=now;
 }
 
 /* the height of the terrain exactly as drawn: the same two triangles per cell the mesh uses, so tyres sit on what you see */
@@ -3869,7 +3898,7 @@ function buildOWData(){
   // spatial hash of road samples, for "which road am I on"
   OW.hash=new Map();
   OW.roads.forEach((r,ri)=>{ const T=r.T; for(let i=0;i<T.n;i++){
-    const k=Math.floor(T.x[i]/24)+","+Math.floor(T.z[i]/24); if(!OW.hash.has(k)) OW.hash.set(k,[]); OW.hash.get(k).push(ri,i); } });
+    const k=(Math.floor(T.x[i]/24)+1000)*4096+(Math.floor(T.z[i]/24)+1000); if(!OW.hash.has(k)) OW.hash.set(k,[]); OW.hash.get(k).push(ri,i); } });
   // world bounds
   OW.x0=-2400; OW.x1=2500; OW.z0=-1700; OW.z1=2300;
   // heightfield: natural land, carved flat under every road
@@ -3943,27 +3972,41 @@ function owNatural(x,z,nz){
   if(z<-1180) h=lerp(h,-9,smooth01((-z-1180)/120));                                             // the harbour basin
   return h;
 }
-function owNearestRoad(x,z,maxD,hy){
-  const gx=Math.floor(x/24), gz=Math.floor(z/24), rr=Math.ceil(maxD/24);
-  const per=new Map(), m2=maxD*maxD;                            // the closest centreline point of every road in reach
+/* no allocation in here: it runs dozens of times a frame (wheels, physics, traffic), and garbage means stutter */
+const ONR={stamp:0, mark:null, bi:null, bd:null, list:null, n:0, r1:{}, r2:{}};
+function onrCore(x,z,maxD,hy){
+  const R=OW.roads.length;
+  if(!ONR.mark||ONR.mark.length<R){ ONR.mark=new Int32Array(R); ONR.bi=new Int32Array(R); ONR.bd=new Float64Array(R); ONR.list=new Int32Array(R); }
+  const st=++ONR.stamp; let n=0;
+  const gx=Math.floor(x/24), gz=Math.floor(z/24), rr=Math.ceil(maxD/24), m2=maxD*maxD;
   for(let a=-rr;a<=rr;a++) for(let b=-rr;b<=rr;b++){
-    const l=OW.hash.get((gx+a)+","+(gz+b)); if(!l) continue;
+    const l=OW.hash.get((gx+a+1000)*4096+(gz+b+1000)); if(!l) continue;
     for(let j=0;j<l.length;j+=2){ const ri=l[j], i=l[j+1], T=OW.roads[ri].T;
       const dx=x-T.x[i], dz=z-T.z[i], d=dx*dx+dz*dz; if(d>=m2) continue;
-      const p=per.get(ri); if(!p||d<p[1]) per.set(ri,[i,d]); }
+      if(ONR.mark[ri]!==st){ ONR.mark[ri]=st; ONR.bi[ri]=i; ONR.bd[ri]=d; ONR.list[n++]=ri; }
+      else if(d<ONR.bd[ri]){ ONR.bi[ri]=i; ONR.bd[ri]=d; } }
   }
-  let best=null, bs=1e18, onB=null;
-  for(const [ri,[i,d]] of per){ const r=OW.roads[ri], T=r.T, h=T.hd[i];
+  let bestRi=-1, bs=1e18, onRi=-1, onY=-1e9, bv=null, ov=null;
+  // two reusable answers: the caller reads them straight away
+  const A=(ONR.flip=!ONR.flip)?ONR.r1:ONR.r2;
+  let bD=0,bS=0,bY=0,bI=0, oD=0,oS=0,oI=0;
+  for(let k=0;k<n;k++){ const ri=ONR.list[k], i=ONR.bi[ri], d=ONR.bd[ri], r=OW.roads[ri], T=r.T, h=T.hd[i];
     const dx=x-T.x[i], dz=z-T.z[i], along=dx*Math.sin(h)+dz*Math.cos(h), side=dx*Math.cos(h)-dz*Math.sin(h);
     const dist=Math.abs(along)<STEP*1.2 ? Math.abs(side) : Math.sqrt(d);
     const y=T.y[i]+T.grade[i]*clamp(along,-STEP,STEP);
     // with a height hint (the car's own height) a deck far above or below loses to the road the car is really on
     const s=dist + (hy===undefined?0:(Math.abs(y-hy)>2.5?60:0)+Math.max(0,Math.abs(y-hy)-.6)*4);
     const on=dist<r.hw+.2 && (hy===undefined || Math.abs(y-hy)<2.5);
-    if(on){ if(!onB || y>onB.y) onB={r:r, ri:ri, i:i, dist:dist, side:side, hw:r.hw, y:y}; }
-    if(s<bs){ bs=s; best={r:r, ri:ri, i:i, dist:dist, side:side, hw:r.hw, y:y}; } }
-  return onB || best;                                             // in a junction both decks are drawn: the higher one is the one you see
+    if(on && (onRi<0 || y>onY)){ onRi=ri; onY=y; oD=dist; oS=side; oI=i; }
+    if(s<bs){ bs=s; bestRi=ri; bD=dist; bS=side; bY=y; bI=i; } }
+  if(onRi<0 && bestRi<0) return null;
+  // in a junction both decks are drawn: the higher one is the one you see
+  const ri=onRi>=0?onRi:bestRi, r=OW.roads[ri];
+  A.r=r; A.ri=ri; A.i=onRi>=0?oI:bI; A.dist=onRi>=0?oD:bD; A.side=onRi>=0?oS:bS; A.hw=r.hw; A.y=onRi>=0?onY:bY;
+  return A;
 }
+/* the same, as its own object (callers that keep it) */
+function owNearestRoad(x,z,maxD,hy){ const a=onrCore(x,z,maxD,hy); return a?{r:a.r,ri:a.ri,i:a.i,dist:a.dist,side:a.side,hw:a.hw,y:a.y}:null; }
 function owH(x,z){
   const fx=(x-OW.x0)/OW.cell, fz=(z-OW.z0)/OW.cell;
   const a=clamp(Math.floor(fx),0,OW.nx-2), b=clamp(Math.floor(fz),0,OW.nz-2), tx=clamp(fx-a,0,1), tz=clamp(fz-b,0,1);
@@ -3984,7 +4027,7 @@ function owRoadEnds(){
 /* ground under the car: height, slope along it, surface grip */
 /* height of whatever the tyre at (x,z) stands on: asphalt, kerb and sidewalk, or the ground */
 function owSurfY(x,z,hy){
-  const q=owNearestRoad(x,z,14,hy), city=Math.max(Math.abs(x),Math.abs(z))<640;
+  const q=onrCore(x,z,14,hy), city=Math.max(Math.abs(x),Math.abs(z))<640;
   if(q){ const off=q.dist-q.hw;
     if(off<.2) return q.y+(q.r.street?.06:.04);
     if(city) return Math.max(q.y+.20*clamp(off/.35,0,1), off>2.2?owH(x,z):-99);
@@ -4360,8 +4403,9 @@ function spawnTraffic(){
     const col=model==="taxi"?"#f2c200":model==="bus"?["#c8302a","#2a6ad8","#e8e2d0","#2a8a4a"][i%4]:model==="truck"?["#e8e6e0","#3a6a9a","#c86a2a","#2a2a2e"][i%4]
       :PAL[Math.floor(R()*PAL.length)];
     const vt=big?8+R()*3:10+R()*6;
-    OWS.traffic.push({r:r, s:20+R()*(r.T.len-40), dir:dir, lane:r.street&&R()<.5?1:0, v:vt, vt:vt, police:police, stop:0, color:police?"#f4f4f4":col,
-      model:model, L:VEH_LEN[model]||2.1, W:big?1.25:model==="suv"||model==="van"||model==="pickup"?1.0:.93, x:0,z:0,y:0,yaw:0, mode:"drive"});
+    const ln=r.street&&R()<.5?1:0;
+    OWS.traffic.push(mkTraf({r:r, s:20+R()*(r.T.len-40), dir:dir, lane:ln, lf:ln, v:vt, vt:vt, police:police, color:police?"#f4f4f4":col,
+      model:model, L:VEH_LEN[model]||2.1, W:big?1.25:model==="suv"||model==="van"||model==="pickup"?1.0:.93}));
   }
   buildTrafficMeshes();
 }
@@ -4403,15 +4447,43 @@ function startTurn(t,nr,ns,nd,nl,uturn){
   const len=Math.hypot(C.x-E.x,C.z-E.z)+Math.hypot(X.x-C.x,X.z-C.z);
   t.turn={E,C,X,len:Math.max(len*.92,4),u:0,nr,ns,nd,nl,y0:t.y,y1:f.y};
 }
-function updateTraffic(dt){
-  const B=G.P;
+/* every traffic car has the same fields from birth, in the same order: the engine then reads and writes them
+   directly instead of through slow generic lookups that box each number (that boxing was ~350 KB of garbage
+   a frame, and its collection a regular hitch) */
+function mkTraf(o){
+  const t={r:null, s:0, dir:1, lane:0, lf:0, v:0, vt:0, police:false, stop:0, color:"#888", model:"sedan", L:2.1, W:.93,
+    x:0, z:0, y:0, yaw:0, mode:"drive", turn:null, jDone:null, hidden:false, held:0, ignore:0, wait:0, cv:0, cd:0,
+    extra:false, bar:null, ry:NaN, px:0, pz:0};
+  for(const k in o) t[k]=o[k];
+  for(const k of ["s","v","vt","stop","L","W","x","z","y","yaw","lf","held","ignore","wait","cv","cd","px","pz"]) t[k]=+t[k]+0;
+  return t;
+}
+/* the nearest car in my path: a small, separate loop so the engine keeps it compiled and it allocates nothing */
+const TAH={queue:false};
+function trafficAhead(t,fx,fz){
+  const L=OWS.traffic, n=L.length, tx=t.x, tz=t.z, tL=t.L, tyaw=t.yaw, ign=(t.ignore||0)>0;
+  let carT=1e9, queue=false;
+  for(let i=0;i<n;i++){ const u=L[i]; if(u===t||u.hidden) continue;
+    const ux=u.x-tx, uz=u.z-tz, ua=ux*fx+uz*fz; if(ua<=0||ua>30+tL+u.L) continue;
+    const ul=Math.abs(ux*fz-uz*fx); if(ul>1.9) continue;
+    const same=Math.cos(u.yaw-tyaw)>.8; if(ign && !same) continue;
+    const v=Math.max(0,(ua-tL-u.L-2.5)*.7); if(v<carT){ carT=v; queue=same; } }
+  TAH.queue=queue; return carT;
+}
+function updateTraffic(dt0){
+  const B=G.P; OWS.tfN=(OWS.tfN||0)+1; let dt=dt0;
   trafficJunctions();
   if(!OWS.trafInit){ OWS.trafInit=1; for(const t of OWS.traffic) if(!t.police) trafficRespawn(t,25,340); else { t.lane=0; t.turn=null; } }
   let budget=3;
   for(const t of OWS.traffic){ if(budget<=0) break; if(t.mode==="chase"||t.hidden||t.police) continue;
     if(Math.hypot(t.x-B.x,t.z-B.z)>420 && trafficRespawn(t,150,380)) budget--; }
+  let ti=0;
   for(const t of OWS.traffic){
+    ti++;
     if(t.mode==="chase"||t.hidden) continue;
+    // far from the player (out of sight in the haze): thought about every other frame with twice the step, half the cost
+    { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>220*220 && !t.police;
+      if(far){ if((OWS.tfN+ti)&1) continue; dt=dt0*2; } else dt=dt0; }
     if(t.lane===undefined||t.lane>1) t.lane=0;
     const T=t.r.T;
     let tgt=t.vt;
@@ -4426,12 +4498,7 @@ function updateTraffic(dt){
         if(clear){ t.lane=nl; t.held=0; } } } else t.held=0;
     if(t.lf===undefined) t.lf=t.lane; t.lf+=clamp(t.lane-t.lf,-.55*dt,.55*dt);
     // any car ahead in my path (same lane, or crossing in front); a stand-off that lasts gets broken by one of them creeping on
-    let carT=1e9, queue=false;
-    for(const u of OWS.traffic){ if(u===t||u.hidden) continue;
-      const ux=u.x-t.x, uz=u.z-t.z, ua=ux*fx+uz*fz; if(ua<=0||ua>30+t.L+u.L) continue;
-      const ul=Math.abs(ux*fz-uz*fx); if(ul>1.9) continue;
-      const same=Math.cos(u.yaw-t.yaw)>.8; if(t.ignore>0 && !same) continue;
-      const v=Math.max(0,(ua-t.L-u.L-2.5)*.7); if(v<carT){ carT=v; queue=same; } }
+    const carT=trafficAhead(t,fx,fz), queue=TAH.queue;
     t.ignore=Math.max(0,(t.ignore||0)-dt);
     if(carT<.6 && t.v<.3 && !queue){ t.wait=(t.wait||0)+dt; if(t.wait>5+((t.vt*7)%3)){ t.ignore=2.2; t.wait=0; } } else t.wait=0;
     tgt=Math.min(tgt,carT);
@@ -4542,7 +4609,7 @@ function spawnChasers(n,behind){
     const x=B.x+Math.sin(a)*r, z=B.z+Math.cos(a)*r;
     const q=owNearestRoad(x,z,300); let px=x,pz=z;
     if(q){ px=q.r.T.x[q.i]; pz=q.r.T.z[q.i]; }
-    OWS.traffic.push({r:null, police:true, mode:"chase", x:px, z:pz, y:owH(px,pz), yaw:Math.atan2(B.x-px,B.z-pz), v:20, cv:20, extra:true, stop:0});
+    OWS.traffic.push(mkTraf({r:null, police:true, mode:"chase", x:px, z:pz, y:owH(px,pz), yaw:Math.atan2(B.x-px,B.z-pz), v:20, cv:20, extra:true}));
   }
   buildTrafficMeshes();
 }
@@ -5414,7 +5481,7 @@ function renderOW(dt){
   // traffic and police
   if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m) return;
     m.visible=!t.hidden; m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
-    if(t.ry===undefined||Math.hypot(t.x-(t.px||t.x),t.z-(t.pz||t.z))>4) t.ry=t.yaw;              // smooth heading (snap after a respawn)
+    if(t.ry===undefined||t.ry!==t.ry||Math.hypot(t.x-(t.px||t.x),t.z-(t.pz||t.z))>4) t.ry=t.yaw;              // smooth heading (snap after a respawn)
     let dy=t.yaw-t.ry; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; t.ry+=dy*Math.min(1,dt*12); t.px=t.x; t.pz=t.z;
     m.rotation.set(0,-t.ry,0);
     if(t.bar){ const on=OWS.heat>0 && t.mode==="chase"; const ph=(W3.clock*6|0)%2;
@@ -6670,6 +6737,26 @@ function netStatus(t){ NET.status=t; const e=document.getElementById("netStatus"
 function netMyInfo(){ return {name:(document.getElementById("netName").value||"Jucător").slice(0,16), car:+document.getElementById("netCar").value||0}; }
 function netSendAll(m,except){ for(const c of NET.conns) if(c.open && c!==except) try{ c.send(m); }catch(e){} }
 function netSend(m){ if(NET.host) netSendAll(m); else if(NET.hostConn&&NET.hostConn.open) try{ NET.hostConn.send(m); }catch(e){} }
+/* the host's clock is the race clock: guests learn their offset from pings, so every state carries the moment
+   it was true and the receiver knows exactly how old it is */
+function netNow(){ return performance.now()+(NET.host?0:(NET.off||0)); }
+/* car states go over a second, unordered channel that never resends: a lost state is simply replaced by the next
+   one 33 ms later, instead of everything behind it waiting for the resend (that wait was most of the lag) */
+function netFast(conn){
+  if(conn.fast!==undefined) return; conn.fast=null;
+  try{ const pc=conn.peerConnection; if(!pc||!pc.createDataChannel) return;
+    const ch=pc.createDataChannel("apex-st",{negotiated:true,id:77,ordered:false,maxRetransmits:0});
+    ch.onopen=()=>{ conn.fast=ch; }; ch.onclose=()=>{ conn.fast=null; };
+    ch.onmessage=e=>{ let m; try{ m=JSON.parse(e.data); }catch(_){ return; } netOnData(m,conn); };
+  }catch(e){ conn.fast=null; }
+}
+function netSendFast(c,m,txt){ if(c.fast&&c.fast.readyState==="open"){ try{ c.fast.send(txt||JSON.stringify(m)); return; }catch(e){} } if(c.open) try{ c.send(m); }catch(e){} }
+function netSendStateAll(m,except){ const txt=JSON.stringify(m); for(const c of NET.conns) if(c!==except) netSendFast(c,m,txt); }
+function netPing(){
+  if(!NET.on) return; const tm=performance.now();
+  if(NET.host){ for(const c of NET.conns) if(c.open) try{ c.send({t:"pi",tm:tm}); }catch(e){} }
+  else if(NET.hostConn&&NET.hostConn.open) try{ NET.hostConn.send({t:"pi",tm:tm}); }catch(e){}
+}
 
 /* ---------- lobby screen (built here so the page HTML stays as it is) ---------- */
 function netBuildUI(){
@@ -6721,7 +6808,7 @@ function escapeHTML(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":
 
 /* ---------- host ---------- */
 function netHostStart(){
-  netLeave(); NET.on=true; NET.host=true; NET.me="H"; NET.code=netCode();
+  netLeave(); NET.on=true; NET.host=true; NET.me="H"; NET.code=netCode(); NET.pingT=setInterval(netPing,1000);
   netStatus(T_("Se creează sesiunea…"));
   const peer=new Peer(NET_PREFIX+NET.code.toLowerCase()); NET.peer=peer;
   peer.on("open",()=>{ NET.players=[Object.assign({id:"H"},netMyInfo())]; netShowLobby(); netStatus(T_("Dă-le prietenilor codul. Când au intrat, alege traseul și pornește cursa.")); });
@@ -6729,7 +6816,7 @@ function netHostStart(){
   peer.on("connection",conn=>{
     if(NET.players.length>=6){ conn.on("open",()=>{ conn.send({t:"full"}); setTimeout(()=>conn.close(),300); }); return; }
     conn.on("open",()=>{ NET.conns.push(conn); const used=new Set(NET.players.map(p=>p.id)); let k=2; while(used.has("P"+k)) k++; conn.pid="P"+k;
-      conn.send({t:"welcome",id:conn.pid}); });
+      conn.send({t:"welcome",id:conn.pid}); netFast(conn); });
     conn.on("data",m=>netOnData(m,conn));
     conn.on("close",()=>netDrop(conn));
     conn.on("error",()=>netDrop(conn));
@@ -6749,12 +6836,12 @@ function netHostRace(){
 
 /* ---------- guest ---------- */
 function netJoin(code){
-  netLeave(); NET.on=true; NET.host=false; NET.code=code;
+  netLeave(); NET.on=true; NET.host=false; NET.code=code; NET.off=0; NET.bestRtt=1e9; NET.pingT=setInterval(netPing,700);
   netStatus(T_("Se conectează…"));
   const peer=new Peer(); NET.peer=peer;
   peer.on("open",()=>{ const conn=peer.connect(NET_PREFIX+code.toLowerCase(),{serialization:"json"}); NET.hostConn=conn;
     const to=setTimeout(()=>{ if(!conn.open) netStatus(T_("Nu găsesc sesiunea. Verifică codul.")); },9000);
-    conn.on("open",()=>{ clearTimeout(to); netStatus(T_("Conectat. Așteaptă ca gazda să pornească cursa.")); });
+    conn.on("open",()=>{ clearTimeout(to); netFast(conn); netStatus(T_("Conectat. Așteaptă ca gazda să pornească cursa.")); });
     conn.on("data",m=>netOnData(m,conn));
     conn.on("close",()=>{ netStatus(T_("Gazda a închis sesiunea.")); netEndOnline(); });
   });
@@ -6768,10 +6855,18 @@ function netHello(){ if(!NET.on) return;
 /* ---------- messages ---------- */
 function netOnData(m,conn){
   if(!m||!m.t) return;
+  if(m.t==="pi"){ try{ conn.send({t:"po",tm:m.tm,ht:performance.now()}); }catch(e){} return; }
+  if(m.t==="po"){ const now=performance.now(), rtt=now-m.tm; conn.rtt=conn.rtt?conn.rtt*.7+rtt*.3:rtt;
+    if(!NET.host){ NET.rtt=conn.rtt;
+      // the sample with the shortest round trip gives the truest offset; it is slowly forgotten so a drift is followed
+      NET.bestRtt=Math.min(NET.bestRtt*1.02+1,1e9);
+      if(rtt<=NET.bestRtt){ NET.bestRtt=rtt; const off=m.ht+rtt/2-now; NET.off=NET.offSet?NET.off*.6+off*.4:off; NET.offSet=1; } }
+    return; }
   if(NET.host){
     if(m.t==="hello"){ const p=Object.assign({},m.p,{id:conn.pid}); const i=NET.players.findIndex(q=>q.id===conn.pid);
       if(i<0){ NET.players.push(p); netStatus(escapeHTML(p.name)+" "+T_("a intrat.")); } else NET.players[i]=p; netLobbySync(); return; }
-    if(m.t==="st"||m.t==="fin"){ m.id=conn.pid; netSendAll(m,conn); netOnState(m); return; }
+    if(m.t==="st"){ m.id=conn.pid; m.lat=conn.rtt?conn.rtt/2:0; netSendStateAll(m,conn); netOnState(m); return; }
+    if(m.t==="fin"){ m.id=conn.pid; netSendAll(m,conn); netOnState(m); return; }
     return;
   }
   if(m.t==="welcome"){ NET.me=m.id; netHello(); return; }
@@ -6790,7 +6885,7 @@ function netBeginRace(m){
   G.raceType="online"; G.season=null; G.track=TRACKS[m.track]; G.laps=m.laps; G.car=CARS[me.car]||CARS[0];
   NET.remote={};
   startRace();
-  if(!NET.sendT) NET.sendT=setInterval(netTick,66);
+  if(!NET.sendT) NET.sendT=setInterval(netTick,33);
 }
 /* the other players, as entries in G.cars flagged remote: drawn, collided with and ranked like rivals */
 function netRemoteCars(T){
@@ -6813,31 +6908,64 @@ function netGrid(T,k){
 function netTick(){
   if(!NET.on || G.raceType!=="online" || G.mode!=="race" && G.mode!=="paused" && !G.finished) return;
   const B=G.P; if(!B) return;
-  netSend({t:"st",id:NET.me,x:+B.x.toFixed(2),z:+B.z.toFixed(2),y:+(B.ry!==undefined?B.ry:B.y).toFixed(2),yaw:+B.yaw.toFixed(3),
+  const now=performance.now(), L=NET.last;
+  if(L && now-L.t>5 && now-L.t<300){ const k=(now-L.t)/1000; let dy=B.yaw-L.yaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI;
+    const vx=(B.x-L.x)/k, vz=(B.z-L.z)/k, yr=dy/k, a=.5;
+    NET.vx=NET.vx===undefined?vx:NET.vx*(1-a)+vx*a; NET.vz=NET.vz===undefined?vz:NET.vz*(1-a)+vz*a; NET.yr=NET.yr===undefined?yr:NET.yr*(1-a)+yr*a; }
+  else { NET.vx=0; NET.vz=0; NET.yr=0; }
+  NET.last={t:now,x:B.x,z:B.z,yaw:B.yaw};
+  const m={t:"st",id:NET.me,tm:Math.round(netNow()),vx:+NET.vx.toFixed(2),vz:+NET.vz.toFixed(2),yr:+NET.yr.toFixed(3),x:+B.x.toFixed(2),z:+B.z.toFixed(2),y:+(B.ry!==undefined?B.ry:B.y).toFixed(2),yaw:+B.yaw.toFixed(3),
     p:+(B.pitch||0).toFixed(3),r:+(B.roll||0).toFixed(3),g:+(Math.tan(B.gA||0)).toFixed(3),b:+(B.bA||0).toFixed(3),
     u:+B.u.toFixed(2),st:+(B.delta||0).toFixed(3),w:+(B.wheelRot||0).toFixed(2),s:+(B.s||0).toFixed(1),
-    tot:+playerTotal().toFixed(1),lap:G.lap,done:G.finished,time:G.finished?G.raceTime:null,brk:!!(key.dn||key.hb)});
+    tot:+playerTotal().toFixed(1),lap:G.lap,done:G.finished,time:G.finished?G.raceTime:null,brk:!!(key.dn||key.hb)};
+  if(NET.host) netSendStateAll(m); else if(NET.hostConn) netSendFast(NET.hostConn,m);
 }
 function netOnState(m){
   const c=G.cars&&G.cars.find(c=>c.remote&&c.pid===m.id); if(!c) return;
-  m.at=performance.now(); c.buf.push(m); if(c.buf.length>8) c.buf.shift();
+  if(m.t==="st"){
+    const last=c.buf[c.buf.length-1];
+    if(last && m.tm!==undefined && last.tm!==undefined && m.tm<=last.tm) return;          // arrived late, a newer one is already here
+    m.at=performance.now();
+    if(last && c.cx!==undefined){                       // where we were drawing it vs where the new state says: blend the jump away
+      const P=netPredict(m,netNow()); const ex=c.cx-P.x, ez=c.cz-P.z;
+      if(ex*ex+ez*ez<64){ c.ox=ex; c.oz=ez; let ey=c.cyaw-P.yaw; while(ey>Math.PI) ey-=2*Math.PI; while(ey<-Math.PI) ey+=2*Math.PI; c.oyaw=ey; }
+      else { c.ox=0; c.oz=0; c.oyaw=0; } }
+    c.buf.push(m); if(c.buf.length>8) c.buf.shift();
+  }
   c.total=m.tot; c.lap=m.lap; c.s=m.s; c.v=Math.abs(m.u);
   if(m.done && !c.done){ c.done=true; c.time=m.time; }
 }
 function netRemoteLeft(id){ const c=G.cars&&G.cars.find(c=>c.remote&&c.pid===id); if(c){ c.left=true; c.x=1e6; c.z=1e6; } }
-/* drawn 120 ms in the past, between the two states around that moment: smooth whatever the network does */
+/* where a state says the car is at time t (race clock): it keeps its speed and its rate of turn along an arc */
+function netPredict(m,t){
+  if(m.tm===undefined) return {x:m.x,z:m.z,yaw:m.yaw};
+  const k=clamp((t-m.tm)/1000,0,.35), vx=m.vx||0, vz=m.vz||0, yr=m.yr||0, a=yr*k;
+  let px, pz;
+  if(Math.abs(a)<1e-3){ px=vx*k; pz=vz*k; }
+  else { const sn=Math.sin(a), cs=Math.cos(a), f=1/yr;          // velocity rotating at yr (yaw grows clockwise seen from above: x=sin, z=cos)
+    px=f*(vx*sn+vz*(1-cs)); pz=f*(vz*sn-vx*(1-cs)); }
+  return {x:m.x+px, z:m.z+pz, yaw:m.yaw+a};
+}
+/* drawn where it is NOW, not where it was: the newest state is carried forward by its age (dead reckoning),
+   and the small jump each fresh state causes is blended away over a tenth of a second */
 function netPose(c,T){
   const b=c.buf; if(!b.length||c.left) return;
-  const t=performance.now()-120; let a=b[0], z=b[b.length-1];
-  for(let i=0;i<b.length-1;i++) if(b[i].at<=t && b[i+1].at>=t){ a=b[i]; z=b[i+1]; break; }
-  const k=z.at>a.at?clamp((t-a.at)/(z.at-a.at),0,1.2):1;
-  let dy=z.yaw-a.yaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI;
-  c.x=a.x+(z.x-a.x)*k; c.z=a.z+(z.z-a.z)*k; c.y=a.y+(z.y-a.y)*k; c.yaw=a.yaw+dy*k;
-  c.pitch=z.p; c.roll=z.r; c.wheelRot=z.w; c.steer=z.st; c.gradeN=z.g; c.bankN=z.b; c.brk=z.brk;
+  const z=b[b.length-1], now=performance.now(), dt=c.pt?Math.min(.1,(now-c.pt)/1000):0; c.pt=now;
+  const P=netPredict(z,netNow());
+  const dec=Math.exp(-dt/.11); c.ox=(c.ox||0)*dec; c.oz=(c.oz||0)*dec; c.oyaw=(c.oyaw||0)*dec;
+  c.cx=P.x+c.ox; c.cz=P.z+c.oz; c.cyaw=P.yaw+c.oyaw;
+  c.x=c.cx; c.z=c.cz; c.yaw=c.cyaw;
+  const age=clamp((netNow()-(z.tm||netNow()))/1000,0,.35); c.y=z.y+(z.g||0)*Math.hypot(z.vx||0,z.vz||0)*age*.5;
+  c.pitch=z.p; c.roll=z.r; c.wheelRot=z.w+(z.u||0)/.33*age; c.steer=z.st; c.gradeN=z.g; c.bankN=z.b; c.brk=z.brk;
   const f=frameAt(T,c.s); c.idx=f.i; c.d=(c.x-f.x)*f.nx+(c.z-f.z)*f.nz;
 }
+/* the round trip shown in the corner during an online race */
+function netPingText(){ if(!NET.on) return "";
+  if(NET.host){ const r=NET.conns.map(c=>c.rtt||0).filter(x=>x>0); return r.length?"Ping "+Math.round(Math.max(...r))+" ms":""; }
+  return NET.rtt?"Ping "+Math.round(NET.rtt)+" ms":""; }
 function netLeave(){
   if(NET.sendT){ clearInterval(NET.sendT); NET.sendT=null; }
+  if(NET.pingT){ clearInterval(NET.pingT); NET.pingT=null; } NET.last=null; NET.vx=NET.vz=NET.yr=undefined; NET.rtt=0; NET.offSet=0;
   try{ for(const c of NET.conns) c.close(); if(NET.hostConn) NET.hostConn.close(); if(NET.peer) NET.peer.destroy(); }catch(e){}
   NET.on=false; NET.host=false; NET.peer=null; NET.conns=[]; NET.hostConn=null; NET.me=null; NET.players=[];
   const l=document.getElementById("netLobby"); if(l) l.style.display="none";
@@ -6847,6 +6975,11 @@ function netEndOnline(){ if(G.raceType==="online" && G.mode==="race"){ /* keep r
 /* hooks into the race code */
 (function(){
   netBuildUI();
+  const dh=drawHUD; drawHUD=function(){ const r=dh.apply(this,arguments);
+    if(G.raceType==="online"){ const t=netPingText(); if(t){ const rt=NET.host?Math.max(0,...NET.conns.map(c=>c.rtt||0)):NET.rtt;
+      ctx.save(); ctx.font="600 13px system-ui,sans-serif"; ctx.textAlign="right"; ctx.fillStyle=rt<80?"#8f8":rt<160?"#fd6":"#f77";
+      ctx.fillText(t,CW-14,CH-14); ctx.restore(); } }
+    return r; };
   const rs=$("restartBtn").onclick; $("restartBtn").onclick=function(){ if(G.raceType==="online") return; return rs&&rs.apply(this,arguments); };
   const rn=$("resNext").onclick;
   $("resNext").onclick=function(){ if(G.raceType==="online"){ showScreen("scOnline"); if(NET.on) netShowLobby(); return; } return rn&&rn.apply(this,arguments); };
@@ -11346,13 +11479,30 @@ async function glbOnFile(){
     W3.menuCar=null; glbList(); glbStatus(T_("Model încărcat. Dacă merge cu spatele, apasă „Întoarce (față/spate)”."));
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
 }
+/* many exported cars bring their own baked shadow: a flat card under the body, black with a soft alpha. Here that
+   card would fight the game's ground and its own contact shadow (hard black wedges by the wheels), so it goes */
+function glbDropGroundPlanes(scene){
+  scene.updateMatrixWorld(true);
+  const all=new THREE.Box3().setFromObject(scene), S=all.getSize(new THREE.Vector3()), L=Math.max(S.x,S.z,.01), H=Math.max(S.y,.01);
+  const NAME=/shadow|(^|[_\s.-])ao([_\s.-]|$)|ambient.?occ|ground|floor|plane|umbra|contact/i, drop=[];
+  scene.traverse(o=>{ if(!o.isMesh) return;
+    const bb=new THREE.Box3().setFromObject(o), z=bb.getSize(new THREE.Vector3());
+    const flat=z.y<H*.012, low=bb.min.y-all.min.y<H*.025, wide=Math.max(z.x,z.z)>L*.5 && Math.min(z.x,z.z)>Math.min(S.x,S.z)*.5;
+    const ms=Array.isArray(o.material)?o.material:[o.material];
+    const dark=ms.some(m=>m&&(m.transparent||m.alphaMap||(m.map&&m.color&&m.color.r+m.color.g+m.color.b<.5)||(m.color&&m.color.r+m.color.g+m.color.b<.15)));
+    if(flat&&low&&(wide||NAME.test((o.name||"")+" "+ms.map(m=>m&&m.name||"").join(" "))) && (dark||NAME.test(o.name||""))) drop.push(o); });
+  for(const o of drop) if(o.parent) o.parent.remove(o);
+  return drop.length;
+}
 function glbCacheScene(type,scene){
   // exported models often have panels facing inwards (they only show from one side): draw both sides,
   // and let every material take the scene's reflections
   scene.traverse(o=>{ if(!o.isMesh) return; for(const m of (Array.isArray(o.material)?o.material:[o.material])){ if(!m) continue;
     m.side=THREE.DoubleSide; if("envMapIntensity" in m) m.envMapIntensity=1.1;
     if(m.transparent && m.opacity>.97 && !m.map && !m.alphaMap) m.transparent=false;    // opaque parts wrongly flagged as see-through
+    m.shadowSide=THREE.FrontSide;                       // both sides drawn, but only one casts: no shadow acne from inward panels
     m.needsUpdate=true; } });
+  glbDropGroundPlanes(scene);
   scene.updateMatrixWorld(true); const s=new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3());
   const swap=s.x>s.z;                                  // the long side across the model: turn it a quarter first
   // which end is the front? the rear lamps, the headlamps, the exhaust and the number plate tell, when they are named
