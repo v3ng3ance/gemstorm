@@ -748,7 +748,7 @@ const GEARTOP=[.24,.38,.52,.67,.83,1.00];
 const ASSIST=[.10,.04,0];              // grip help by difficulty (Legend is raw)
 const SURF={tarmac:1.32,coast:1.32,night:1.28,mountain:1.32,desert:1.02,forest:.98,snow:.70,mud:.82};
 const RALLYPAD=220;      // rally stages finish this far before the road ends, so there is room to stop
-const OWH={lock:1.6,rlim:1.15,gain:1,grip:1.05,catchK:1,rlim2:1.55,yawK:12,latK:.85,slipK:9};   // open-world handling
+const OWH={lock:1.6,rlim:1.15,gain:1,grip:1.05,catchK:1,rlim2:1.05,yawK:12,latK:.85,slipK:9};   // open-world handling
 const OFFMU={grass:1.0,sand:.88,snow:.66};
 const RUNOFF={cluj:16,riviera:7,eiger:6,neon:2.6,dakar:22,pine:16,snow:20,mud:16,lago:20,hakone:8,costa:9,transfag:6,outback:22,ardennes:14};
 
@@ -845,7 +845,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // Pro/Legend: full lock on the key is the lock the front tyres can use, not more: holding the key turns as hard
   // as the grip allows instead of scrubbing the front past its peak (the assisted levels keep their quicker rack)
   let dmax=SIM ? Math.min(.62,(C.a+C.b)*mu*GRAV*.95/Math.max(au*au,1)+lerp(.07,.035,clamp(au/40,0,1)))*(.9+.1*C.hand)
-               : Math.min(.66,steerLock(C,mu,au)*OWH.lock*((G.level===2&&!G.ow)?lerp(1,.72,clamp((au-35)/25,0,1)):1));   // Pro: the Amateur rack, a touch calmer above ~130 km/h
+               : Math.min(.66,steerLock(C,mu,au)*(G.ow?lerp(OWH.lock,1.0,clamp((au-4)/6,0,1)):1)*((G.level===2&&!G.ow)?lerp(1,.72,clamp((au-35)/25,0,1)):1));   // the city's extra lock is for junctions at low speed; above ~55 km/h the rack is the circuit one   // Pro: the Amateur rack, a touch calmer above ~130 km/h
   if(G.level>=2 && au>3){                                      // a real rack has the lock to catch the slide: opposite lock grows with the body slip
     const beta=Math.atan2(B.w,Math.max(Math.abs(u),.1));
     // the key toward the slide asks for opposite lock up to lining the front wheels up with where the nose is going,
@@ -957,7 +957,8 @@ function stepCar(B,C,inp,dt,T,theme){
   // Pro: how far into a slide the car is. The aids fade out smoothly as the slide grows (0 = gripping, 1 = ~20 degrees),
   // so a slide you start with the handbrake or the throttle is yours to steer and hold, with no sudden snap back
   const betaS=betaD, dBeta=betaS-(B.betaS0||0); B.betaS0=betaS;
-  const SF = G.level===2 ? Math.max(inp.brk>0?0:clamp((Math.abs(betaS)-.05)/.30,0,1), B.hbT>0?.65:0) : 0;   // on the footbrake the aids stay on: braking into a corner never turns into a slide   // a handbrake pull also tells the aids to step back
+  // only a tail-out slide (rear tyres sliding more than the fronts) counts: a car pushing wide on too much lock keeps every aid
+  const SF = G.level===2 ? Math.max((inp.brk>0||!(B.ovs>.03))?0:clamp((Math.abs(betaS)-.13)/.30,0,1), B.hbT>0?.65:0) : 0;   // on the footbrake the aids stay on: braking into a corner never turns into a slide   // a handbrake pull also tells the aids to step back
   if(G.level===2 && !G.driftMode && au>4 && Math.abs(betaS)>.38 && betaS*dBeta>0)   // spin guard: past ~26 degrees and still opening, the rotation is damped
     Mz -= B.r*Iz*9*clamp((Math.abs(betaS)-.38)/.25,0,1);
   if(au>4 && !SIM && SF<1){
@@ -966,7 +967,7 @@ function stepCar(B,C,inp,dt,T,theme){
     const err=B.r-rRef;
     const over = Math.abs(B.r)>Math.abs(rRef) && Math.sign(B.r)===Math.sign(rRef||B.r);
     if(over || Math.sign(B.r)!==Math.sign(rRef)){
-      const ed=G.level===2?1:G.diff;                              // Pro: Amateur grip, but the stability control lets a deliberate slide start
+      const ed=(G.level===2&&(B.hbT>0||DRIFT||SF>.3))?1:G.diff;                              // Pro: Amateur grip, but the stability control lets a deliberate slide start
       const tol=[.03,.08,.16][ed]+(G.driftMode?.22:0);
       if(Math.abs(err)>tol && !(G.driftMode&&hb)) Mz -= (DRIFT?0:1-.6*SF)*(err-Math.sign(err)*tol)*Iz*[14,8,5][ed]*(G.driftMode?.35:1)*(G.ow&&!G.driftMode?OWH.catchK:1);   // catch the slide
     } else {
@@ -979,7 +980,7 @@ function stepCar(B,C,inp,dt,T,theme){
     const beta=Math.atan2(B.w,au), rLm=mu*GRAV/au, rRef=clamp(u*Math.tan(B.delta)/L,-rLm,rLm), err=B.r-rRef;
     if(Math.abs(beta)>.06 && Math.sign(err)===Math.sign(B.r||err)) Mz-=err*Iz*14*inp.brk;
   }
-  B.dbg=[Fyf,Fyr,Mz,af,ar,Fxr,Fxf,Fzf,Fzr,mu];
+  B.dbg=[Fyf,Fyr,Mz,af,ar,Fxr,Fxf,Fzf,Fzr,mu]; B.ovs=Math.abs(ar)-Math.abs(af);
   B.ax = Fx/m; B.ay = Fy/m;
   B.u += (B.ax + B.w*B.r)*dt;
   B.w += (B.ay - u*B.r)*dt;
@@ -2336,7 +2337,7 @@ function addGrassTufts(S,pts,tint){
   for(let kind=0;kind<3;kind++){
     const sub=pts.filter(o=>(o.k===undefined?0:o.k)===kind); if(!sub.length) continue;
     const grp=instanced(grassTuftGeo(kind),mat,sub,(o,ob,col)=>{ ob.position.set(o.x,o.y-.04,-o.z); ob.rotation.set(0,o.r,0);
-      const tall=kind===0?1:kind===1?.65:.9; ob.scale.set(o.s,o.s*tall*(.75+o.v*.7),o.s);
+      const tall=kind===0?1:kind===1?.65:.9; ob.scale.set(o.s,o.s*tall*(.75+o.v*.7)*.45,o.s);   // verge grass is ankle-to-knee high (10-40 cm), not a hedge that swallows the wheels
       col.copy(c).lerp(o.v<.3?dry:lush,Math.abs(o.v-.5)*.8).multiplyScalar(.92+o.v*.3); },null,120);
     grp.castShadow=false; S.add(grp); }
   for(let i=t0;i<W3.tiles.length;i++){ W3.tiles[i].far=COARSE?75:170; W3.tiles[i].hi.receiveShadow=true; }
@@ -3841,7 +3842,12 @@ function buildOWData(){
         for(let b=b0;b<=b1;b++){ const dz=OW.z0+b*CELL-T.z[i], d=Math.sqrt(dx*dx+dz*dz)-r.hw, k=a*OW.nz+b;
           if(d<OW.road[k]){ OW.road[k]=d; ry[k]=T.y[i]; rw[k]=r.hw; rs[k]=r.street?1:0; } } } } }
   for(let k=0;k<N;k++){
-    const d=OW.road[k]; if(d>RAD) continue;
+    const d=OW.road[k];
+    if(d>RAD){ // deep inside a city block (the middle of a park): the ground follows the city's own lie of the land,
+      // not the bare sea-level plain under it, which left a crater full of water in the middle of every park
+      const ax=Math.floor(k/OW.nz), bz=k%OW.nz, wx=OW.x0+ax*CELL, wz=OW.z0+bz*CELL;
+      if(Math.max(Math.abs(wx),Math.abs(wz))<612) OW.h[k]=Math.max(OW.h[k],cityElev(wx,wz)+.18);
+      continue; }
     let h=OW.h[k];
     // a flat shoulder at least one grid cell wide, so a steep hillside can't poke over the road edge
     const sh=rs[k]?5:CELL+4;
@@ -4687,6 +4693,21 @@ function styleBuilding(b){
   else if(b.style==="modern"||b.style==="tile"||b.style==="block"){ if(r<.45 && big) b.bays=1; if(r>.8) b.attic=1; }
   if(b.tower){ const s=Math.min(b.w,b.d)*.42; b.tower={s:s, cx:(r2<.5?-1:1), cz:(r<.9?-1:1), top:b.y+b.h+FH*(1+((v*7)%1)*1.2)}; }
   if(b.bays && b.h<FH*3+4.4) b.bays=0;
+  // fewer plain boxes: round, chamfered and tapering towers over a box podium, pitched roofs on the low brick houses
+  const r3=(v*313.9)%1;
+  if(b.style==="glass") b.shape = r3<.30?"round" : r3<.55?"cham" : r3<.75?"taper" : null;
+  else if(b.style==="modern" && r3>.45 && big) b.shape="cham";
+  else if(b.style==="office" && b.h<=34 && r3>.55 && big) b.shape="cham";
+  else if(b.style==="block" && r3>.6 && big) b.shape="cham";
+  if(b.shape){ b.bays=0; b.tower=0; b.attic=0; b.split=0; }
+  if(b.style==="brick" && !b.split && b.h<21 && r3<.55) b.pitched=1;
+}
+/* the outline of a shaped building at a given inset (s: 1 = full plot) */
+function shapeOutline(b,s){
+  const cx=b.x, cz=b.z, w=b.w*s, d=b.d*s, P=[];
+  if(b.shape==="round"){ const n=18; for(let i=0;i<n;i++){ const a=-Math.PI/2+i/n*Math.PI*2; P.push([cx+Math.cos(a)*w, cz+Math.sin(a)*d]); } return P; }
+  const ch=Math.min(w,d)*(b.shape==="taper"?.18:.32);
+  return [[cx-w+ch,cz-d],[cx+w-ch,cz-d],[cx+w,cz-d+ch],[cx+w,cz+d-ch],[cx+w-ch,cz+d],[cx-w+ch,cz+d],[cx-w,cz+d-ch],[cx-w,cz-d+ch]];
 }
 function glassTexture(){
   const R=rng(8);
@@ -4766,7 +4787,8 @@ function buildingDetail(list){
     } else {
       // glass towers: a dark plinth and a crown
       box(b.x,yb+2.6,b.z,b.w*2+.6,5.2,b.d*2+.6,0x2b3038);
-      box(b.x,y1+1.6,b.z,b.w*1.2,3.2,b.d*1.2,0x9aa4b0);
+      if(b.shape==='round'){ const cr=new THREE.CylinderGeometry(b.w*.55,b.w*.62,3.2,18); cr.scale(1,1,b.d/b.w); cr.translate(b.x,y1+1.6,-b.z); boxes.push(colorGeo(cr,0x9aa4b0,.04)); }
+      else box(b.x,y1+1.6,b.z,b.w*(b.shape==='taper'?.9:1.2),3.2,b.d*(b.shape==='taper'?.9:1.2),0x9aa4b0);
     }
     if(b.tower){ const t=b.tower, s=t.s, cx=t.cx<0?x0+s-.4:x1-s+.4, cz=t.cz<0?z0+s-.4:z1-s+.4;
       box(cx,t.top+.2,cz,s*2+.6,.4,s*2+.6,0xe4dccb);
@@ -4777,7 +4799,7 @@ function buildingDetail(list){
         for(const sg of [-1,1]) if(along) box(b.x+u,yt+.12,b.z+sg*(b.d+.55),hw*2,.24,1.3,0xd8d4ca); else box(b.x+sg*(b.w+.55),yt+.12,b.z+u,1.3,.24,hw*2,0xd8d4ca); } }
     if(b.attic){ const ya=y1+FACADE[b.style].fh; box(b.x,ya+.18,b.z,b.w*2-1.6,.36,b.d*2-1.6,0xd8d2c4); box(b.x,y1+.2,b.z,b.w*2+.5,.4,b.d*2+.5,0xe0d8c8); }
     if(b.style==="stone" && !b.attic){ box(b.x,y1+.3,b.z,b.w*2+1.0,.6,b.d*2+1.0,0xeadcc0); box(b.x,y1+.95,b.z,b.w*2+.2,.7,b.d*2+.2,0xe2d3b4); }
-    if(b.style==="classic"){
+    if(b.style==="classic" || b.pitched){
       // cornice and a pitched roof along the long side (terracotta or slate)
       box(b.x,y1+.25,b.z,b.w*2+1.0,.5,b.d*2+1.0,0xe8e2d4);
       const rc=[0xa0482e,0x8a3a26,0x4a4e56,0x6a3a2a][Math.floor(b.v*4)], rh=Math.min(6.5,Math.min(b.w,b.d)*.42);
@@ -4798,11 +4820,11 @@ function buildingDetail(list){
       box(sx,b.y+b.h/2,sz,side?3.2:.7,b.h+.6,side?.7:3.2,0xb8b4aa); }
     // parapet
     const pc=0x8a8c90;
-    box(b.x,y1+.45,z0+.2,b.w*2,.9,.4,pc); box(b.x,y1+.45,z1-.2,b.w*2,.9,.4,pc);
-    box(x0+.2,y1+.45,b.z,.4,.9,b.d*2,pc); box(x1-.2,y1+.45,b.z,.4,.9,b.d*2,pc);
+    if(!b.shape){ box(b.x,y1+.45,z0+.2,b.w*2,.9,.4,pc); box(b.x,y1+.45,z1-.2,b.w*2,.9,.4,pc);
+    box(x0+.2,y1+.45,b.z,.4,.9,b.d*2,pc); box(x1-.2,y1+.45,b.z,.4,.9,b.d*2,pc); }
     // roof plant: AC units, a lift room, sometimes a water tank
     const k=R()<.5?1:2;
-    for(let i=0;i<k;i++){ const w=2+R()*3, d=2+R()*3, h=1.2+R()*2; box(b.x+(R()-.5)*(b.w*2-w-2),y1+h/2,b.z+(R()-.5)*(b.d*2-d-2),w,h,d,i?0xb8bcc2:0x6e737a); }
+    for(let i=0;i<k;i++){ const w=2+R()*3, d=2+R()*3, h=1.2+R()*2; box(b.x+(R()-.5)*(b.w*2-w-2)*(b.shape?.45:1),y1+h/2,b.z+(R()-.5)*(b.d*2-d-2)*(b.shape?.45:1),w,h,d,i?0xb8bcc2:0x6e737a); }
     if(R()<.35 && !b.glass){ const c=new THREE.CylinderGeometry(1.6,1.6,3.2,10); c.translate(b.x+b.w*.4,y1+3.4,-(b.z-b.d*.4)); boxes.push(colorGeo(c,0x7a5a3a,.05));
       const l=new THREE.CylinderGeometry(.12,.12,2,5); for(const s of [-1,1]){ const g=l.clone(); g.translate(b.x+b.w*.4+s*1.1,y1+1,-(b.z-b.d*.4)); boxes.push(colorGeo(g,0x333333,0)); } }
   }
@@ -4864,9 +4886,24 @@ function buildingGeometry(list,style){
     face([[x1,y0,z0],[x1,y0,z1],[x1,y1,z1],[x1,y1,z0]],W(z1-z0),v0,v1);
     face([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],0,0,0,true);
   };
+  // a prism between two outlines (same point count, wound like blockOf's faces), with a flat top
+  const prism=(P0,P1,y0,y1,tint,vOff)=>{
+    const v0=vOff/8, v1=v0+Math.max(1,Math.round((y1-y0)/F.fh))/8;
+    for(let i=0;i<P0.length;i++){ const j=(i+1)%P0.length, a=P0[i], bb=P0[j], c=P1[j], e=P1[i];
+      const L=Math.hypot(bb[0]-a[0],bb[1]-a[1]), u1=Math.max(1,Math.round(L/F.cw))/8;
+      for(const q of [[a[0],y0,a[1]],[bb[0],y0,bb[1]],[c[0],y1,c[1]],[e[0],y1,e[1]]]){ pos.push(q[0],q[1],-q[2]); col.push(...tint); }
+      uv.push(0,v0,u1,v0,u1,v1,0,v1); idx.push(n,n+1,n+2,n,n+2,n+3); n+=4; }
+    const base=n; for(const q of P1){ pos.push(q[0],y1,-q[1]); col.push(...tint); uv.push(0,0); n++; }
+    for(let i=1;i<P1.length-1;i++) idx.push(base,base+i,base+i+1);
+  };
   for(const b of list){
     const tint=F.tints[Math.floor(((b.v*7.13)%1)*F.tints.length)], y0=b.y-4, y1=b.y+b.h, x0=b.x-b.w, x1=b.x+b.w, z0=b.z-b.d, z1=b.z+b.d;
     const dk=tint.map(c=>c*.86), fl=n=>Math.round(n/F.fh)%8;
+    if(b.shape){                          // a box podium (shops / lobby) and a shaped tower over it
+      const ys=b.y+(style==="glass"?5.2:4.6); blockOf(x0,x1,z0,z1,y0,ys,tint,0);
+      const P0=shapeOutline(b,b.shape==="round"?.97:1), P1=b.shape==="taper"?shapeOutline(b,.70):P0;
+      prism(P0,P1,ys,y1,tint,fl(ys-b.y)); continue;
+    }
     if(style==="office" && b.h>34){       // setback: the top quarter steps in, sometimes twice
       const yb=b.y+b.h*.72, s=.78;
       blockOf(x0,x1,z0,z1,y0,yb,tint,0);
