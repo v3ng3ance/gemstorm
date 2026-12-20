@@ -1192,6 +1192,7 @@ function mkObj(kind,T,i,d,R){
 
 function resetCars(){
   G.cars=[];
+  if(G.raceType==="online"){ G.cars=netRemoteCars(G.T); return; }   // friends, not AI
   if(G.raceType==="tt" || G.track.rally) return;
   const field = G.season ? G.season.rivals : defaultRivals();
   const T=G.T;
@@ -1226,8 +1227,9 @@ function startRace(){
   const T=G.T;
   G.laps = G.track.rally ? 1 : G.laps;
   const s0 = G.track.rally ? 12 : (T.len-6)%T.len;
-  G.P=newBody(G.car, s0, G.track.rally?0:T.hw*.35, T);
-  G.position=G.P.s; G.prog=G.track.rally?s0:-6; G.speed=0;
+  const ng=G.raceType==="online"?netGrid(T,NET.slot||0):null;
+  G.P=ng?newBody(G.car, ng.s, ng.d, T):newBody(G.car, s0, G.track.rally?0:T.hw*.35, T);
+  G.position=G.P.s; G.prog=ng?ng.prog:(G.track.rally?s0:-6); G.speed=0;
   G.lap=0; G.lapTime=0; G.raceTime=0; G.lastLap=null; G.lapTimes=[];
   G.damage=0; G.finished=false; G.started=false; G.countdown=3.99;
   G.results=null; G.skidT=0; G.gear=0; G.rpm=0; G.shake=0;
@@ -1357,6 +1359,7 @@ function T_(s){ return typeof T==="function"? T(s): s; }
 function updateCars(dt){
   const T=G.T, n=T.n;
   for(const c of G.cars){
+    if(c.remote){ netPose(c,T); continue; }               // another player: placed from what their browser sends
     const i=Math.floor(((c.s%T.len)+T.len)%T.len/STEP)%n;
     let tgt=c.prof[i]*(G.started?1:0);
     if(c.err>0) c.err-=dt; else if(G.started && Math.random()<dt*.05) c.err=rnd(.6,1.8);
@@ -1418,7 +1421,7 @@ function collideCars(B,dt){
         const nx=dx/d, nz=dz/d, pen=rr-d;
         B.x+=nx*pen*.5; B.z+=nz*pen*.5;
         // push the rival sideways along the road, and trade some speed
-        const f=frameAt(G.T,c.s); c.d-= (nx*f.nx+nz*f.nz)*pen*.5;
+        const f=frameAt(G.T,c.s); if(!c.remote) c.d-= (nx*f.nx+nz*f.nz)*pen*.5; else { B.x+=nx*pen*.5; B.z+=nz*pen*.5; }
         let vx=B.u*sy+B.w*cy, vz=B.u*cy-B.w*sy;
         const cvx=c.v*s2, cvz=c.v*c2;
         const rv=(vx-cvx)*nx+(vz-cvz)*nz;
@@ -3322,7 +3325,8 @@ function render3d(dt){
   W3.player.lights.emissiveIntensity=braking?2.6:1;
   // rivals
   G.cars.forEach((c,i)=>{ const m=W3.rivals[i]; if(!m) return;
-    const g2=T.grade[c.idx||0]; poseCar(m,c.x,c.y,c.z,c.yaw,c.pitch,c.roll,0,c.wheelRot,c.steer,g2);
+    const g2=c.remote&&c.gradeN!==undefined?c.gradeN:T.grade[c.idx||0]; poseCar(m,c.x,c.y,c.z,c.yaw,c.pitch,c.roll,0,c.wheelRot,c.steer,g2,c.remote?(c.bankN||0):0);
+    if(c.remote) m.root.visible=!c.left;
     m.lights.emissive.setHex(G.track.theme==="night"?0x700000:0x300000); });
   // camera
   const mode=CAMS[G.cam%CAMS.length];
@@ -6247,7 +6251,7 @@ function buildResults(){
   const rows=[];
   if(G.raceType==="tt"){
     rows.push({name:"Tu",time:G.raceTime,me:true,best:G.best});
-  } else if(G.track.rally){
+  } else if(G.track.rally && G.raceType!=="online"){
     // solo stage: rivals are timed against the layout itself, so a clean run wins
     const ref = G.idealLap || G.raceTime;
     const grip = THEMES[G.track.theme].grip;
@@ -6647,6 +6651,207 @@ $("owPrompt").onclick=()=>{ key.event=true; };
 bindTouch($("tN"),"nitro");
 
 requestAnimationFrame(loop);
+/* ============================================================
+   ONLINE: race with friends. One player creates a session and gets a short code; the others type the code
+   and join. Peer-to-peer over WebRTC (PeerJS, its public signalling server only introduces the browsers),
+   the host relays everything, up to 6 players. Each browser drives its own car; the others' cars are drawn
+   from what they send ~15 times a second, smoothed.
+   ============================================================ */
+const NET={on:false, host:false, peer:null, conns:[], hostConn:null, me:null, players:[], track:0, laps:3,
+           remote:{}, sendT:null, code:"", status:""};
+const NET_PREFIX="apexcircuit-v1-";
+function netLoadLib(cb){
+  if(window.Peer){ cb(); return; }
+  const s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";
+  s.onload=cb; s.onerror=()=>netStatus(T_("Nu pot încărca modulul online. Verifică internetul.")); document.head.appendChild(s);
+}
+function netCode(){ const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s=""; for(let i=0;i<5;i++) s+=A[Math.floor(Math.random()*A.length)]; return s; }
+function netStatus(t){ NET.status=t; const e=document.getElementById("netStatus"); if(e) e.textContent=t; }
+function netMyInfo(){ return {name:(document.getElementById("netName").value||"Jucător").slice(0,16), car:+document.getElementById("netCar").value||0}; }
+function netSendAll(m,except){ for(const c of NET.conns) if(c.open && c!==except) try{ c.send(m); }catch(e){} }
+function netSend(m){ if(NET.host) netSendAll(m); else if(NET.hostConn&&NET.hostConn.open) try{ NET.hostConn.send(m); }catch(e){} }
+
+/* ---------- lobby screen (built here so the page HTML stays as it is) ---------- */
+function netBuildUI(){
+  if(document.getElementById("scOnline")) return;
+  const sc=document.createElement("div"); sc.className="screen"; sc.id="scOnline";
+  const carOpts=CARS.map((c,i)=>`<option value="${i}">${c.name}</option>`).join("");
+  const trOpts=TRACKS.map((t,i)=>`<option value="${i}">${t.name}${t.rally?" ("+T_("raliu")+")":""}</option>`).join("");
+  sc.innerHTML=`<h2>${T_("Online cu prietenii")}</h2><div class="rule"></div>
+   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+    <div class="card" style="cursor:default"><h3>${T_("Tu")}</h3>
+      <p><input id="netName" maxlength="16" placeholder="${T_("Numele tău")}" style="width:100%;padding:8px;background:#0b1a2b;color:#fff;border:1px solid #345;font:inherit"></p>
+      <p><select id="netCar" style="width:100%;padding:8px;background:#0b1a2b;color:#fff;border:1px solid #345;font:inherit">${carOpts}</select></p></div>
+    <div class="card" style="cursor:default" id="netJoinCard"><h3>${T_("Sesiune")}</h3>
+      <p><button class="btn" id="netHostBtn">${T_("Creează sesiune")}</button></p>
+      <p style="display:flex;gap:8px"><input id="netCodeIn" maxlength="5" placeholder="${T_("COD")}" style="width:110px;padding:8px;text-transform:uppercase;letter-spacing:3px;background:#0b1a2b;color:#fff;border:1px solid #345;font:inherit">
+         <button class="btn ghost" id="netJoinBtn">${T_("Intră")}</button></p></div>
+    <div class="card" style="cursor:default;display:none" id="netLobby"><h3>${T_("Cod sesiune")}: <span id="netCodeOut" style="letter-spacing:4px;color:var(--amber)"></span></h3>
+      <p id="netPlayers"></p>
+      <div id="netHostOpts" style="display:none"><p><select id="netTrack" style="width:100%;padding:8px;background:#0b1a2b;color:#fff;border:1px solid #345;font:inherit">${trOpts}</select></p>
+        <p><select id="netLaps" style="padding:8px;background:#0b1a2b;color:#fff;border:1px solid #345;font:inherit">${[1,2,3,5].map(n=>`<option value="${n}" ${n===3?"selected":""}>${n} ${T_("tururi")}</option>`).join("")}</select></p>
+        <p><button class="btn" id="netStartBtn">${T_("Pornește cursa")}</button></p></div></div>
+   </div>
+   <div class="row"><span class="sub" id="netStatus" style="margin:0"></span></div>
+   <div class="row"><button class="btn ghost" id="netBack">${T_("Înapoi")}</button></div>`;
+  document.getElementById("scMenu").parentNode.appendChild(sc);
+  SCREENS.push("scOnline");
+  try{ const s=JSON.parse(localStorage.getItem("apex_net")||"{}"); if(s.name) $("netName").value=s.name; if(s.car!==undefined) $("netCar").value=s.car; }catch(e){}
+  const keep=()=>{ try{ localStorage.setItem("apex_net",JSON.stringify(netMyInfo())); }catch(e){} netHello(); };
+  $("netName").onchange=keep; $("netCar").onchange=keep;
+  $("netHostBtn").onclick=()=>{ keep(); netLoadLib(netHostStart); };
+  $("netJoinBtn").onclick=()=>{ keep(); const c=$("netCodeIn").value.trim().toUpperCase(); if(c.length<4){ netStatus(T_("Scrie codul primit de la prieten.")); return; } netLoadLib(()=>netJoin(c)); };
+  $("netStartBtn").onclick=netHostRace;
+  $("netTrack").onchange=()=>{ NET.track=+$("netTrack").value; netLobbySync(); };
+  $("netLaps").onchange=()=>{ NET.laps=+$("netLaps").value; netLobbySync(); };
+  $("netBack").onclick=()=>{ netLeave(); showScreen("scMenu"); };
+  // the menu card
+  const grid=document.querySelector("#scMenu .grid");
+  const card=document.createElement("div"); card.className="card"; card.innerHTML=`<h3>${T_("Online cu prietenii")}</h3><p>${T_("Creezi o sesiune, le dai prietenilor codul și concurați pe același traseu.")}</p><span class="tag">Multiplayer</span>`;
+  card.onclick=()=>{ audioInit(); showScreen("scOnline"); };
+  grid.insertBefore(card,grid.children[3]||null);
+}
+function netShowLobby(){
+  $("netLobby").style.display=""; $("netCodeOut").textContent=NET.code;
+  $("netHostOpts").style.display=NET.host?"":"none";
+  $("netPlayers").innerHTML=NET.players.map(p=>`<span style="display:block">${p.id===NET.me?"▶ ":""}${escapeHTML(p.name)} · ${escapeHTML(CARS[p.car]?CARS[p.car].name:"?")}${p.id==="H"?" · "+T_("gazdă"):""}</span>`).join("")+
+    (NET.host?"":`<span class="sub" style="display:block;margin-top:6px">${T_("Traseu")}: ${escapeHTML(TRACKS[NET.track].name)} · ${NET.laps} ${T_("tururi")}</span>`);
+}
+function escapeHTML(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+/* ---------- host ---------- */
+function netHostStart(){
+  netLeave(); NET.on=true; NET.host=true; NET.me="H"; NET.code=netCode();
+  netStatus(T_("Se creează sesiunea…"));
+  const peer=new Peer(NET_PREFIX+NET.code.toLowerCase()); NET.peer=peer;
+  peer.on("open",()=>{ NET.players=[Object.assign({id:"H"},netMyInfo())]; netShowLobby(); netStatus(T_("Dă-le prietenilor codul. Când au intrat, alege traseul și pornește cursa.")); });
+  peer.on("error",e=>{ if(e.type==="unavailable-id"){ NET.code=netCode(); netHostStart(); } else netStatus(T_("Eroare de conexiune")+": "+e.type); });
+  peer.on("connection",conn=>{
+    if(NET.players.length>=6){ conn.on("open",()=>{ conn.send({t:"full"}); setTimeout(()=>conn.close(),300); }); return; }
+    conn.on("open",()=>{ NET.conns.push(conn); const used=new Set(NET.players.map(p=>p.id)); let k=2; while(used.has("P"+k)) k++; conn.pid="P"+k;
+      conn.send({t:"welcome",id:conn.pid}); });
+    conn.on("data",m=>netOnData(m,conn));
+    conn.on("close",()=>netDrop(conn));
+    conn.on("error",()=>netDrop(conn));
+  });
+}
+function netDrop(conn){
+  NET.conns=NET.conns.filter(c=>c!==conn);
+  if(conn.pid){ const p=NET.players.find(p=>p.id===conn.pid); NET.players=NET.players.filter(p=>p.id!==conn.pid);
+    netSendAll({t:"left",id:conn.pid}); netRemoteLeft(conn.pid); if(p) netStatus(escapeHTML(p.name)+" "+T_("a ieșit.")); netLobbySync(); }
+}
+function netLobbySync(){ if(!NET.host) return; netSendAll({t:"lobby",players:NET.players,track:NET.track,laps:NET.laps,code:NET.code}); netShowLobby(); }
+function netHostRace(){
+  if(!NET.host) return;
+  const msg={t:"start",track:NET.track,laps:NET.laps,players:NET.players,seed:Date.now()};
+  netSendAll(msg); netBeginRace(msg);
+}
+
+/* ---------- guest ---------- */
+function netJoin(code){
+  netLeave(); NET.on=true; NET.host=false; NET.code=code;
+  netStatus(T_("Se conectează…"));
+  const peer=new Peer(); NET.peer=peer;
+  peer.on("open",()=>{ const conn=peer.connect(NET_PREFIX+code.toLowerCase(),{serialization:"json"}); NET.hostConn=conn;
+    const to=setTimeout(()=>{ if(!conn.open) netStatus(T_("Nu găsesc sesiunea. Verifică codul.")); },9000);
+    conn.on("open",()=>{ clearTimeout(to); netStatus(T_("Conectat. Așteaptă ca gazda să pornească cursa.")); });
+    conn.on("data",m=>netOnData(m,conn));
+    conn.on("close",()=>{ netStatus(T_("Gazda a închis sesiunea.")); netEndOnline(); });
+  });
+  peer.on("error",e=>netStatus(e.type==="peer-unavailable"?T_("Nu găsesc sesiunea. Verifică codul."):T_("Eroare de conexiune")+": "+e.type));
+}
+function netHello(){ if(!NET.on) return;
+  const me=Object.assign({id:NET.me},netMyInfo());
+  if(NET.host){ const p=NET.players.find(p=>p.id==="H"); if(p) Object.assign(p,me); netLobbySync(); }
+  else if(NET.me) netSend({t:"hello",p:me}); }
+
+/* ---------- messages ---------- */
+function netOnData(m,conn){
+  if(!m||!m.t) return;
+  if(NET.host){
+    if(m.t==="hello"){ const p=Object.assign({},m.p,{id:conn.pid}); const i=NET.players.findIndex(q=>q.id===conn.pid);
+      if(i<0){ NET.players.push(p); netStatus(escapeHTML(p.name)+" "+T_("a intrat.")); } else NET.players[i]=p; netLobbySync(); return; }
+    if(m.t==="st"||m.t==="fin"){ m.id=conn.pid; netSendAll(m,conn); netOnState(m); return; }
+    return;
+  }
+  if(m.t==="welcome"){ NET.me=m.id; netHello(); return; }
+  if(m.t==="full"){ netStatus(T_("Sesiunea e plină (6 jucători).")); return; }
+  if(m.t==="lobby"){ NET.players=m.players; NET.track=m.track; NET.laps=m.laps; NET.code=m.code; if(G.mode!=="race") { showScreen("scOnline"); netShowLobby(); } return; }
+  if(m.t==="start"){ netBeginRace(m); return; }
+  if(m.t==="left"){ netRemoteLeft(m.id); return; }
+  if(m.t==="st"||m.t==="fin"){ netOnState(m); return; }
+}
+
+/* ---------- the race ---------- */
+function netBeginRace(m){
+  NET.players=m.players; NET.track=m.track; NET.laps=m.laps;
+  NET.slot=Math.max(0,m.players.findIndex(p=>p.id===NET.me)); NET.count=m.players.length;
+  const me=m.players[NET.slot]||{car:0};
+  G.raceType="online"; G.season=null; G.track=TRACKS[m.track]; G.laps=m.laps; G.car=CARS[me.car]||CARS[0];
+  NET.remote={};
+  startRace();
+  if(!NET.sendT) NET.sendT=setInterval(netTick,66);
+}
+/* the other players, as entries in G.cars flagged remote: drawn, collided with and ranked like rivals */
+function netRemoteCars(T){
+  const out=[];
+  NET.players.forEach((p,k)=>{ if(p.id===NET.me) return; const C=CARS[p.car]||CARS[0];
+    const st=netGrid(T,k);
+    const f=frameAt(T,st.s);
+    out.push({remote:true, pid:p.id, name:p.name, color:C.color, type:C.type, C:C, skill:1, prof:null,
+      s:st.s, d:st.d, v:0, lap:0, total:st.prog, done:false, time:null, err:0, yaw:f.h, dv:0, roll:0, pitch:0, wheelRot:0, steer:0,
+      x:f.x+f.nx*st.d, z:f.z+f.nz*st.d, y:f.y+.03, idx:f.i, buf:[]});
+  });
+  return out;
+}
+/* grid slot k: two abreast, 9 m apart */
+function netGrid(T,k){
+  const row=Math.floor(k/2), side=k%2?-1:1;
+  if(G.track.rally){ const s=12+(Math.ceil(NET.count/2)-1-row)*10; return {s:s, d:side*T.hw*.35, prog:s}; }
+  const s=((T.len-6-row*9)%T.len+T.len)%T.len; return {s:s, d:side*T.hw*.35, prog:-6-row*9};
+}
+function netTick(){
+  if(!NET.on || G.raceType!=="online" || G.mode!=="race" && G.mode!=="paused" && !G.finished) return;
+  const B=G.P; if(!B) return;
+  netSend({t:"st",id:NET.me,x:+B.x.toFixed(2),z:+B.z.toFixed(2),y:+(B.ry!==undefined?B.ry:B.y).toFixed(2),yaw:+B.yaw.toFixed(3),
+    p:+(B.pitch||0).toFixed(3),r:+(B.roll||0).toFixed(3),g:+(Math.tan(B.gA||0)).toFixed(3),b:+(B.bA||0).toFixed(3),
+    u:+B.u.toFixed(2),st:+(B.delta||0).toFixed(3),w:+(B.wheelRot||0).toFixed(2),s:+(B.s||0).toFixed(1),
+    tot:+playerTotal().toFixed(1),lap:G.lap,done:G.finished,time:G.finished?G.raceTime:null,brk:!!(key.dn||key.hb)});
+}
+function netOnState(m){
+  const c=G.cars&&G.cars.find(c=>c.remote&&c.pid===m.id); if(!c) return;
+  m.at=performance.now(); c.buf.push(m); if(c.buf.length>8) c.buf.shift();
+  c.total=m.tot; c.lap=m.lap; c.s=m.s; c.v=Math.abs(m.u);
+  if(m.done && !c.done){ c.done=true; c.time=m.time; }
+}
+function netRemoteLeft(id){ const c=G.cars&&G.cars.find(c=>c.remote&&c.pid===id); if(c){ c.left=true; c.x=1e6; c.z=1e6; } }
+/* drawn 120 ms in the past, between the two states around that moment: smooth whatever the network does */
+function netPose(c,T){
+  const b=c.buf; if(!b.length||c.left) return;
+  const t=performance.now()-120; let a=b[0], z=b[b.length-1];
+  for(let i=0;i<b.length-1;i++) if(b[i].at<=t && b[i+1].at>=t){ a=b[i]; z=b[i+1]; break; }
+  const k=z.at>a.at?clamp((t-a.at)/(z.at-a.at),0,1.2):1;
+  let dy=z.yaw-a.yaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI;
+  c.x=a.x+(z.x-a.x)*k; c.z=a.z+(z.z-a.z)*k; c.y=a.y+(z.y-a.y)*k; c.yaw=a.yaw+dy*k;
+  c.pitch=z.p; c.roll=z.r; c.wheelRot=z.w; c.steer=z.st; c.gradeN=z.g; c.bankN=z.b; c.brk=z.brk;
+  const f=frameAt(T,c.s); c.idx=f.i; c.d=(c.x-f.x)*f.nx+(c.z-f.z)*f.nz;
+}
+function netLeave(){
+  if(NET.sendT){ clearInterval(NET.sendT); NET.sendT=null; }
+  try{ for(const c of NET.conns) c.close(); if(NET.hostConn) NET.hostConn.close(); if(NET.peer) NET.peer.destroy(); }catch(e){}
+  NET.on=false; NET.host=false; NET.peer=null; NET.conns=[]; NET.hostConn=null; NET.me=null; NET.players=[];
+  const l=document.getElementById("netLobby"); if(l) l.style.display="none";
+}
+function netEndOnline(){ if(G.raceType==="online" && G.mode==="race"){ /* keep racing alone */ } NET.on=false; }
+
+/* hooks into the race code */
+(function(){
+  netBuildUI();
+  const rs=$("restartBtn").onclick; $("restartBtn").onclick=function(){ if(G.raceType==="online") return; return rs&&rs.apply(this,arguments); };
+  const rn=$("resNext").onclick;
+  $("resNext").onclick=function(){ if(G.raceType==="online"){ showScreen("scOnline"); if(NET.on) netShowLobby(); return; } return rn&&rn.apply(this,arguments); };
+})();
+
 </script>
 </body>
 </html>
