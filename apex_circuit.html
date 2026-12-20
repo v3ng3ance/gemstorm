@@ -1338,7 +1338,8 @@ function update(dt){
   // stuck or lost: put the car back on the road
   const facing=Math.cos(B.yaw-T.hd[B.idx]);
   if(G.started && !G.finished){
-    if((G.speed<1.2 && (inp.thr>0)) || (facing<-.3 && G.speed<6) || Math.abs(B.d)>T.hw+(RUNOFF[G.track.id]||14)+.5)
+    B.touchT=Math.max(0,(B.touchT||0)-dt);
+    if((G.speed<1.2 && (inp.thr>0) && !(B.touchT>0)) || (facing<-.3 && G.speed<6) || Math.abs(B.d)>T.hw+(RUNOFF[G.track.id]||14)+.5)
       B.stuckT+=dt; else B.stuckT=Math.max(0,B.stuckT-dt*2);
     if(key.reset){ key.reset=false; B.stuckT=9; }
     if(B.stuckT>2.6 && B.resetT<=0){ B.resetT=.9; msg(T_("RESET")); }
@@ -1454,7 +1455,7 @@ function collideCars(B,dt){
     if(c.left) continue;
     const dx0=c.x-B.x, dz0=c.z-B.z; if(dx0*dx0+dz0*dz0>40) continue;
     const H=obbHit(B.x,B.z,B.yaw,c.x,c.z,c.yaw); if(!H) continue;
-    const nx=H.nx, nz=H.nz, pen=H.pen+.005;
+    const nx=H.nx, nz=H.nz, pen=H.pen+.005; B.touchT=.4;
     if(c.remote){ B.x+=nx*pen; B.z+=nz*pen; }
     else { B.x+=nx*pen*.5; B.z+=nz*pen*.5; rivalShift(c,-nx*pen*.5,-nz*pen*.5); }
     // equal masses: trade the closing speed along the contact, a little bounce, the rest lost
@@ -4225,7 +4226,8 @@ function updateOW(dt){
   G.shake=Math.max(0,(G.shake||0)-dt*2.5);
   if(ev) eventProgress(dt,inp); else freeRoam(dt);
   // stuck: back onto the nearest road
-  if(G.speed<1.2 && inp.thr>0 && (!ev||G.started)) B.stuckT+=dt; else B.stuckT=Math.max(0,B.stuckT-dt*2);
+  B.touchT=Math.max(0,(B.touchT||0)-dt);
+  if(G.speed<1.2 && inp.thr>0 && (!ev||G.started) && !(B.touchT>0)) B.stuckT+=dt;   // leaning on another car is not being stuck else B.stuckT=Math.max(0,B.stuckT-dt*2);
   if(key.reset){ key.reset=false; B.stuckT=9; }
   if(B.stuckT>2.6 && B.resetT<=0){ B.resetT=.8; msg(T("RESET")); }
   if(B.resetT>0){ B.resetT-=dt; if(B.resetT<=0) resetToRoad(B); }
@@ -4609,9 +4611,15 @@ function collideTraffic(B){
     // both as rectangles: the shortest way apart. The traffic car runs on its lane (it is put back on it every
     // frame), so the player takes the whole separation; shoving it aside only let it slide back into you
     const H=obbHit(B.x,B.z,B.yaw,t.x,t.z,t.yaw,CAR_HL,CAR_HW,L,Wt); if(!H) continue;
-    const nx=H.nx, nz=H.nz, pen=H.pen+.005;
-    B.x+=nx*pen; B.z+=nz*pen;
+    const nx=H.nx, nz=H.nz, pen=H.pen+.005; B.touchT=.4;
     const sy=Math.sin(B.yaw), cy=Math.cos(B.yaw), s2=Math.sin(t.yaw), c2=Math.cos(t.yaw);
+    // a car can be pushed along its lane (by its share of the masses); across it, and a bus barely, you give way.
+    // Leaning on a stopped car used to hold you dead still until the game reset you
+    const mT0=t.model==="bus"?12000:t.model==="truck"?8000:t.model==="van"||t.model==="suv"?2100:1350;
+    const along0=-(nx*s2+nz*c2), share=t.mode==="chase"||!t.r||t.turn?0:C.m/(C.m+mT0);
+    const push=pen*share*along0;                     // how far it moves forward along its heading
+    if(share>0 && Math.abs(push)>1e-5){ t.s+=push*t.dir; placeOnRoad(t); }
+    const mine=1-share*Math.abs(along0); B.x+=nx*pen*mine; B.z+=nz*pen*mine;
     let vx=B.u*sy+B.w*cy, vz=B.u*cy-B.w*sy;
     const tv=t.mode==="chase"?t.cv:t.v, tvx=s2*tv, tvz=c2*tv;
     const rv=(vx-tvx)*nx+(vz-tvz)*nz;
@@ -11472,10 +11480,10 @@ function glbRedLamps(car,wrap){
   wrap.traverse(o=>{ if(o.isMesh){ box.setFromObject(o).applyMatrix4(inv); all.union(box); } });
   const S=all.getSize(new THREE.Vector3()), out=[], own=new Map(), hsl={};
   wrap.traverse(o=>{ if(!o.isMesh||glbInWheel(o)) return; box.setFromObject(o).applyMatrix4(inv); const c=box.getCenter(new THREE.Vector3());
-    if(c.z<all.max.z-S.z*.2 || c.y<all.min.y+S.y*.25 || c.y>all.min.y+S.y*.85) return;      // the back is +z here
+    if(c.z<all.max.z-S.z*.15 || c.y<all.min.y+S.y*.2 || c.y>all.min.y+S.y*.8) return;      // the back is +z here
     const ms=[].concat(o.material); let changed=false;
     const nm=ms.map(m=>{ if(!m||!m.color||!m.emissive) return m; m.color.getHSL(hsl);
-      const red=(hsl.h<.04||hsl.h>.94) && hsl.s>.45 && hsl.l>.12 && hsl.l<.75; if(!red) return m;
+      const red=(hsl.h<.05||hsl.h>.93) && hsl.s>.3 && hsl.l>.03 && hsl.l<.8; if(!red) return m;
       if(!own.has(m)){ const k=m.clone(); own.set(m,k); out.push(k); } changed=true; return own.get(m); });
     if(changed) o.material=Array.isArray(o.material)?nm:nm[0]; });
   return out;
@@ -11496,17 +11504,19 @@ function glbGlow(car,wrap,hasLamps){
   for(const sx of [-1,1]){
     let hit=null;
     // where the red lenses are, if they were found: their centre, on their surface
-    const mine=[]; for(const o of solid){ if([].concat(o.material).some(m=>red.includes(m))){ const b=new THREE.Box3().setFromObject(o).applyMatrix4(inv), c=b.getCenter(new THREE.Vector3()); if(Math.sign(c.x)===sx||Math.abs(c.x)<.05) mine.push(b); } }
+    const mine=[]; for(const o of meshes){ if([].concat(o.material).some(m=>red.includes(m))){ const b=new THREE.Box3().setFromObject(o).applyMatrix4(inv), c=b.getCenter(new THREE.Vector3()); if(Math.sign(c.x)===sx||Math.abs(c.x)<.05) mine.push(b); } }
     if(mine.length){ const b=mine.reduce((a,q)=>a.union(q),new THREE.Box3()); const c=b.getCenter(new THREE.Vector3()); hit=new THREE.Vector3(c.x,c.y,b.max.z); }
     // otherwise the tail's profile, read from behind at many heights (glass ignored): the lamps sit near the top of
     // the upright back panel, just under where the boot lid or the rear window starts to lean forward
-    if(!hit){ const xs=all.min.x+S.x*(sx<0?.17:.83), prof=[];
-      for(let fy=.22;fy<=.8;fy+=.03){ const o=new THREE.Vector3(xs, all.min.y+S.y*fy, all.max.z+1).applyMatrix4(car.root.matrixWorld);
+    if(!hit){ const xs=all.min.x+S.x*(sx<0?.2:.8), prof=[];
+      for(let fy=.12;fy<=.8;fy+=.03){ const o=new THREE.Vector3(xs, all.min.y+S.y*fy, all.max.z+1).applyMatrix4(car.root.matrixWorld);
         rc.set(o,new THREE.Vector3(0,0,-1).transformDirection(car.root.matrixWorld)); const h=rc.intersectObjects(solid,false)[0];
         prof.push(h?h.point.clone().applyMatrix4(inv):null); }
       const zmax=Math.max(...prof.filter(Boolean).map(p=>p.z));
-      let top=null; for(const p of prof){ if(p && p.z>zmax-S.z*.035) top=p; }
-      if(top){ const y=top.y-S.y*.06; let best=null; for(const p of prof) if(p && (!best || Math.abs(p.y-y)<Math.abs(best.y-y))) best=p; hit=best; } }
+      // the tail face: everything within a short reach of the rearmost point (bumper, panel, boot edge); the lamps
+      // sit a little above its middle
+      let lo=null, top=null; for(const p of prof){ if(p && p.z>zmax-S.z*.08){ if(!lo) lo=p; top=p; } }
+      if(top){ const y=lo.y+(top.y-lo.y)*.6; let best=null; for(const p of prof) if(p && p.z>zmax-S.z*.08 && (!best || Math.abs(p.y-y)<Math.abs(best.y-y))) best=p; hit=best; } }
     if(!hit) continue;
     const m=new THREE.Mesh(new THREE.PlaneGeometry(S.x*.2,S.x*.2),new THREE.MeshBasicMaterial({map:GLB_GLOWTEX,transparent:true,depthWrite:false,
       blending:THREE.AdditiveBlending,opacity:1,toneMapped:false}));
@@ -11589,18 +11599,29 @@ function glbList(){
        <button class="btn ghost" data-glb="rot" data-t="${c.type}" data-i="${i}">${T_("Rotește 90°")}</button>
        <button class="btn ghost" data-glb="paint" data-t="${c.type}" data-i="${i}">${T_(m.paint?"Culori model":"Culoarea jocului")}</button>
        ${m.paint?`<button class="btn ghost" data-glb="pnext" data-t="${c.type}" data-i="${i}">${T_("Vopsește altă piesă")} (${(m.paintIdx||0)+1})</button>`:""}
+       ${m.paint&&GLB.cache[c.type]?glbPaintPicker(c.type,i,m):""}
        <button class="btn ghost" data-glb="size" data-t="${c.type}" data-i="${i}">${T_("Mărime")} ${Math.round((m.scale||1)*100)}%</button>
        <button class="btn ghost" data-glb="del" data-t="${c.type}" data-i="${i}">${T_("Șterge")}</button>`:""}</p></div>`); });
   $("glbList").innerHTML=rows.join("");
-  for(const b of $("glbList").querySelectorAll("[data-glb]")) b.onclick=()=>glbAction(b.dataset.glb,b.dataset.t,+b.dataset.i);
+  for(const b of $("glbList").querySelectorAll("[data-glb]")){ if(b.tagName==="SELECT") b.onchange=()=>glbAction("psel",b.dataset.t,+b.dataset.i,+b.value); else b.onclick=()=>glbAction(b.dataset.glb,b.dataset.t,+b.dataset.i); }
+}
+/* every part of the model that has a colour, by name and size: the one chosen is the one the game paints */
+function glbPaintPicker(type,i,m){
+  const P=GLB.cache[type].paint; if(!P||!P.list.length) return "";
+  let tot=0; for(const v of P.area.values()) tot+=v;
+  const cur=((m.paintIdx||0)%P.list.length+P.list.length)%P.list.length;
+  const opts=P.list.map((mt,k)=>`<option value="${k}"${k===cur?" selected":""}>${k+1}. ${escapeHTML((mt.name||T_("fără nume")).slice(0,28))} · ${Math.round(100*(P.area.get(mt)||0)/Math.max(tot,1e-9))}% · #${mt.color.getHexString()}${mt.map?" ("+T_("textură")+")":""}</option>`).join("");
+  return `<label style="display:block;width:100%;font-size:.85em;opacity:.85">${T_("Piesa vopsită")}:
+    <select data-glb="psel" data-t="${type}" data-i="${i}" style="width:100%;margin-top:4px;padding:6px;background:#0b1a2b;color:#fff;border:1px solid #345;font:inherit">${opts}</select></label>`;
 }
 let GLB_PICK=null;
-async function glbAction(a,type,i){
+async function glbAction(a,type,i,val){
   G.car=CARS[i]; W3.menuCar=null;                      // the showroom shows the car being changed
   if(a==="load"){ GLB_PICK=type; $("glbFile").value=""; $("glbFile").click(); return; }
   const m=GLB.meta[type]; if(!m) return;
   if(a==="del"){ await glbDel(type); delete GLB.meta[type]; delete GLB.cache[type]; glbStatus(T_("Modelul a fost șters.")); }
-  else { if(a==="rot") m.rot=((m.rot||0)+1)%4; if(a==="flip") m.rot=((m.rot||0)+2)%4; if(a==="paint") m.paint=!m.paint; if(a==="pnext"){ const n=(GLB.cache[type]&&GLB.cache[type].paint.list.length)||1; m.paintIdx=((m.paintIdx||0)+1)%Math.min(n,8); } if(a==="size") m.scale=({1:1.05,1.05:1.1,1.1:.9,.9:.95,.95:1})[m.scale||1]||1;
+  else { if(a==="rot") m.rot=((m.rot||0)+1)%4; if(a==="flip") m.rot=((m.rot||0)+2)%4; if(a==="paint") m.paint=!m.paint; if(a==="pnext"){ const n=(GLB.cache[type]&&GLB.cache[type].paint.list.length)||1; m.paintIdx=((m.paintIdx||0)+1)%n; }
+    if(a==="psel") m.paintIdx=val|0; if(a==="size") m.scale=({1:1.05,1.05:1.1,1.1:.9,.9:.95,.95:1})[m.scale||1]||1;
     await glbPut(type,m); }
   W3.menuCar=null; glbList();
 }
@@ -11674,27 +11695,31 @@ function glbMarkWheels(scene,swap){
 }
 function glbFindPaint(scene){
   const NOT=/glass|window|windshield|tyre|tire|wheel|rim|chrome|metal_?trim|interior|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|under|chassis|exhaust|mirror_?glass|logo|badge|carbon/i;
-  const area=new Map(), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
+  const area=new Map(), rest=new Set(), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
   scene.updateMatrixWorld(true);
   scene.traverse(o=>{ if(!o.isMesh||!o.geometry) return; const mats=[].concat(o.material), g=o.geometry, P=g.attributes.position, I=g.index;
     const groups=g.groups&&g.groups.length?g.groups:[{start:0,count:I?I.count:P.count,materialIndex:0}];
     if(glbInWheel(o)) return;
     for(const gr of groups){ const m=mats[gr.materialIndex||0]; if(!m||!m.color) continue;
-      if(NOT.test((m.name||"")+" "+(o.name||"")) || (m.transparent&&m.opacity<.9)) continue;
-      const hsl={}; m.color.getHSL(hsl); if(hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75)) continue;   // matt black plastic and rubber (black paint is glossy, it stays in)
+      const hsl={}; m.color.getHSL(hsl);
+      const out=NOT.test((m.name||"")+" "+(o.name||"")) || (m.transparent&&m.opacity<.9) || (hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75));   // matt black plastic and rubber (black paint is glossy, it stays in)
+      if(out) rest.add(m);
       let s=0; for(let k=gr.start;k<gr.start+gr.count-2;k+=3){ const i0=I?I.getX(k):k, i1=I?I.getX(k+1):k+1, i2=I?I.getX(k+2):k+2;
         a.fromBufferAttribute(P,i0).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P,i1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(P,i2).applyMatrix4(o.matrixWorld);
         s+=b.sub(a).cross(c.sub(a)).length()/2; }
       area.set(m,(area.get(m)||0)+s); } });
   // candidates, biggest first; a material named like paint goes to the front
-  const list=[...area.entries()].sort((x,y)=>(GLB_PAINT.test(y[0].name||"")-GLB_PAINT.test(x[0].name||""))||y[1]-x[1]).map(e=>e[0]);
-  return {list:list, area:area};
+  // the likely paints first; then every other part, so the right one can always be picked by hand
+  const ok=[...area.entries()].filter(e=>!rest.has(e[0])), no=[...area.entries()].filter(e=>rest.has(e[0]));
+  const list=ok.sort((x,y)=>(GLB_PAINT.test(y[0].name||"")-GLB_PAINT.test(x[0].name||""))||y[1]-x[1]).map(e=>e[0])
+    .concat(no.sort((x,y)=>y[1]-x[1]).map(e=>e[0])).slice(0,40);
+  return {list:list, area:area, rest:rest};
 }
 /* the set painted for a pick: candidate k and every material of nearly the same colour as it */
 function glbPaintSet(c,k){
   const P=c.paint, out=new Set(); if(!P||!P.list.length) return out;
   const best=P.list[((k||0)%P.list.length+P.list.length)%P.list.length], bs=P.area.get(best)||0; out.add(best);
-  for(const [m,s] of P.area) if(m!==best && s>bs*.03 && (m.map||null)===(best.map||null) && m.color.clone().sub(best.color).toArray().every(v=>Math.abs(v)<.06)) out.add(m);
+  for(const [m,s] of P.area) if(m!==best && s>bs*.03 && (m.map||null)===(best.map||null) && Math.abs(m.color.r-best.color.r)<.06 && Math.abs(m.color.g-best.color.g)<.06 && Math.abs(m.color.b-best.color.b)<.06 && !(P.rest&&P.rest.has(m))) out.add(m);   // (Color.sub clamps at zero: every darker part looked the same colour)
   return out;
 }
 async function glbBoot(){
