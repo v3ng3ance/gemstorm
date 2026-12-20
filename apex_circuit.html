@@ -11253,13 +11253,13 @@ function glbInstance(type,color){
     for(const m of (Array.isArray(o.material)?o.material:[o.material])){ if(!m) continue; mats.add(m);
       const nm=(m.name||"")+" "+(o.name||"");
       if(GLB_LAMP.test(nm) && m.emissive) lamps.push(m);
-      if(GLB_PAINT.test(m.name||"") && m.color) paints.push(m); } });
+      if((c.paintMats?c.paintMats.has(m):GLB_PAINT.test(m.name||"")) && m.color && !paints.includes(m)) paints.push(m); } });
   // materials are shared with the cache: give this car its own copies of the ones it changes
   const own=new Map(); const mine=m=>{ if(!own.has(m)){ const k=m.clone(); own.set(m,k); } return own.get(m); };
   wrap.traverse(o=>{ if(!o.isMesh) return;
     const sw=m=>(lamps.includes(m)||(rec.paint&&paints.includes(m)))?mine(m):m;
     o.material=Array.isArray(o.material)?o.material.map(sw):sw(o.material); });
-  if(rec.paint) for(const m of paints) mine(m).color.set(color);
+  if(rec.paint) for(const m of paints){ const k=mine(m); k.color.set(color); if(k.map){ k.map=null; } k.needsUpdate=true; }   // the game's paint replaces the model's
   return {wrap:wrap, lamps:lamps.map(mine), scale:s};
 }
 /* the model's wheels, by name: each gets a pivot at its centre so it can roll and steer */
@@ -11340,7 +11340,7 @@ async function glbOnFile(){
   if(f.size>80*1048576){ glbStatus(T_("Fișierul e prea mare (peste 80 MB).")); return; }
   glbStatus(T_("Se încarcă modelul…"));
   try{ const buf=await f.arrayBuffer(); const scene=await glbParse(buf);
-    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:false,scale:1};
+    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,scale:1};
     await glbPut(type,rec); GLB.meta[type]=rec; glbCacheScene(type,scene);
     W3.menuCar=null; glbList(); glbStatus(T_("Model încărcat. Dacă merge cu spatele, apasă „Întoarce (față/spate)”."));
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
@@ -11366,12 +11366,33 @@ function glbCacheScene(type,scene){
   // (rotation of +90 maps +x to -z, so a sideways model facing +x needs no extra half turn)
   const facesPlus = votes!==0 ? votes>0 : true;
   const flip = swap ? !facesPlus : facesPlus;
-  GLB.cache[type]={scene:scene, swap:swap, flip:flip};
+  GLB.cache[type]={scene:scene, swap:swap, flip:flip, paintMats:glbFindPaint(scene)};
+}
+/* the body paint: the material that covers the most surface, leaving out glass, tyres, wheels, chrome, lamps,
+   the cabin and black trim; any other material of nearly the same colour (doors, bonnet as separate parts) goes with it */
+function glbFindPaint(scene){
+  const NOT=/glass|window|windshield|tyre|tire|wheel|rim|chrome|metal_?trim|interior|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|under|chassis|exhaust|mirror_?glass|logo|badge|carbon/i;
+  const area=new Map(), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
+  scene.updateMatrixWorld(true);
+  scene.traverse(o=>{ if(!o.isMesh||!o.geometry) return; const mats=[].concat(o.material), g=o.geometry, P=g.attributes.position, I=g.index;
+    const groups=g.groups&&g.groups.length?g.groups:[{start:0,count:I?I.count:P.count,materialIndex:0}];
+    for(const gr of groups){ const m=mats[gr.materialIndex||0]; if(!m||!m.color) continue;
+      if(NOT.test((m.name||"")+" "+(o.name||"")) || (m.transparent&&m.opacity<.9)) continue;
+      const hsl={}; m.color.getHSL(hsl); if(hsl.l<.06 && !m.map) continue;                          // black plastic
+      let s=0; for(let k=gr.start;k<gr.start+gr.count-2;k+=3){ const i0=I?I.getX(k):k, i1=I?I.getX(k+1):k+1, i2=I?I.getX(k+2):k+2;
+        a.fromBufferAttribute(P,i0).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P,i1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(P,i2).applyMatrix4(o.matrixWorld);
+        s+=b.sub(a).cross(c.sub(a)).length()/2; }
+      area.set(m,(area.get(m)||0)+s); } });
+  let best=null, bs=0; for(const [m,s] of area) if(s>bs){ bs=s; best=m; }
+  const out=new Set(); if(!best) return out; out.add(best);
+  for(const [m,s] of area) if(m!==best && s>bs*.03 && m.color.clone().sub(best.color).toArray().every(v=>Math.abs(v)<.06)) out.add(m);
+  for(const [m] of area) if(GLB_PAINT.test(m.name||"")) out.add(m);
+  return out;
 }
 async function glbBoot(){
   glbBuildUI();
   if(!window.indexedDB) return;
-  try{ const all=await glbAll(); for(const type in all){ const rec=all[type]; GLB.meta[type]=rec;
+  try{ const all=await glbAll(); for(const type in all){ const rec=all[type]; if(!rec.paintSet){ rec.paint=true; rec.paintSet=true; glbPut(type,rec); } GLB.meta[type]=rec;
       try{ glbCacheScene(type,await glbParse(rec.data)); }catch(e){ console.warn("model",type,e); } }
     if(Object.keys(GLB.cache).length) W3.menuCar=null;
   }catch(e){ console.warn(e); }
