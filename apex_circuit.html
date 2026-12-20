@@ -11460,6 +11460,45 @@ function glbInstance(type,color){
   if(rec.paint) for(const m of paints){ const k=mine(m); k.color.set(color); if(k.map){ k.map=null; } k.needsUpdate=true; }   // the game's paint replaces the model's
   return {wrap:wrap, lamps:lamps.map(mine), scale:s};
 }
+/* no lamp named as such: red parts in the back fifth of the car, at lamp height, are the tail lamps */
+function glbRedLamps(car,wrap){
+  car.root.updateMatrixWorld(true);
+  const inv=new THREE.Matrix4().copy(car.root.matrixWorld).invert(), box=new THREE.Box3(), all=new THREE.Box3();
+  wrap.traverse(o=>{ if(o.isMesh){ box.setFromObject(o).applyMatrix4(inv); all.union(box); } });
+  const S=all.getSize(new THREE.Vector3()), out=[], own=new Map(), hsl={};
+  wrap.traverse(o=>{ if(!o.isMesh||glbInWheel(o)) return; box.setFromObject(o).applyMatrix4(inv); const c=box.getCenter(new THREE.Vector3());
+    if(c.z<all.max.z-S.z*.2 || c.y<all.min.y+S.y*.25 || c.y>all.min.y+S.y*.85) return;      // the back is +z here
+    const ms=[].concat(o.material); let changed=false;
+    const nm=ms.map(m=>{ if(!m||!m.color||!m.emissive) return m; m.color.getHSL(hsl);
+      const red=(hsl.h<.04||hsl.h>.94) && hsl.s>.45 && hsl.l>.12 && hsl.l<.75; if(!red) return m;
+      if(!own.has(m)){ const k=m.clone(); own.set(m,k); out.push(k); } changed=true; return own.get(m); });
+    if(changed) o.material=Array.isArray(o.material)?nm:nm[0]; });
+  return out;
+}
+/* a soft red glow on each rear lamp: found by casting from behind the car at lamp height onto the model's tail */
+let GLB_GLOWTEX=null;
+function glbGlow(car,wrap,hasLamps){
+  if(!GLB_GLOWTEX){ const c=document.createElement("canvas"); c.width=c.height=64; const g=c.getContext("2d"), gr=g.createRadialGradient(32,32,0,32,32,32);
+    gr.addColorStop(0,"rgba(255,235,225,1)"); gr.addColorStop(.25,"rgba(255,60,40,.95)"); gr.addColorStop(1,"rgba(255,0,0,0)"); g.fillStyle=gr; g.fillRect(0,0,64,64);
+    GLB_GLOWTEX=new THREE.CanvasTexture(c); GLB_GLOWTEX.__keep=true; }
+  car.root.updateMatrixWorld(true);
+  const inv=new THREE.Matrix4().copy(car.root.matrixWorld).invert(), all=new THREE.Box3(), box=new THREE.Box3(), meshes=[];
+  wrap.traverse(o=>{ if(o.isMesh){ meshes.push(o); box.setFromObject(o).applyMatrix4(inv); all.union(box); } });
+  const S=all.getSize(new THREE.Vector3()), rc=new THREE.Raycaster(), out=[];
+  for(const sx of [-1,1]){
+    let hit=null;
+    for(const fy of [.62,.55,.68,.48]){                 // a few heights, the first one that meets the tail wins
+      const o=new THREE.Vector3(all.min.x+S.x*(sx<0?.16:.84), all.min.y+S.y*fy, all.max.z+1).applyMatrix4(car.root.matrixWorld);
+      const d=new THREE.Vector3(0,0,-1).transformDirection(car.root.matrixWorld);
+      rc.set(o,d); const h=rc.intersectObjects(meshes,false)[0]; if(h){ hit=h.point.applyMatrix4(inv); break; } }
+    if(!hit) continue;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(S.x*.2,S.x*.2),new THREE.MeshBasicMaterial({map:GLB_GLOWTEX,transparent:true,depthWrite:false,
+      blending:THREE.AdditiveBlending,opacity:1,toneMapped:false}));
+    m.position.set(hit.x,hit.y,hit.z+.03); m.renderOrder=3; m.visible=false;
+    if(hasLamps) m.material.opacity=.7;
+    car.body.add(m); out.push(m); }
+  return out;
+}
 /* the model's wheels, by name: each gets a pivot at its centre so it can roll and steer */
 function glbWheels(car,wrap){
   const found=[]; wrap.traverse(o=>{ if(GLB_WHEEL.test(o.name||"") && !found.some(f=>{ let p=o.parent; while(p){ if(p===f) return true; p=p.parent; } return false; })) found.push(o); });
@@ -11489,8 +11528,16 @@ function glbWheels(car,wrap){
       const g=new THREE.PlaneGeometry(bs.x*1.22,bs.z*1.12,4,8); g.rotateX(-Math.PI/2); g.translate(bc.x,.07,bc.z);
       car.blob.geometry.dispose(); car.blob.geometry=g; car.blob.userData.base=Float32Array.from(g.attributes.position.array);
       car.blob.material=blobMat(true); }
-    if(inst.lamps.length){ const L=inst.lamps;
-      car.lights={emissive:{setHex:h=>{ for(const m of L) m.emissive.setHex(h); }}, set emissiveIntensity(v){ for(const m of L) m.emissiveIntensity=v; }, get emissiveIntensity(){ return L[0].emissiveIntensity; }}; }
+    let L=inst.lamps.length?inst.lamps:glbRedLamps(car,inst.wrap);
+    const glow=glbGlow(car,inst.wrap,L.length>0);
+    // one switch for the brake lamps, whatever they turned out to be: the model's lamp materials, red lenses found
+    // at the back, and a glow on each rear lamp so braking reads even on models whose lamps are painted in a texture
+    let hexNow=0, intNow=1;
+    const apply=()=>{ const brake=hexNow===0xff2010, night=hexNow===0x700000;
+      for(const m of L){ if(m.emissive){ m.emissive.setHex(hexNow); m.emissiveIntensity=intNow; } }
+      for(const g of glow){ g.visible=brake||night; g.material.opacity=brake?1:.35; g.scale.setScalar(brake?1:.75); } };
+    car.lights={emissive:{setHex:h=>{ if(h!==hexNow){ hexNow=h; apply(); } }},
+      set emissiveIntensity(v){ if(v!==intNow){ intNow=v; apply(); } }, get emissiveIntensity(){ return intNow; }};
     car.glb=true; return car;
   };
 })();
