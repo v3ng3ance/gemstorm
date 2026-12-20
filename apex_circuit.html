@@ -11437,7 +11437,8 @@ function glbInstance(type,color){
   // materials are shared with the cache: give this car its own copies of the ones it changes
   const own=new Map(); const mine=m=>{ if(!own.has(m)){ const k=m.clone(); own.set(m,k); } return own.get(m); };
   wrap.traverse(o=>{ if(!o.isMesh) return;
-    const sw=m=>(lamps.includes(m)||(rec.paint&&paints.includes(m)))?mine(m):m;
+    const wheel=glbInWheel(o);
+    const sw=m=>(lamps.includes(m)||(rec.paint&&!wheel&&paints.includes(m)))?mine(m):m;
     o.material=Array.isArray(o.material)?o.material.map(sw):sw(o.material); });
   if(rec.paint) for(const m of paints){ const k=mine(m); k.color.set(color); if(k.map){ k.map=null; } k.needsUpdate=true; }   // the game's paint replaces the model's
   return {wrap:wrap, lamps:lamps.map(mine), scale:s};
@@ -11571,16 +11572,29 @@ function glbCacheScene(type,scene){
   // (rotation of +90 maps +x to -z, so a sideways model facing +x needs no extra half turn)
   const facesPlus = votes!==0 ? votes>0 : true;
   const flip = swap ? !facesPlus : facesPlus;
+  glbMarkWheels(scene,swap);
   GLB.cache[type]={scene:scene, swap:swap, flip:flip, paint:glbFindPaint(scene)};
 }
 /* the body paint: the material that covers the most surface, leaving out glass, tyres, wheels, chrome, lamps,
    the cabin and black trim; any other material of nearly the same colour (doors, bonnet as separate parts) goes with it */
+/* a mesh that is part of a wheel: its own name or any group above it says so (exports often name the group
+   "Wheel_FL" and the meshes inside "Object_12") */
+function glbInWheel(o){ for(let p=o;p;p=p.parent){ if(p.userData&&p.userData.wheelish || GLB_WHEEL.test(p.name||"")) return true; } return false; }
+/* wheels with no name: round, standing on the ground, about half the car's height, thin across the car */
+function glbMarkWheels(scene,swap){
+  scene.updateMatrixWorld(true);
+  const all=new THREE.Box3().setFromObject(scene), S=all.getSize(new THREE.Vector3()), H=S.y, Lc=swap?S.x:S.z, Wc=swap?S.z:S.x;
+  scene.traverse(o=>{ if(!o.isMesh) return; const bb=new THREE.Box3().setFromObject(o), z=bb.getSize(new THREE.Vector3());
+    const along=swap?z.x:z.z, across=swap?z.z:z.x;
+    if(bb.min.y-all.min.y<H*.04 && z.y>H*.3 && z.y<H*.62 && Math.abs(along-z.y)<z.y*.25 && across<Wc*.22 && along<Lc*.25) o.userData.wheelish=true; });
+}
 function glbFindPaint(scene){
   const NOT=/glass|window|windshield|tyre|tire|wheel|rim|chrome|metal_?trim|interior|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|under|chassis|exhaust|mirror_?glass|logo|badge|carbon/i;
   const area=new Map(), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
   scene.updateMatrixWorld(true);
   scene.traverse(o=>{ if(!o.isMesh||!o.geometry) return; const mats=[].concat(o.material), g=o.geometry, P=g.attributes.position, I=g.index;
     const groups=g.groups&&g.groups.length?g.groups:[{start:0,count:I?I.count:P.count,materialIndex:0}];
+    if(glbInWheel(o)) return;
     for(const gr of groups){ const m=mats[gr.materialIndex||0]; if(!m||!m.color) continue;
       if(NOT.test((m.name||"")+" "+(o.name||"")) || (m.transparent&&m.opacity<.9)) continue;
       const hsl={}; m.color.getHSL(hsl); if(hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75)) continue;   // matt black plastic and rubber (black paint is glossy, it stays in)
@@ -11596,7 +11610,7 @@ function glbFindPaint(scene){
 function glbPaintSet(c,k){
   const P=c.paint, out=new Set(); if(!P||!P.list.length) return out;
   const best=P.list[((k||0)%P.list.length+P.list.length)%P.list.length], bs=P.area.get(best)||0; out.add(best);
-  for(const [m,s] of P.area) if(m!==best && s>bs*.03 && m.color.clone().sub(best.color).toArray().every(v=>Math.abs(v)<.06)) out.add(m);
+  for(const [m,s] of P.area) if(m!==best && s>bs*.03 && (m.map||null)===(best.map||null) && m.color.clone().sub(best.color).toArray().every(v=>Math.abs(v)<.06)) out.add(m);
   return out;
 }
 async function glbBoot(){
