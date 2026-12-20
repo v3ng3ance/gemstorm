@@ -11539,9 +11539,13 @@ function glbGlow(car,wrap,hasLamps){
     let hit=null;
     // where the red lenses are, if they were found: their centre, on their surface
     if(red.length){ const pts=[]; for(const o of meshes) for(const p of glbMatPoints(o,m=>red.includes(m),inv)) if(p.x*sx>S.x*.12) pts.push(p);
-      if(pts.length>2){ const b=new THREE.Box3().setFromPoints(pts), c=b.getCenter(new THREE.Vector3());
-        // the outer part of the lens on this side, at its middle height, on its rear face
-        hit=new THREE.Vector3(sx>0?lerp(c.x,b.max.x,.35):lerp(c.x,b.min.x,.35), c.y, b.max.z); } }
+      if(pts.length>2){
+        // where most of the lens is: the median, not the middle of its box (a red reflector low on the bumper, drawn
+        // with the same material, stretched the box down and the glow sat under the lamp)
+        const med=k=>{ const a=pts.map(p=>p[k]).sort((x,y)=>x-y); return a[a.length>>1]; };
+        const my=med("y"), mx=med("x"), near=pts.filter(p=>Math.abs(p.y-my)<S.y*.08);
+        const b=new THREE.Box3().setFromPoints(near.length>2?near:pts);
+        hit=new THREE.Vector3(sx>0?lerp(mx,b.max.x,.3):lerp(mx,b.min.x,.3), my, b.max.z); } }
     // otherwise the tail's profile, read from behind at many heights (glass ignored): the lamps sit near the top of
     // the upright back panel, just under where the boot lid or the rear window starts to lean forward
     if(!hit){ const xs=all.min.x+S.x*(sx<0?.2:.8), prof=[];
@@ -11556,7 +11560,9 @@ function glbGlow(car,wrap,hasLamps){
     if(!hit) continue;
     const m=new THREE.Mesh(new THREE.PlaneGeometry(S.x*.2,S.x*.2),new THREE.MeshBasicMaterial({map:GLB_GLOWTEX,transparent:true,depthWrite:false,
       blending:THREE.AdditiveBlending,opacity:1,toneMapped:false}));
-    m.position.set(hit.x,hit.y,hit.z+.03); m.renderOrder=3; m.visible=false;
+    // hit is in the car's own space; the glow hangs on the body, which may sit higher or be tilted: convert
+    const wp=car.root.localToWorld(new THREE.Vector3(hit.x,hit.y,hit.z+.03)); car.body.updateMatrixWorld(true); car.body.worldToLocal(wp);
+    m.position.copy(wp); m.renderOrder=3; m.visible=false;
     if(hasLamps){ m.material.opacity=.55; m.scale.setScalar(.8); m.userData.soft=1; }
     car.body.add(m); out.push(m); }
   return out;
