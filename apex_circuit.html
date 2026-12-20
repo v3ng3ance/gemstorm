@@ -894,8 +894,12 @@ function stepCar(B,C,inp,dt,T,theme){
   const brakeF = (u>.2 ? inp.brk : 0)*mu*m*GRAV*1.02*(C.brk||1);
   // traction limits per axle (friction ellipse), traction control on the assisted levels
   // ---- lateral tyre forces (simplified Magic Formula)
-  const ue=Math.max(au,3.5);
-  const af=Math.atan2(B.w+C.a*B.r, ue) - B.delta*Math.sign(u||1);
+  const ue=Math.max(au,1.6);
+  // which way the car is rolling, with a little hysteresis: read straight off u, the sign flipped every substep
+  // around standstill, the steered front tyres pushed first one way then the other, and with the wheel turned
+  // the car could not pull away in reverse at all
+  if(u<-.25 || (Frev<0 && u<.05)) B.dirS=-1; else if(u>.25 || inp.thr>0) B.dirS=1; else if(!B.dirS) B.dirS=1;
+  const af=Math.atan2(B.w+C.a*B.r, ue) - B.delta*B.dirS;
   const ar=Math.atan2(B.w-C.b*B.r, ue);
   const MF= SIM
     ? (a)=>{ const x=16*a; return Math.sin(1.4*Math.atan(x-.2*(x-Math.atan(x)))); }    // Pacejka: peaks near 8 degrees, sheds ~10% in a full slide
@@ -903,6 +907,12 @@ function stepCar(B,C,inp,dt,T,theme){
   const hb=inp.hb && au>1;
   const rb=SIM?1.16:[1.18,1.14,1.08][G.diff]*(DRIFT?.80:1);   // sideways on purpose the rear lets go a little more, so the drift holds                     // rear grip bias: stable, a touch of understeer
   let Fyf=-mu*Fzf*MF(af), Fyr=-mu*rb*Fzr*MF(ar);
+  // a tyre that is not rolling or sliding makes no cornering force: near standstill the steered wheels no longer
+  // stand in the way (with full lock they used to hold the car still, in reverse above all)
+  // below walking pace the slip angle means nothing: the tyre only resists its contact patch sliding sideways
+  { const s=clamp((au-.3)/2.2,0,1);
+    if(s<1){ const sf=-mu*Fzf*clamp((B.w+C.a*B.r)/.6,-1,1), sr=-mu*rb*Fzr*clamp((B.w-C.b*B.r)/.6,-1,1);
+      Fyf=s*Fyf+(1-s)*sf*.9; Fyr=s*Fyr+(1-s)*sr*.9; } }
   // traction control: drive force only gets what the tyres can spare from cornering.
   // Full priority on the assisted levels, partial on Legend so the tail can step out
   const lp=[1,1,.90][G.diff];
@@ -11580,7 +11590,16 @@ function glbWheels(car,wrap){
       const g=new THREE.PlaneGeometry(bs.x*1.22,bs.z*1.12,4,8); g.rotateX(-Math.PI/2); g.translate(bc.x,.07,bc.z);
       car.blob.geometry.dispose(); car.blob.geometry=g; car.blob.userData.base=Float32Array.from(g.attributes.position.array);
       car.blob.material=blobMat(true); }
-    let L=inst.lamps.length?inst.lamps:glbRedLamps(car,inst.wrap); car.__redLamps=L;
+    // lamps named as such count only where tail lamps can be: in the back, out towards the corners (a "light"
+    // material on the number plate or a third brake lamp lit as the whole brake light put one glow in the middle)
+    car.root.updateMatrixWorld(true);
+    const invR=new THREE.Matrix4().copy(car.root.matrixWorld).invert(), allB=new THREE.Box3().setFromObject(inst.wrap).applyMatrix4(invR), SZ=allB.getSize(new THREE.Vector3());
+    const meshesR=[]; inst.wrap.traverse(o=>{ if(o.isMesh) meshesR.push(o); });
+    const placed=m=>{ let side=0, n=0; for(const o of meshesR) for(const p of glbMatPoints(o,q=>q===m,invR)){ n++; if(p.z>allB.max.z-SZ.z*.25 && Math.abs(p.x)>SZ.x*.18) side++; } return n>0 && side/n>.3; };
+    let L=inst.lamps.filter(placed);
+    for(const m of inst.lamps) if(!L.includes(m) && m.emissive){ m.emissive.setHex(0); }
+    for(const m of glbRedLamps(car,inst.wrap)) if(!L.includes(m)) L.push(m);
+    car.__redLamps=L;
     const glow=glbGlow(car,inst.wrap,L.length>0);
     // one switch for the brake lamps, whatever they turned out to be: the model's lamp materials, red lenses found
     // at the back, and a glow on each rear lamp so braking reads even on models whose lamps are painted in a texture
