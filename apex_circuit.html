@@ -1350,7 +1350,7 @@ function update(dt){
       G.damage=clamp(G.damage+.02,0,1); msg("");
     }
   }
-  updateCars(dt);
+  updateCars(dt); collideCars(B,0);
   checkPositions();
 }
 function T_(s){ return typeof T==="function"? T(s): s; }
@@ -1367,13 +1367,12 @@ function updateCars(dt){
     if(G.finished && c.done) tgt=Math.min(tgt,c.v*.98);
     // traffic: slow behind a slower car in the same lane, or move over
     let want=racingLine(T,i);
-    const others=[...G.cars.filter(o=>o!==c).map(o=>({s:o.s,d:o.d,v:o.v})),
-                  {s:G.P.s,d:G.P.d,v:G.speed}];
-    for(const o of others){
-      let gap=o.s-c.s; if(gap<-T.len/2) gap+=T.len; if(gap>T.len/2) gap-=T.len;
-      if(gap>0 && gap<28 && Math.abs(o.d-c.d)<2.4){
-        if(c.v>o.v){ want = o.d + (o.d>0?-2.9:2.9); want=clamp(want,-T.hw+1.1,T.hw-1.1);
-          if(gap<9 && Math.abs(o.d-c.d)<1.9) tgt=Math.min(tgt,o.v*.97); }
+    for(let oi=0;oi<=G.cars.length;oi++){ const o=oi<G.cars.length?G.cars[oi]:null; if(o===c) continue;
+      const os=o?o.s:G.P.s, od=o?o.d:G.P.d, ov=o?o.v:G.speed;
+      let gap=os-c.s; if(gap<-T.len/2) gap+=T.len; if(gap>T.len/2) gap-=T.len;
+      if(gap>0 && gap<28 && Math.abs(od-c.d)<2.4){
+        if(c.v>ov){ want = od + (od>0?-2.9:2.9); want=clamp(want,-T.hw+1.1,T.hw-1.1);
+          if(gap<9 && Math.abs(od-c.d)<1.9) tgt=Math.min(tgt,ov*.97); }
       }
     }
     // the player coming past: leave a car's width instead of closing the door
@@ -1406,35 +1405,60 @@ function updateCars(dt){
     c.wheelRot+=c.v*dt/.32; c.steer=clamp(T.ks[f.i]*c.C.a*8,-.5,.5);
     c.idx=f.i;
   }
+  collideRivals();
 }
-/* the player against the rivals: two circles per car, pushed apart */
+/* the cars as what they are, rectangles: the overlap along the four edge directions gives the shortest way apart
+   (two circles per car let a car slide right into another once they overlapped deeply) */
+const CAR_HL=2.18, CAR_HW=.93, OBB={nx:0,nz:0,pen:0};
+function obbHit(x1,z1,y1,x2,z2,y2,hl1,hw1,hl2,hw2){
+  if(hl1===undefined){ hl1=hl2=CAR_HL; hw1=hw2=CAR_HW; }
+  const s1=Math.sin(y1), c1=Math.cos(y1), s2=Math.sin(y2), c2=Math.cos(y2), dx=x2-x1, dz=z2-z1;
+  const ax=[s1,c1, c1,-s1, s2,c2, c2,-s2];       // forward and right of each car
+  let best=1e9, bx=0, bz=0;
+  for(let k=0;k<8;k+=2){ const ux=ax[k], uz=ax[k+1];
+    const r1=hl1*Math.abs(s1*ux+c1*uz)+hw1*Math.abs(c1*ux-s1*uz);
+    const r2=hl2*Math.abs(s2*ux+c2*uz)+hw2*Math.abs(c2*ux-s2*uz);
+    const d=dx*ux+dz*uz, o=r1+r2-Math.abs(d); if(o<=0) return null;
+    if(o<best){ best=o; const sg=d>0?-1:1; bx=ux*sg; bz=uz*sg; } }       // n points from car 2 toward car 1
+  OBB.nx=bx; OBB.nz=bz; OBB.pen=best; return OBB;
+}
+/* move an AI car in the world and keep its place on the road (s along, d across) in step */
+function rivalShift(c,mx,mz){
+  const f=frameAt(G.T,c.s), tx=Math.sin(f.h), tz=Math.cos(f.h);
+  c.s+=mx*tx+mz*tz; c.d+=mx*f.nx+mz*f.nz; c.x+=mx; c.z+=mz;
+  const T=G.T; if(T.closed){ if(c.s<0){ c.s+=T.len; c.lap=Math.max(0,c.lap-1); } } else c.s=clamp(c.s,0,T.len-1);
+}
 function collideCars(B,dt){
-  const sy=Math.sin(B.yaw), cy=Math.cos(B.yaw);
-  const pc=[[B.x+sy*1.1,B.z+cy*1.1],[B.x-sy*1.1,B.z-cy*1.1]];
   for(const c of G.cars){
-    const dx0=c.x-B.x, dz0=c.z-B.z; if(dx0*dx0+dz0*dz0>36) continue;
-    const s2=Math.sin(c.yaw), c2=Math.cos(c.yaw);
-    const cc=[[c.x+s2*1.1,c.z+c2*1.1],[c.x-s2*1.1,c.z-c2*1.1]];
-    for(const p of pc) for(const q of cc){
-      const dx=p[0]-q[0], dz=p[1]-q[1], d=Math.hypot(dx,dz), rr=1.9;
-      if(d<rr && d>1e-4){
-        const nx=dx/d, nz=dz/d, pen=rr-d;
-        B.x+=nx*pen*.5; B.z+=nz*pen*.5;
-        // push the rival sideways along the road, and trade some speed
-        const f=frameAt(G.T,c.s); if(!c.remote) c.d-= (nx*f.nx+nz*f.nz)*pen*.5; else { B.x+=nx*pen*.5; B.z+=nz*pen*.5; }
-        let vx=B.u*sy+B.w*cy, vz=B.u*cy-B.w*sy;
-        const cvx=c.v*s2, cvz=c.v*c2;
-        const rv=(vx-cvx)*nx+(vz-cvz)*nz;
-        if(rv<0){
-          vx-=rv*nx*.8; vz-=rv*nz*.8;
-          B.u=vx*sy+vz*cy; B.w=vx*cy-vz*sy;
-          c.v=Math.max(0,c.v+rv*.3*(nx*s2+nz*c2));
-          hit(-rv*.004,-rv);
-        }
-        return;
-      }
+    if(c.left) continue;
+    const dx0=c.x-B.x, dz0=c.z-B.z; if(dx0*dx0+dz0*dz0>40) continue;
+    const H=obbHit(B.x,B.z,B.yaw,c.x,c.z,c.yaw); if(!H) continue;
+    const nx=H.nx, nz=H.nz, pen=H.pen+.005;
+    if(c.remote){ B.x+=nx*pen; B.z+=nz*pen; }
+    else { B.x+=nx*pen*.5; B.z+=nz*pen*.5; rivalShift(c,-nx*pen*.5,-nz*pen*.5); }
+    // equal masses: trade the closing speed along the contact, a little bounce, the rest lost
+    const sy=Math.sin(B.yaw), cy=Math.cos(B.yaw), s2=Math.sin(c.yaw), c2=Math.cos(c.yaw);
+    let vx=B.u*sy+B.w*cy, vz=B.u*cy-B.w*sy;
+    const cvx=c.v*s2, cvz=c.v*c2, rv=(vx-cvx)*nx+(vz-cvz)*nz;
+    if(rv<0){
+      const j=-rv*(1+.15)*(c.remote?1:.5);
+      vx+=j*nx; vz+=j*nz; B.u=vx*sy+vz*cy; B.w=vx*cy-vz*sy;
+      if(!c.remote) c.v=Math.max(0,c.v-j*(nx*s2+nz*c2));
+      hit(-rv*.004,-rv);
     }
   }
+}
+/* the AI cars among themselves: the same rectangles, pushed apart along the road, the one behind slowed */
+function collideRivals(){
+  const L=G.cars, n=L.length;
+  for(let a=0;a<n;a++){ const p=L[a]; if(p.remote||p.left) continue;
+    for(let b=a+1;b<n;b++){ const q=L[b]; if(q.remote||q.left) continue;
+      const dx=q.x-p.x, dz=q.z-p.z; if(dx*dx+dz*dz>40) continue;
+      const H=obbHit(p.x,p.z,p.yaw,q.x,q.z,q.yaw); if(!H) continue;
+      const nx=H.nx, nz=H.nz, pen=H.pen+.005;
+      rivalShift(p,nx*pen*.5,nz*pen*.5); rivalShift(q,-nx*pen*.5,-nz*pen*.5);
+      const pa=nx*Math.sin(p.yaw)+nz*Math.cos(p.yaw);      // >0: p is pushed forward, so p is the one in front
+      if(pa>.3){ q.v=Math.min(q.v,p.v); } else if(pa<-.3){ p.v=Math.min(p.v,q.v); } } }
 }
 
 function onLapComplete(){
@@ -2023,7 +2047,7 @@ function poseCar(car,x,y,z,yaw,pitch,roll,heave,wheelRot,steer,grade,bank){
     for(const w of car.wheels){ if(w.x0===undefined){ w.x0=w.pivot.position.x; w.z0=w.pivot.position.z; }
       v.set(w.x0,w.baseY,w.z0).applyMatrix4(car.root.matrixWorld);
       const g=car.surfFn(v.x,-v.z), off=clamp(g-(v.y-w.r),-.12,.13);
-      w.off=(w.off===undefined?off:w.off+(off-w.off)*.6); w.pivot.position.y=w.baseY+w.off; }
+      w.off=(w.off===undefined?off:w.off+(off-w.off)*(1-Math.exp(-(car.poseDt||1/60)*55))); w.pivot.position.y=w.baseY+w.off; }
     blobFollow(car); }
   else for(const w of car.wheels) if(w.off){ w.off=0; w.pivot.position.y=w.baseY; }
 }
@@ -3344,13 +3368,13 @@ function render3d(dt){
   const grade=B.gradeL||0;
   const ry=B.ry===undefined?B.y:B.ry, gr=B.gA===undefined?grade:Math.tan(B.gA), bk=B.bA===undefined?(B.bankL||0):B.bA;
   W3.player.surfFn=B.surfFn||null;
-  poseCar(W3.player,B.x,ry,B.z,B.yaw,B.pitch,B.roll,B.heave+(B.sy||0),B.wheelRot,B.delta*1.4,gr,bk);
+  W3.player.poseDt=dt; poseCar(W3.player,B.x,ry,B.z,B.yaw,B.pitch,B.roll,B.heave+(B.sy||0),B.wheelRot,B.delta*1.4,gr,bk);
   const braking=((key.dn||G.assistBrk)&&G.speed>1)||key.hb;
   W3.player.lights.emissive.setHex(braking?0xff2010:(G.track.theme==="night"?0x700000:0x300000));
   W3.player.lights.emissiveIntensity=braking?2.6:1;
   // rivals
   G.cars.forEach((c,i)=>{ const m=W3.rivals[i]; if(!m) return;
-    const g2=c.remote&&c.gradeN!==undefined?c.gradeN:T.grade[c.idx||0]; poseCar(m,c.x,c.y,c.z,c.yaw,c.pitch,c.roll,0,c.wheelRot,c.steer,g2,c.remote?(c.bankN||0):0);
+    let g2; if(c.remote&&c.gradeN!==undefined) g2=c.gradeN; else { const fs=((c.s%T.len)+T.len)%T.len/STEP, i0=Math.floor(fs)%T.n, i1=T.closed?(i0+1)%T.n:Math.min(i0+1,T.n-1), k=fs-Math.floor(fs); g2=T.grade[i0]+(T.grade[i1]-T.grade[i0])*k; }   // between track points, not stepping from one to the next poseCar(m,c.x,c.y,c.z,c.yaw,c.pitch,c.roll,0,c.wheelRot,c.steer,g2,c.remote?(c.bankN||0):0);
     if(c.remote) m.root.visible=!c.left;
     m.lights.emissive.setHex(G.track.theme==="night"?0x700000:0x300000); });
   // camera
@@ -4183,7 +4207,7 @@ function updateOW(dt){
   if(key.reset){ key.reset=false; B.stuckT=9; }
   if(B.stuckT>2.6 && B.resetT<=0){ B.resetT=.8; msg(T("RESET")); }
   if(B.resetT>0){ B.resetT-=dt; if(B.resetT<=0) resetToRoad(B); }
-  if(ev) { updateCars(dt); checkPositions(); }
+  if(ev) { updateCars(dt); collideCars(B,0); checkPositions(); }
   updateTraffic(dt);
   updatePolice(dt);
   if((OWS.t*2|0)!==((OWS.t-dt)*2|0)) restoreProps();
@@ -4555,33 +4579,32 @@ function updateTraffic(dt0){
   }
 }
 function collideTraffic(B){
-  const sy=Math.sin(B.yaw), cy=Math.cos(B.yaw), C=G.car;
-  const pc=[[1.3,0],[-1.3,0]].map(p=>[B.x+sy*p[0],B.z+cy*p[0],p[0]]);
+  const C=G.car;
   for(const t of OWS.traffic){
     if(t.hidden) continue;
     const L=t.L||2.1, Wt=t.W||.95, reach=L+4;
     const dx0=B.x-t.x, dz0=B.z-t.z; if(dx0*dx0+dz0*dz0>reach*reach) continue;
-    const s2=Math.sin(t.yaw), c2=Math.cos(t.yaw);
-    const ks=[], E=L-Wt, nk=Math.max(1,Math.ceil(E/.6)); for(let j=0;j<=nk;j++) ks.push(-E+2*E*j/nk);   // circles along the body
-    for(const p of pc) for(const k of ks){
-      const qx=t.x+s2*k, qz=t.z+c2*k, dx=p[0]-qx, dz=p[1]-qz, d=Math.hypot(dx,dz), rr=.95+Wt;
-      if(d>=rr||d<1e-4) continue;
-      const nx=dx/d, nz=dz/d, pen=rr-d;
-      B.x+=nx*pen*.6; B.z+=nz*pen*.6; t.x-=nx*pen*.4; t.z-=nz*pen*.4;
-      let vx=B.u*sy+B.w*cy, vz=B.u*cy-B.w*sy;
-      const tv=t.mode==="chase"?t.cv:t.v, tvx=s2*tv, tvz=c2*tv;
-      const rv=(vx-tvx)*nx+(vz-tvz)*nz;
-      if(rv>=0) continue;
-      const mT=t.model==="bus"?12000:t.model==="truck"?8000:t.model==="van"||t.model==="suv"?2100:1350, J=-(1.25)*rv/(1/C.m+1/mT);
-      vx+=J/C.m*nx; vz+=J/C.m*nz;
-      B.r+= J*p[2]*((nx*cy-nz*sy))/(C.m*2.2)*.6;           // off-centre hits turn the car
-      B.u=vx*sy+vz*cy; B.w=vx*cy-vz*sy;
-      // the other car: loses speed along its lane, gets shoved
-      const along=(J/mT)*(-(nx*s2+nz*c2));
-      if(t.mode==="chase") t.cv=Math.max(0,t.cv+along); else { t.v=Math.max(0,t.v+along); t.stop=Math.max(t.stop||0,1.5); }
-      if(!(t.cd>OWS.t)){ hit(-rv*(t.mode==="chase"?.0025:.005),-rv); t.cd=OWS.t+.5;
-        if(t.police && !OWS.event && -rv>3) startPursuit(); }
-    }
+    // both as rectangles: the shortest way apart. The traffic car runs on its lane (it is put back on it every
+    // frame), so the player takes the whole separation; shoving it aside only let it slide back into you
+    const H=obbHit(B.x,B.z,B.yaw,t.x,t.z,t.yaw,CAR_HL,CAR_HW,L,Wt); if(!H) continue;
+    const nx=H.nx, nz=H.nz, pen=H.pen+.005;
+    B.x+=nx*pen; B.z+=nz*pen;
+    const sy=Math.sin(B.yaw), cy=Math.cos(B.yaw), s2=Math.sin(t.yaw), c2=Math.cos(t.yaw);
+    let vx=B.u*sy+B.w*cy, vz=B.u*cy-B.w*sy;
+    const tv=t.mode==="chase"?t.cv:t.v, tvx=s2*tv, tvz=c2*tv;
+    const rv=(vx-tvx)*nx+(vz-tvz)*nz;
+    if(rv>=0) continue;
+    const mT=t.model==="bus"?12000:t.model==="truck"?8000:t.model==="van"||t.model==="suv"?2100:1350, J=-(1.25)*rv/(1/C.m+1/mT);
+    vx+=J/C.m*nx; vz+=J/C.m*nz;
+    // off-centre hits turn the car: the lever is where along my body the contact is
+    const cxp=t.x+nx*0-B.x, czp=t.z-B.z, lever=clamp(cxp*sy+czp*cy,-CAR_HL,CAR_HL);
+    B.r+= J*lever*((nx*cy-nz*sy))/(C.m*2.2)*.6;
+    B.u=vx*sy+vz*cy; B.w=vx*cy-vz*sy;
+    // the other car: loses speed along its lane and stops a moment
+    const along=(J/mT)*(-(nx*s2+nz*c2));
+    if(t.mode==="chase") t.cv=Math.max(0,t.cv+along); else { t.v=Math.max(0,t.v+along); t.stop=Math.max(t.stop||0,1.5); }
+    if(!(t.cd>OWS.t)){ hit(-rv*(t.mode==="chase"?.0025:.005),-rv); t.cd=OWS.t+.5;
+      if(t.police && !OWS.event && -rv>3) startPursuit(); }
   }
 }
 /* lamp posts, benches, bins, hydrants, traffic lights: they go flying */
