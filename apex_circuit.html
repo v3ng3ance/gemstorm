@@ -11490,12 +11490,23 @@ function glbGlow(car,wrap,hasLamps){
   const inv=new THREE.Matrix4().copy(car.root.matrixWorld).invert(), all=new THREE.Box3(), box=new THREE.Box3(), meshes=[];
   wrap.traverse(o=>{ if(o.isMesh){ meshes.push(o); box.setFromObject(o).applyMatrix4(inv); all.union(box); } });
   const S=all.getSize(new THREE.Vector3()), rc=new THREE.Raycaster(), out=[];
+  const GLASS=/glass|window|windshield|screen|sticla|geam/i;
+  const solid=meshes.filter(o=>!glbInWheel(o) && ![].concat(o.material).every(m=>m&&((m.transparent&&m.opacity<.95)||GLASS.test((m.name||"")+" "+(o.name||"")))));
+  const red=car.__redLamps||[];
   for(const sx of [-1,1]){
     let hit=null;
-    for(const fy of [.62,.55,.68,.48]){                 // a few heights, the first one that meets the tail wins
-      const o=new THREE.Vector3(all.min.x+S.x*(sx<0?.16:.84), all.min.y+S.y*fy, all.max.z+1).applyMatrix4(car.root.matrixWorld);
-      const d=new THREE.Vector3(0,0,-1).transformDirection(car.root.matrixWorld);
-      rc.set(o,d); const h=rc.intersectObjects(meshes,false)[0]; if(h){ hit=h.point.applyMatrix4(inv); break; } }
+    // where the red lenses are, if they were found: their centre, on their surface
+    const mine=[]; for(const o of solid){ if([].concat(o.material).some(m=>red.includes(m))){ const b=new THREE.Box3().setFromObject(o).applyMatrix4(inv), c=b.getCenter(new THREE.Vector3()); if(Math.sign(c.x)===sx||Math.abs(c.x)<.05) mine.push(b); } }
+    if(mine.length){ const b=mine.reduce((a,q)=>a.union(q),new THREE.Box3()); const c=b.getCenter(new THREE.Vector3()); hit=new THREE.Vector3(c.x,c.y,b.max.z); }
+    // otherwise the tail's profile, read from behind at many heights (glass ignored): the lamps sit near the top of
+    // the upright back panel, just under where the boot lid or the rear window starts to lean forward
+    if(!hit){ const xs=all.min.x+S.x*(sx<0?.17:.83), prof=[];
+      for(let fy=.22;fy<=.8;fy+=.03){ const o=new THREE.Vector3(xs, all.min.y+S.y*fy, all.max.z+1).applyMatrix4(car.root.matrixWorld);
+        rc.set(o,new THREE.Vector3(0,0,-1).transformDirection(car.root.matrixWorld)); const h=rc.intersectObjects(solid,false)[0];
+        prof.push(h?h.point.clone().applyMatrix4(inv):null); }
+      const zmax=Math.max(...prof.filter(Boolean).map(p=>p.z));
+      let top=null; for(const p of prof){ if(p && p.z>zmax-S.z*.035) top=p; }
+      if(top){ const y=top.y-S.y*.06; let best=null; for(const p of prof) if(p && (!best || Math.abs(p.y-y)<Math.abs(best.y-y))) best=p; hit=best; } }
     if(!hit) continue;
     const m=new THREE.Mesh(new THREE.PlaneGeometry(S.x*.2,S.x*.2),new THREE.MeshBasicMaterial({map:GLB_GLOWTEX,transparent:true,depthWrite:false,
       blending:THREE.AdditiveBlending,opacity:1,toneMapped:false}));
@@ -11533,7 +11544,7 @@ function glbWheels(car,wrap){
       const g=new THREE.PlaneGeometry(bs.x*1.22,bs.z*1.12,4,8); g.rotateX(-Math.PI/2); g.translate(bc.x,.07,bc.z);
       car.blob.geometry.dispose(); car.blob.geometry=g; car.blob.userData.base=Float32Array.from(g.attributes.position.array);
       car.blob.material=blobMat(true); }
-    let L=inst.lamps.length?inst.lamps:glbRedLamps(car,inst.wrap);
+    let L=inst.lamps.length?inst.lamps:glbRedLamps(car,inst.wrap); car.__redLamps=L;
     const glow=glbGlow(car,inst.wrap,L.length>0);
     // one switch for the brake lamps, whatever they turned out to be: the model's lamp materials, red lenses found
     // at the back, and a glow on each rear lamp so braking reads even on models whose lamps are painted in a texture
@@ -11648,11 +11659,15 @@ function glbCacheScene(type,scene){
    the cabin and black trim; any other material of nearly the same colour (doors, bonnet as separate parts) goes with it */
 /* a mesh that is part of a wheel: its own name or any group above it says so (exports often name the group
    "Wheel_FL" and the meshes inside "Object_12") */
-function glbInWheel(o){ for(let p=o;p;p=p.parent){ if(p.userData&&p.userData.wheelish || GLB_WHEEL.test(p.name||"")) return true; } return false; }
+function glbInWheel(o){ for(let p=o;p;p=p.parent){ if(p.userData&&p.userData.wheelish) return true; } return false; }
 /* wheels with no name: round, standing on the ground, about half the car's height, thin across the car */
 function glbMarkWheels(scene,swap){
   scene.updateMatrixWorld(true);
   const all=new THREE.Box3().setFromObject(scene), S=all.getSize(new THREE.Vector3()), H=S.y, Lc=swap?S.x:S.z, Wc=swap?S.z:S.x;
+  // named like a wheel, and wheel-sized: a name alone is not enough (a whole model can sit under a node whose name
+  // happens to contain "rim" or "tire", and then nothing at all got painted)
+  scene.traverse(o=>{ if(o===scene||!GLB_WHEEL.test(o.name||"")) return; const z=new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+    const along=swap?z.x:z.z; if(z.y>0 && z.y<H*.75 && along<Lc*.45) o.userData.wheelish=true; });
   scene.traverse(o=>{ if(!o.isMesh) return; const bb=new THREE.Box3().setFromObject(o), z=bb.getSize(new THREE.Vector3());
     const along=swap?z.x:z.z, across=swap?z.z:z.x;
     if(bb.min.y-all.min.y<H*.04 && z.y>H*.3 && z.y<H*.62 && Math.abs(along-z.y)<z.y*.25 && across<Wc*.22 && along<Lc*.25) o.userData.wheelish=true; });
