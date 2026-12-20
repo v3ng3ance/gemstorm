@@ -3357,7 +3357,7 @@ function render3d(dt){
   const mode=CAMS[G.cam%CAMS.length];
   if(W3.camYaw===undefined||!W3.camPos) W3.camYaw=B.yaw;
   let dy=B.yaw-W3.camYaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI;
-  W3.camYaw+=dy*clamp(dt*(mode.inside?20:(G.ow?6:4.2)),0,1);
+  W3.camYaw+=dy*(1-Math.exp(-dt*(mode.inside?20:(G.ow?6:4.2))));
   const cy=mode.inside?B.yaw:W3.camYaw;
   const fx=Math.sin(cy), fz=Math.cos(cy);
   // don't let a tree stand between the camera and the car: pull the camera in
@@ -3380,8 +3380,13 @@ function render3d(dt){
     want=new THREE.Vector3(B.x+fx*fwd+rx*lat, BY+mode.h+(B.heave||0)*.5+(B.gradeL||0)*fwd, -(B.z+fz*fwd+rz*lat));
   } else want=new THREE.Vector3(B.x-fx*W3.camD, BY+mode.h*(W3.camD/Math.max(mode.d,1))*.5+mode.h*.5+B.heave, -(B.z-fz*W3.camD));
   if(!mode.inside){ const gy=W3.H?W3.H(B.x-fx*W3.camD,B.z-fz*W3.camD):0; want.y=Math.max(want.y,gy+1.2,BY+1.2); }
-  if(!W3.camPos) W3.camPos=want.clone();
-  W3.camPos.lerp(want,clamp(dt*(mode.inside?30:9),0,1));
+  // the camera hangs off the car: its heading and distance lag (camYaw, camD), but it is placed from the car's
+  // position this very frame. Chasing the car's world position with a lag made the gap depend on each frame's
+  // length, so with uneven frames the car shook back and forth on screen
+  if(!W3.camPos){ W3.camPos=want.clone(); W3.camOY=undefined; }
+  if(mode.inside) W3.camPos.copy(want);
+  else { const oy=want.y-BY; W3.camOY=W3.camOY===undefined?oy:W3.camOY+(oy-W3.camOY)*(1-Math.exp(-dt*7));
+    W3.camPos.set(want.x, BY+W3.camOY, want.z); }
   const cam=W3.camera;
   cam.position.copy(W3.camPos);
   const sh=(G.shake||0)*.25+(G.offroad?.04:0)*clamp(G.speed/20,0,1);
@@ -4495,7 +4500,7 @@ function updateTraffic(dt0){
     ti++;
     if(t.mode==="chase"||t.hidden) continue;
     // far from the player (out of sight in the haze): thought about every other frame with twice the step, half the cost
-    { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>220*220 && !t.police;
+    { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>420*420 && !t.police;
       if(far){ if((OWS.tfN+ti)&1) continue; dt=dt0*2; } else dt=dt0; }
     if(t.lane===undefined||t.lane>1) t.lane=0;
     const T=t.r.T;
