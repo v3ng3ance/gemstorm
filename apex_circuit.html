@@ -3452,7 +3452,14 @@ function renderMenu(dt){
 const _sfV=new THREE.Vector3();
 function sunFollow(B,cam){
   const sd=W3.sunDir, ahead=COARSE?12:34; cam.getWorldDirection(_sfV); _sfV.y=0; _sfV.normalize();
-  const tx=B.x+_sfV.x*ahead, ty=B.y, tz=-B.z+_sfV.z*ahead;
+  let tx=B.x+_sfV.x*ahead, ty=B.y, tz=-B.z+_sfV.z*ahead;
+  // the shadow box moves in whole shadow-map texels: moved by a fraction of a texel each frame, every shadow edge
+  // was resampled differently and crawled back and forth (the shimmering "glitch" on trees, poles and the car)
+  const sh=W3.sun.shadow, cm=sh.camera, tex=(cm.right-cm.left)/Math.max(1,sh.mapSize.x);
+  const rx=sd.z, rz=-sd.x, rl=Math.hypot(rx,rz)||1, Rx=rx/rl, Rz=rz/rl;            // right = up × sunDir (horizontal)
+  const Ux=sd.y*Rz, Uy=sd.z*Rx-sd.x*Rz, Uz=-sd.y*Rx;                                // up' = sunDir × right
+  const pr=tx*Rx+tz*Rz, pu=tx*Ux+ty*Uy+tz*Uz, dr=Math.round(pr/tex)*tex-pr, du=Math.round(pu/tex)*tex-pu;
+  tx+=Rx*dr+Ux*du; ty+=Uy*du; tz+=Rz*dr+Uz*du;
   W3.sun.position.set(tx+sd.x*160, ty+sd.y*160, tz+sd.z*160); W3.sun.target.position.set(tx,ty,tz);
 }
 
@@ -6505,9 +6512,15 @@ function adapt(dt){
     else if(G.ow && W3.E && W3.E.fogF>900){ W3.E.fogF*=.78; if(W3.scene.fog) W3.scene.fog.far=W3.E.fogF; }   // the city: see less far
   }
 }
+const FRAMEDT=[];
 function loop(now){
   requestAnimationFrame(loop);          // keep the loop alive even if a frame throws
   let dt=(now-last)/1000; last=now;
+  // the browser's frame times wobble (a late frame, then a short one) while the screen still shows frames evenly:
+  // stepping the world by the raw wobble made everything jump forward and back. A short running average follows a
+  // real change of frame rate within a few frames but irons out the wobble
+  if(dt>0 && dt<.25){ const a=FRAMEDT; a.push(dt); if(a.length>5) a.shift(); let s=0; for(const v of a) s+=v; const avg=s/a.length;
+    dt=Math.abs(dt-avg)<avg*.6 ? avg : dt; }
   dt=Math.min(dt,G.ow?1/12:1/20);                // the open world keeps real time even on a slow device
   ctx.clearRect(0,0,CW,CH);
   if(G.mode==="race" && !G.loading && G.ow){
