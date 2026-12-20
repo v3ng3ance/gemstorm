@@ -1467,25 +1467,29 @@ function bodyLift(B,A,Bb,grade,surf){
 function suspUpdate(B,dt){
   dt=Math.min(dt,.05);
   const gy=B.y, gA=Math.atan(B.gradeL||0), bA=B.bankL||0;
-  if(B.ry===undefined || Math.abs(B.ry-gy)>4){ B.ry=gy; B.vy=0; B.sy=0; B.syV=0; B.gA=gA; B.gAV=0; B.bA=bA; B.bAV=0; B.gyP=gy; B.air=0; }
-  // the ground's own climb rate under the car comes from the slope, so a crest can throw the car up;
-  // a sudden step (a kerb, a seam) is not a ramp: the tyres and springs swallow it
-  const vg=(B.u||0)*Math.tan(gA), step=(gy-B.gyP)-vg*dt; B.gyP=gy;
-  B.vy-=GRAV*dt; let ry=B.ry+B.vy*dt;
-  if(ry<=gy+.004){
-    if(B.air>.08){ const hitV=Math.max(0,vg-B.vy); B.syV-=Math.min(hitV,6)*.8; G.shake=Math.max(G.shake||0,Math.min(.5,hitV*.06)); }   // landing: the springs take it
-    if(Math.abs(step)>.004){ B.sy-=clamp(step,-.12,.12)*.8; B.syV-=clamp(step,-.12,.12)*6; }                           // a bump: the body is kicked, then settles
-    ry=gy; B.vy=Math.max(vg,B.vy); B.air=0;               // the ground can push the car up, it can't pull it down faster than gravity
-  } else if(ry-gy<.03 && B.air<.05){ ry=gy; B.air+=dt; }       // a few cm: the springs extend and the tyres stay in touch
-  else B.air+=dt;
-  B.ry=ry;
-  // body heave on the springs, with bump stops
-  B.syV+=(-B.sy*170-B.syV*15)*dt; B.sy+=B.syV*dt;
-  if(B.sy<-.11){ B.sy=-.11; if(B.syV<0) B.syV*=-.2; } if(B.sy>.09){ B.sy=.09; if(B.syV>0) B.syV*=-.2; }
+  if(B.ry===undefined || Math.abs(B.ry-gy)>4){ B.ry=gy; B.vy=0; B.sy=0; B.syV=0; B.gA=gA; B.gAV=0; B.bA=bA; B.bAV=0; B.air=0; }
+  const vg=(B.u||0)*Math.tan(gA);                     // how fast the ground under the car climbs, from its slope
+  let ry=B.ry, vy=B.vy;
+  if(B.air>0 || ry-gy>.035){                          // airborne: only gravity
+    vy-=GRAV*dt; ry+=vy*dt; B.air+=dt;
+    if(ry<=gy){ const hit=Math.max(0,vg-vy); B.syV-=Math.min(hit,6)*.7; G.shake=Math.max(G.shake||0,Math.min(.5,hit*.05)); B.air=0; vy=Math.max(vy,vg); }
+  } else {                                            // on the wheels: the chassis rides on the springs towards the ground line
+    const acc=(gy-ry)*240+(vg-vy)*27;
+    if(acc<-GRAV*1.05 && vg<vy-1.5){ B.air=dt; vy-=GRAV*dt; }   // the ground drops away faster than the springs can follow: it takes off
+    else vy+=acc*dt;
+    ry+=vy*dt;
+  }
+  // the suspension has only so much travel: past it the chassis is carried by the ground directly
+  if(ry<gy-.09){ ry=gy-.09; vy=Math.max(vy,vg); }
+  B.ry=ry; B.vy=vy;
+  // a little extra body heave on the springs (landings), with bump stops
+  B.syV+=(-B.sy*170-B.syV*15)*dt; B.sy+=B.syV*dt; B.sy=clamp(B.sy,-.08,.06);
   // the chassis follows the slope and camber of the ground through the springs, not in one frame
   const sp=(x,v,t,k,c2)=>{ v+=((t-x)*k-v*c2)*dt; return [x+v*dt,v]; };
-  let s=sp(B.gA,B.gAV,gA,260,24); B.gA=clamp(s[0],gA-.07,gA+.07); B.gAV=s[1];
-  s=sp(B.bA,B.bAV,bA,240,22); B.bA=clamp(s[0],bA-.07,bA+.07); B.bAV=s[1];
+  let s=sp(B.gA,B.gAV,gA,200,23); B.gA=clamp(s[0],gA-.08,gA+.08); B.gAV=s[1];
+  s=sp(B.bA,B.bAV,bA,190,22); B.bA=clamp(s[0],bA-.08,bA+.08); B.bAV=s[1];
+  // the ground under each wheel, so the wheels can follow it on their own (used when the car is drawn)
+  B.surfFn = G.ow ? ((x,z)=>owSurfY(x,z,B._ly)) : (G.T ? ((x,z)=>trackSurfY(G.T,x,z,B.idx)) : null);
 }
 
 /* ============================================================
@@ -2001,6 +2005,13 @@ function poseCar(car,x,y,z,yaw,pitch,roll,heave,wheelRot,steer,grade,bank){
     w.spin.rotation.x=-wheelRot;
     w.pivot.rotation.y= w.front ? -steer : 0;
   }
+  // independent suspension: each wheel drops into a dip or rises over a kerb on its own, the chassis stays smooth
+  if(car.surfFn){ car.root.updateMatrixWorld(true); const v=new THREE.Vector3();
+    for(const w of car.wheels){ if(w.x0===undefined){ w.x0=w.pivot.position.x; w.z0=w.pivot.position.z; }
+      v.set(w.x0,w.baseY,w.z0).applyMatrix4(car.root.matrixWorld);
+      const g=car.surfFn(v.x,-v.z), off=clamp(g-(v.y-w.r),-.12,.13);
+      w.off=(w.off===undefined?off:w.off+(off-w.off)*.6); w.pivot.position.y=w.baseY+w.off; } }
+  else for(const w of car.wheels) if(w.off){ w.off=0; w.pivot.position.y=w.baseY; }
 }
 
 /* high-resolution car textures, drawn once: tyre sidewalls with lettering and a tread, grille mesh, lamp lenses */
@@ -3304,6 +3315,7 @@ function render3d(dt){
   // player
   const grade=B.gradeL||0;
   const ry=B.ry===undefined?B.y:B.ry, gr=B.gA===undefined?grade:Math.tan(B.gA), bk=B.bA===undefined?(B.bankL||0):B.bA;
+  W3.player.surfFn=B.surfFn||null;
   poseCar(W3.player,B.x,ry,B.z,B.yaw,B.pitch,B.roll,B.heave+(B.sy||0),B.wheelRot,B.delta*1.4,gr,bk);
   const braking=((key.dn||G.assistBrk)&&G.speed>1)||key.hb;
   W3.player.lights.emissive.setHex(braking?0xff2010:(G.track.theme==="night"?0x700000:0x300000));
