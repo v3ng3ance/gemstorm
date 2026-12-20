@@ -3374,7 +3374,8 @@ function render3d(dt){
   W3.player.lights.emissiveIntensity=braking?2.6:1;
   // rivals
   G.cars.forEach((c,i)=>{ const m=W3.rivals[i]; if(!m) return;
-    let g2; if(c.remote&&c.gradeN!==undefined) g2=c.gradeN; else { const fs=((c.s%T.len)+T.len)%T.len/STEP, i0=Math.floor(fs)%T.n, i1=T.closed?(i0+1)%T.n:Math.min(i0+1,T.n-1), k=fs-Math.floor(fs); g2=T.grade[i0]+(T.grade[i1]-T.grade[i0])*k; }   // between track points, not stepping from one to the next poseCar(m,c.x,c.y,c.z,c.yaw,c.pitch,c.roll,0,c.wheelRot,c.steer,g2,c.remote?(c.bankN||0):0);
+    let g2; if(c.remote&&c.gradeN!==undefined) g2=c.gradeN; else { const fs=((c.s%T.len)+T.len)%T.len/STEP, i0=Math.floor(fs)%T.n, i1=T.closed?(i0+1)%T.n:Math.min(i0+1,T.n-1), k=fs-Math.floor(fs); g2=T.grade[i0]+(T.grade[i1]-T.grade[i0])*k; }   // between track points, not stepping from one to the next
+    poseCar(m,c.x,c.y,c.z,c.yaw,c.pitch,c.roll,0,c.wheelRot,c.steer,g2,c.remote?(c.bankN||0):0);
     if(c.remote) m.root.visible=!c.left;
     m.lights.emissive.setHex(G.track.theme==="night"?0x700000:0x300000); });
   // camera
