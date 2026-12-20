@@ -11484,17 +11484,30 @@ function glbInstance(type,color){
   if(rec.paint) for(const m of paints){ const k=mine(m); k.color.set(color); if(k.map){ k.map=null; } k.needsUpdate=true; }   // the game's paint replaces the model's
   return {wrap:wrap, lamps:lamps.map(mine), scale:s};
 }
+/* the vertices of a mesh drawn with given materials, in the car's own space (a lamp is often one material
+   inside a bigger mesh, or one mesh with both lamps in it: its box alone says little) */
+function glbMatPoints(o,want,inv){
+  const g=o.geometry; if(!g||!g.attributes.position) return [];
+  const P=g.attributes.position, I=g.index, mats=[].concat(o.material), M=new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld), v=new THREE.Vector3(), out=[];
+  const groups=g.groups&&g.groups.length?g.groups:[{start:0,count:I?I.count:P.count,materialIndex:0}];
+  for(const gr of groups){ if(!want(Array.isArray(o.material)?mats[gr.materialIndex||0]:o.material)) continue;   // one material: every group is it
+    const step=Math.max(1,Math.floor(gr.count/1500));
+    for(let k=gr.start;k<gr.start+gr.count;k+=step){ const i=I?I.getX(k):k; v.fromBufferAttribute(P,i).applyMatrix4(M); out.push(v.clone()); } }
+  return out;
+}
 /* no lamp named as such: red parts in the back fifth of the car, at lamp height, are the tail lamps */
 function glbRedLamps(car,wrap){
   car.root.updateMatrixWorld(true);
   const inv=new THREE.Matrix4().copy(car.root.matrixWorld).invert(), box=new THREE.Box3(), all=new THREE.Box3();
   wrap.traverse(o=>{ if(o.isMesh){ box.setFromObject(o).applyMatrix4(inv); all.union(box); } });
   const S=all.getSize(new THREE.Vector3()), out=[], own=new Map(), hsl={};
-  wrap.traverse(o=>{ if(!o.isMesh||glbInWheel(o)) return; box.setFromObject(o).applyMatrix4(inv); const c=box.getCenter(new THREE.Vector3());
-    if(c.z<all.max.z-S.z*.15 || c.y<all.min.y+S.y*.2 || c.y>all.min.y+S.y*.8) return;      // the back is +z here
+  wrap.traverse(o=>{ if(!o.isMesh||glbInWheel(o)) return;
     const ms=[].concat(o.material); let changed=false;
     const nm=ms.map(m=>{ if(!m||!m.color||!m.emissive) return m; m.color.getHSL(hsl);
       const red=(hsl.h<.05||hsl.h>.93) && hsl.s>.3 && hsl.l>.03 && hsl.l<.8; if(!red) return m;
+      const pts=glbMatPoints(o,q=>q===m,inv); if(!pts.length) return m;
+      const c=new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
+      if(c.z<all.max.z-S.z*.15 || c.y<all.min.y+S.y*.15 || c.y>all.min.y+S.y*.9) return m;      // the back is +z here
       if(!own.has(m)){ const k=m.clone(); own.set(m,k); out.push(k); } changed=true; return own.get(m); });
     if(changed) o.material=Array.isArray(o.material)?nm:nm[0]; });
   return out;
@@ -11515,8 +11528,10 @@ function glbGlow(car,wrap,hasLamps){
   for(const sx of [-1,1]){
     let hit=null;
     // where the red lenses are, if they were found: their centre, on their surface
-    const mine=[]; for(const o of meshes){ if([].concat(o.material).some(m=>red.includes(m))){ const b=new THREE.Box3().setFromObject(o).applyMatrix4(inv), c=b.getCenter(new THREE.Vector3()); if(Math.sign(c.x)===sx||Math.abs(c.x)<.05) mine.push(b); } }
-    if(mine.length){ const b=mine.reduce((a,q)=>a.union(q),new THREE.Box3()); const c=b.getCenter(new THREE.Vector3()); hit=new THREE.Vector3(c.x,c.y,b.max.z); }
+    if(red.length){ const pts=[]; for(const o of meshes) for(const p of glbMatPoints(o,m=>red.includes(m),inv)) if(p.x*sx>S.x*.12) pts.push(p);
+      if(pts.length>2){ const b=new THREE.Box3().setFromPoints(pts), c=b.getCenter(new THREE.Vector3());
+        // the outer part of the lens on this side, at its middle height, on its rear face
+        hit=new THREE.Vector3(sx>0?lerp(c.x,b.max.x,.35):lerp(c.x,b.min.x,.35), c.y, b.max.z); } }
     // otherwise the tail's profile, read from behind at many heights (glass ignored): the lamps sit near the top of
     // the upright back panel, just under where the boot lid or the rear window starts to lean forward
     if(!hit){ const xs=all.min.x+S.x*(sx<0?.2:.8), prof=[];
@@ -11532,7 +11547,7 @@ function glbGlow(car,wrap,hasLamps){
     const m=new THREE.Mesh(new THREE.PlaneGeometry(S.x*.2,S.x*.2),new THREE.MeshBasicMaterial({map:GLB_GLOWTEX,transparent:true,depthWrite:false,
       blending:THREE.AdditiveBlending,opacity:1,toneMapped:false}));
     m.position.set(hit.x,hit.y,hit.z+.03); m.renderOrder=3; m.visible=false;
-    if(hasLamps) m.material.opacity=.7;
+    if(hasLamps){ m.material.opacity=.55; m.scale.setScalar(.8); m.userData.soft=1; }
     car.body.add(m); out.push(m); }
   return out;
 }
@@ -11572,7 +11587,7 @@ function glbWheels(car,wrap){
     let hexNow=0, intNow=1;
     const apply=()=>{ const brake=hexNow===0xff2010, night=hexNow===0x700000;
       for(const m of L){ if(m.emissive){ m.emissive.setHex(hexNow); m.emissiveIntensity=intNow; } }
-      for(const g of glow){ g.visible=brake||night; g.material.opacity=brake?1:.35; g.scale.setScalar(brake?1:.75); } };
+      for(const g of glow){ const k=g.userData.soft?.6:1; g.visible=brake||night; g.material.opacity=(brake?1:.35)*k; g.scale.setScalar((brake?1:.75)*(g.userData.soft?.8:1)); } };
     car.lights={emissive:{setHex:h=>{ if(h!==hexNow){ hexNow=h; apply(); } }},
       set emissiveIntensity(v){ if(v!==intNow){ intNow=v; apply(); } }, get emissiveIntensity(){ return intNow; }};
     car.glb=true; return car;
@@ -11711,7 +11726,7 @@ function glbFindPaint(scene){
   scene.traverse(o=>{ if(!o.isMesh||!o.geometry) return; const mats=[].concat(o.material), g=o.geometry, P=g.attributes.position, I=g.index;
     const groups=g.groups&&g.groups.length?g.groups:[{start:0,count:I?I.count:P.count,materialIndex:0}];
     if(glbInWheel(o)) return;
-    for(const gr of groups){ const m=mats[gr.materialIndex||0]; if(!m||!m.color) continue;
+    for(const gr of groups){ const m=Array.isArray(o.material)?mats[gr.materialIndex||0]:o.material; if(!m||!m.color) continue;
       const hsl={}; m.color.getHSL(hsl);
       const out=NOT.test((m.name||"")+" "+(o.name||"")) || (m.transparent&&m.opacity<.9) || (hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75));   // matt black plastic and rubber (black paint is glossy, it stays in)
       if(out) rest.add(m);
