@@ -1986,8 +1986,14 @@ function makeCar(type,color){
   blob.userData.base=Float32Array.from(bg.attributes.position.array);
   return {root:root, body:body, wheels:wheels, lights:lightMat, head:hl, headMat:mats.head, type:type, blob:blob};
 }
-let BLOBMAT=null;
-function blobMat(){
+let BLOBMAT=null, BLOBMAT2=null;
+function blobMat(soft){
+  if(soft){ if(BLOBMAT2) return BLOBMAT2;               // footprint only, a soft oval: for models whose wheels sit elsewhere
+    const W=64,H=128,d=new Uint8Array(W*H*4);
+    for(let j=0;j<H;j++) for(let i=0;i<W;i++){ const px=((i+.5)/W-.5)*2, py=((j+.5)/H-.5)*2, r=Math.max(Math.abs(px)*1.05,Math.abs(py))**3+Math.min(Math.abs(px),Math.abs(py))**2*.0;
+      const q=Math.hypot(Math.pow(Math.abs(px),2.6),Math.pow(Math.abs(py),2.6)); const a=Math.max(0,1-Math.pow(clamp((q-.25)/.75,0,1),1.2))*.72*255|0, k=(j*W+i)*4; d[k]=d[k+1]=d[k+2]=a; d[k+3]=255; }
+    const t=new THREE.DataTexture(d,W,H,THREE.RGBAFormat); t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearFilter; t.needsUpdate=true; t.__keep=true;
+    BLOBMAT2=new THREE.MeshBasicMaterial({color:0x000000,alphaMap:t,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}); BLOBMAT2.__keep=true; return BLOBMAT2; }
   // contact shadow: the car's footprint, darkest under the sills and the four tyres, fading out softly (alpha map built as data)
   if(BLOBMAT) return BLOBMAT;
   const W=64, H=128, d=new Uint8Array(W*H*4);
@@ -11417,6 +11423,13 @@ function glbWheels(car,wrap){
     let wh=glbWheels(car,inst.wrap);
     for(const w of car.wheels) w.pivot.visible=false;
     car.wheels=wh;                                   // no named wheels: the model's own wheels ride with the body
+    // the contact shadow follows the model's own footprint, without the drawn car's tyre patches (with another
+    // track width or overhang those patches showed as black spots beside the model's wheels)
+    if(car.blob){ car.root.updateMatrixWorld(true); const bb=new THREE.Box3().setFromObject(inst.wrap), bs=bb.getSize(new THREE.Vector3()), bc=bb.getCenter(new THREE.Vector3());
+      const inv=new THREE.Matrix4().copy(car.root.matrixWorld).invert(); bc.applyMatrix4(inv);
+      const g=new THREE.PlaneGeometry(bs.x*1.22,bs.z*1.12,4,8); g.rotateX(-Math.PI/2); g.translate(bc.x,.07,bc.z);
+      car.blob.geometry.dispose(); car.blob.geometry=g; car.blob.userData.base=Float32Array.from(g.attributes.position.array);
+      car.blob.material=blobMat(true); }
     if(inst.lamps.length){ const L=inst.lamps;
       car.lights={emissive:{setHex:h=>{ for(const m of L) m.emissive.setHex(h); }}, set emissiveIntensity(v){ for(const m of L) m.emissiveIntensity=v; }, get emissiveIntensity(){ return L[0].emissiveIntensity; }}; }
     car.glb=true; return car;
