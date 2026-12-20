@@ -11491,7 +11491,13 @@ function glbInstance(type,color){
     const wheel=glbInWheel(o);
     const sw=m=>(lamps.includes(m)||(rec.paint&&!wheel&&paints.includes(m)))?mine(m):m;
     o.material=Array.isArray(o.material)?o.material.map(sw):sw(o.material); });
-  if(rec.paint) for(const m of paints){ const k=mine(m); k.color.set(color); if(k.map){ k.map=null; } k.needsUpdate=true; }   // the game's paint replaces the model's
+  if(rec.paint) for(const m of paints){ const k=mine(m); k.color.set(color); if(k.map){ k.map=null; }
+    // a body that glows by itself (exports often copy the colour texture into the emissive slot, or set a white
+    // emissive) stays its own colour whatever the paint: the glow goes, and so do baked vertex colours
+    if(k.emissive && !lamps.includes(m)){ k.emissive.setHex(0); k.emissiveMap=null; }
+    if(k.vertexColors) k.vertexColors=false;
+    if(k.specularColor) k.specularColor.setHex(0xffffff); if(k.sheenColor) k.sheenColor.setHex(0);
+    k.needsUpdate=true; }   // the game's paint replaces the model's
   return {wrap:wrap, lamps:lamps.map(mine), scale:s};
 }
 /* the vertices of a mesh drawn with given materials, in the car's own space (a lamp is often one material
