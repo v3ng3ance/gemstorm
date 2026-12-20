@@ -11249,7 +11249,7 @@ function glbInstance(type,color){
   wrap.position.set(-ctr.x, -bb.min.y, -ctr.z+mid);
   wrap.updateMatrixWorld(true);
   const mats=new Set(), lamps=[], paints=[];
-  wrap.traverse(o=>{ if(!o.isMesh) return; o.castShadow=true; o.receiveShadow=true;
+  wrap.traverse(o=>{ if(!o.isMesh) return; o.castShadow=true; o.receiveShadow=false;   // like the game's own cars: no self-shadowing (it blotches the paint dark)
     for(const m of (Array.isArray(o.material)?o.material:[o.material])){ if(!m) continue; mats.add(m);
       const nm=(m.name||"")+" "+(o.name||"");
       if(GLB_LAMP.test(nm) && m.emissive) lamps.push(m);
@@ -11345,6 +11345,12 @@ async function glbOnFile(){
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
 }
 function glbCacheScene(type,scene){
+  // exported models often have panels facing inwards (they only show from one side): draw both sides,
+  // and let every material take the scene's reflections
+  scene.traverse(o=>{ if(!o.isMesh) return; for(const m of (Array.isArray(o.material)?o.material:[o.material])){ if(!m) continue;
+    m.side=THREE.DoubleSide; if("envMapIntensity" in m) m.envMapIntensity=1.1;
+    if(m.transparent && m.opacity>.97 && !m.map && !m.alphaMap) m.transparent=false;    // opaque parts wrongly flagged as see-through
+    m.needsUpdate=true; } });
   scene.updateMatrixWorld(true); const s=new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3());
   GLB.cache[type]={scene:scene, swap:s.x>s.z};        // the long side across the model: turn it a quarter first
 }
