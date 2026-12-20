@@ -11248,12 +11248,12 @@ function glbInstance(type,color){
   const M=CAR_MODELS[type], mid=M&&M.st?-(M.st[0][0]+M.st[M.st.length-1][0])/2:0;
   wrap.position.set(-ctr.x, -bb.min.y, -ctr.z+mid);
   wrap.updateMatrixWorld(true);
-  const mats=new Set(), lamps=[], paints=[];
+  const mats=new Set(), lamps=[], paints=[], pset=glbPaintSet(c,rec.paintIdx||0);
   wrap.traverse(o=>{ if(!o.isMesh) return; o.castShadow=true; o.receiveShadow=false;   // like the game's own cars: no self-shadowing (it blotches the paint dark)
     for(const m of (Array.isArray(o.material)?o.material:[o.material])){ if(!m) continue; mats.add(m);
       const nm=(m.name||"")+" "+(o.name||"");
       if(GLB_LAMP.test(nm) && m.emissive) lamps.push(m);
-      if((c.paintMats?c.paintMats.has(m):GLB_PAINT.test(m.name||"")) && m.color && !paints.includes(m)) paints.push(m); } });
+      if(pset.has(m) && m.color && !paints.includes(m)) paints.push(m); } });
   // materials are shared with the cache: give this car its own copies of the ones it changes
   const own=new Map(); const mine=m=>{ if(!own.has(m)){ const k=m.clone(); own.set(m,k); } return own.get(m); };
   wrap.traverse(o=>{ if(!o.isMesh) return;
@@ -11320,6 +11320,7 @@ function glbList(){
        ${m?`<button class="btn ghost" data-glb="flip" data-t="${c.type}" data-i="${i}">${T_("Întoarce (față/spate)")}</button>
        <button class="btn ghost" data-glb="rot" data-t="${c.type}" data-i="${i}">${T_("Rotește 90°")}</button>
        <button class="btn ghost" data-glb="paint" data-t="${c.type}" data-i="${i}">${T_(m.paint?"Culori model":"Culoarea jocului")}</button>
+       ${m.paint?`<button class="btn ghost" data-glb="pnext" data-t="${c.type}" data-i="${i}">${T_("Vopsește altă piesă")} (${(m.paintIdx||0)+1})</button>`:""}
        <button class="btn ghost" data-glb="size" data-t="${c.type}" data-i="${i}">${T_("Mărime")} ${Math.round((m.scale||1)*100)}%</button>
        <button class="btn ghost" data-glb="del" data-t="${c.type}" data-i="${i}">${T_("Șterge")}</button>`:""}</p></div>`); });
   $("glbList").innerHTML=rows.join("");
@@ -11331,7 +11332,7 @@ async function glbAction(a,type,i){
   if(a==="load"){ GLB_PICK=type; $("glbFile").value=""; $("glbFile").click(); return; }
   const m=GLB.meta[type]; if(!m) return;
   if(a==="del"){ await glbDel(type); delete GLB.meta[type]; delete GLB.cache[type]; glbStatus(T_("Modelul a fost șters.")); }
-  else { if(a==="rot") m.rot=((m.rot||0)+1)%4; if(a==="flip") m.rot=((m.rot||0)+2)%4; if(a==="paint") m.paint=!m.paint; if(a==="size") m.scale=({1:1.05,1.05:1.1,1.1:.9,.9:.95,.95:1})[m.scale||1]||1;
+  else { if(a==="rot") m.rot=((m.rot||0)+1)%4; if(a==="flip") m.rot=((m.rot||0)+2)%4; if(a==="paint") m.paint=!m.paint; if(a==="pnext"){ const n=(GLB.cache[type]&&GLB.cache[type].paint.list.length)||1; m.paintIdx=((m.paintIdx||0)+1)%Math.min(n,8); } if(a==="size") m.scale=({1:1.05,1.05:1.1,1.1:.9,.9:.95,.95:1})[m.scale||1]||1;
     await glbPut(type,m); }
   W3.menuCar=null; glbList();
 }
@@ -11366,7 +11367,7 @@ function glbCacheScene(type,scene){
   // (rotation of +90 maps +x to -z, so a sideways model facing +x needs no extra half turn)
   const facesPlus = votes!==0 ? votes>0 : true;
   const flip = swap ? !facesPlus : facesPlus;
-  GLB.cache[type]={scene:scene, swap:swap, flip:flip, paintMats:glbFindPaint(scene)};
+  GLB.cache[type]={scene:scene, swap:swap, flip:flip, paint:glbFindPaint(scene)};
 }
 /* the body paint: the material that covers the most surface, leaving out glass, tyres, wheels, chrome, lamps,
    the cabin and black trim; any other material of nearly the same colour (doors, bonnet as separate parts) goes with it */
@@ -11378,15 +11379,20 @@ function glbFindPaint(scene){
     const groups=g.groups&&g.groups.length?g.groups:[{start:0,count:I?I.count:P.count,materialIndex:0}];
     for(const gr of groups){ const m=mats[gr.materialIndex||0]; if(!m||!m.color) continue;
       if(NOT.test((m.name||"")+" "+(o.name||"")) || (m.transparent&&m.opacity<.9)) continue;
-      const hsl={}; m.color.getHSL(hsl); if(hsl.l<.06 && !m.map) continue;                          // black plastic
+      const hsl={}; m.color.getHSL(hsl); if(hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75)) continue;   // matt black plastic and rubber (black paint is glossy, it stays in)
       let s=0; for(let k=gr.start;k<gr.start+gr.count-2;k+=3){ const i0=I?I.getX(k):k, i1=I?I.getX(k+1):k+1, i2=I?I.getX(k+2):k+2;
         a.fromBufferAttribute(P,i0).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P,i1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(P,i2).applyMatrix4(o.matrixWorld);
         s+=b.sub(a).cross(c.sub(a)).length()/2; }
       area.set(m,(area.get(m)||0)+s); } });
-  let best=null, bs=0; for(const [m,s] of area) if(s>bs){ bs=s; best=m; }
-  const out=new Set(); if(!best) return out; out.add(best);
-  for(const [m,s] of area) if(m!==best && s>bs*.03 && m.color.clone().sub(best.color).toArray().every(v=>Math.abs(v)<.06)) out.add(m);
-  for(const [m] of area) if(GLB_PAINT.test(m.name||"")) out.add(m);
+  // candidates, biggest first; a material named like paint goes to the front
+  const list=[...area.entries()].sort((x,y)=>(GLB_PAINT.test(y[0].name||"")-GLB_PAINT.test(x[0].name||""))||y[1]-x[1]).map(e=>e[0]);
+  return {list:list, area:area};
+}
+/* the set painted for a pick: candidate k and every material of nearly the same colour as it */
+function glbPaintSet(c,k){
+  const P=c.paint, out=new Set(); if(!P||!P.list.length) return out;
+  const best=P.list[((k||0)%P.list.length+P.list.length)%P.list.length], bs=P.area.get(best)||0; out.add(best);
+  for(const [m,s] of P.area) if(m!==best && s>bs*.03 && m.color.clone().sub(best.color).toArray().every(v=>Math.abs(v)<.06)) out.add(m);
   return out;
 }
 async function glbBoot(){
