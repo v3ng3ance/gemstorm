@@ -824,6 +824,7 @@ function stepCar(B,C,inp,dt,T,theme){
   if(G.ow) mu*=OWH.grip;                                       // the city mode is tuned more arcade
   mu *= 1-clamp(G.damage-.5,0,.5)*.25;
   B.surfMu=mu; B.gradeL=gradeL;
+  if(B.air>.08) mu*=.12;                                       // wheels off the ground over a crest: almost no grip until it lands
   const loadT=clamp(1+au*au*kv/GRAV,.15,1.7);
   B.load=lerp(B.load,loadT,clamp(dt*20,0,1));
   const down = C.aero ? 1.35*m*GRAV*Math.pow(au/vTop,2) : 0;          // downforce, N
@@ -1329,6 +1330,7 @@ function update(dt){
   r=spring(B.pitch,B.pitchV,clamp(B.ax/GRAV,-1.4,1.2)*.028,110,13); B.pitch=r[0]; B.pitchV=r[1];
   r=spring(B.heave,B.heaveV,(1-B.load)*.08+(B.onRoad?0:(Math.random()-.5)*.05*clamp(G.speed/20,0,1)),140,14);
   B.heave=r[0]; B.heaveV=r[1];
+  suspUpdate(B,dt);
   G.shake=Math.max(0,(G.shake||0)-dt*2.5);
   // stuck or lost: put the car back on the road
   const facing=Math.cos(B.yaw-T.hd[B.idx]);
@@ -1456,6 +1458,34 @@ function bodyLift(B,A,Bb,grade,surf){
     const px=B.x+fx*p[0]+rx*p[1], pz=B.z+fz*p[0]+rz*p[1], plane=B.y+grade*p[0]+bk*p[1];
     lift=Math.max(lift, surf(px,pz)-plane-.12); }        // 12 cm of ground clearance under the sills and bumpers
   return lift;
+}
+
+/* suspension and chassis motion for the drawn car. The physics keeps the wheels on the ground; the body rides on
+   springs over that: a bump or a kerb compresses them and the body catches up a moment later, the chassis tilts
+   into a change of slope over a few hundredths of a second instead of snapping, and over a crest taken fast the
+   whole car can leave the ground and land again */
+function suspUpdate(B,dt){
+  dt=Math.min(dt,.05);
+  const gy=B.y, gA=Math.atan(B.gradeL||0), bA=B.bankL||0;
+  if(B.ry===undefined || Math.abs(B.ry-gy)>4){ B.ry=gy; B.vy=0; B.sy=0; B.syV=0; B.gA=gA; B.gAV=0; B.bA=bA; B.bAV=0; B.gyP=gy; B.air=0; }
+  // the ground's own climb rate under the car comes from the slope, so a crest can throw the car up;
+  // a sudden step (a kerb, a seam) is not a ramp: the tyres and springs swallow it
+  const vg=(B.u||0)*Math.tan(gA), step=(gy-B.gyP)-vg*dt; B.gyP=gy;
+  B.vy-=GRAV*dt; let ry=B.ry+B.vy*dt;
+  if(ry<=gy+.004){
+    if(B.air>.08){ const hitV=Math.max(0,vg-B.vy); B.syV-=Math.min(hitV,6)*.8; G.shake=Math.max(G.shake||0,Math.min(.5,hitV*.06)); }   // landing: the springs take it
+    if(Math.abs(step)>.004){ B.sy-=clamp(step,-.12,.12)*.8; B.syV-=clamp(step,-.12,.12)*6; }                           // a bump: the body is kicked, then settles
+    ry=gy; B.vy=Math.max(vg,B.vy); B.air=0;               // the ground can push the car up, it can't pull it down faster than gravity
+  } else if(ry-gy<.03 && B.air<.05){ ry=gy; B.air+=dt; }       // a few cm: the springs extend and the tyres stay in touch
+  else B.air+=dt;
+  B.ry=ry;
+  // body heave on the springs, with bump stops
+  B.syV+=(-B.sy*170-B.syV*15)*dt; B.sy+=B.syV*dt;
+  if(B.sy<-.11){ B.sy=-.11; if(B.syV<0) B.syV*=-.2; } if(B.sy>.09){ B.sy=.09; if(B.syV>0) B.syV*=-.2; }
+  // the chassis follows the slope and camber of the ground through the springs, not in one frame
+  const sp=(x,v,t,k,c2)=>{ v+=((t-x)*k-v*c2)*dt; return [x+v*dt,v]; };
+  let s=sp(B.gA,B.gAV,gA,260,24); B.gA=clamp(s[0],gA-.07,gA+.07); B.gAV=s[1];
+  s=sp(B.bA,B.bAV,bA,240,22); B.bA=clamp(s[0],bA-.07,bA+.07); B.bAV=s[1];
 }
 
 /* ============================================================
@@ -1965,7 +1995,7 @@ function blobMat(){
 function poseCar(car,x,y,z,yaw,pitch,roll,heave,wheelRot,steer,grade,bank){
   car.root.position.set(x,y,-z);                       // the wheels stay on the ground...
   car.root.rotation.set(Math.atan(grade||0),-yaw,bank||0,"YXZ");
-  car.body.position.y=clamp(heave,-.05,.08);           // ...only the body rides up and down on the springs
+  car.body.position.y=clamp(heave,-.12,.11);           // ...only the body rides up and down on the springs
   car.body.rotation.set(pitch,0,roll);
   for(const w of car.wheels){
     w.spin.rotation.x=-wheelRot;
@@ -3273,7 +3303,8 @@ function render3d(dt){
   if(!B) return;
   // player
   const grade=B.gradeL||0;
-  poseCar(W3.player,B.x,B.y,B.z,B.yaw,B.pitch,B.roll,B.heave,B.wheelRot,B.delta*1.4,grade,B.bankL||0);
+  const ry=B.ry===undefined?B.y:B.ry, gr=B.gA===undefined?grade:Math.tan(B.gA), bk=B.bA===undefined?(B.bankL||0):B.bA;
+  poseCar(W3.player,B.x,ry,B.z,B.yaw,B.pitch,B.roll,B.heave+(B.sy||0),B.wheelRot,B.delta*1.4,gr,bk);
   const braking=((key.dn||G.assistBrk)&&G.speed>1)||key.hb;
   W3.player.lights.emissive.setHex(braking?0xff2010:(G.track.theme==="night"?0x700000:0x300000));
   W3.player.lights.emissiveIntensity=braking?2.6:1;
@@ -3301,12 +3332,13 @@ function render3d(dt){
     }
   }
   W3.camD=lerp(W3.camD||cd,cd,clamp(dt*(cd<(W3.camD||cd)?12:2),0,1));
+  const BY=B.ry===undefined?B.y:B.ry;
   let want;
   if(mode.inside){                                     // eye height, on the bonnet or in the driver's seat, looking down the road
     const C=G.car, fwd=mode.hood?(C.a||1.3)+.15:-.12, lat=mode.cockpit?-.36:0, rx=fz, rz=-fx;
-    want=new THREE.Vector3(B.x+fx*fwd+rx*lat, B.y+mode.h+(B.heave||0)*.5+(B.gradeL||0)*fwd, -(B.z+fz*fwd+rz*lat));
-  } else want=new THREE.Vector3(B.x-fx*W3.camD, B.y+mode.h*(W3.camD/Math.max(mode.d,1))*.5+mode.h*.5+B.heave, -(B.z-fz*W3.camD));
-  if(!mode.inside){ const gy=W3.H?W3.H(B.x-fx*W3.camD,B.z-fz*W3.camD):0; want.y=Math.max(want.y,gy+1.2,B.y+1.2); }
+    want=new THREE.Vector3(B.x+fx*fwd+rx*lat, BY+mode.h+(B.heave||0)*.5+(B.gradeL||0)*fwd, -(B.z+fz*fwd+rz*lat));
+  } else want=new THREE.Vector3(B.x-fx*W3.camD, BY+mode.h*(W3.camD/Math.max(mode.d,1))*.5+mode.h*.5+B.heave, -(B.z-fz*W3.camD));
+  if(!mode.inside){ const gy=W3.H?W3.H(B.x-fx*W3.camD,B.z-fz*W3.camD):0; want.y=Math.max(want.y,gy+1.2,BY+1.2); }
   if(!W3.camPos) W3.camPos=want.clone();
   W3.camPos.lerp(want,clamp(dt*(mode.inside?30:9),0,1));
   const cam=W3.camera;
@@ -3314,7 +3346,7 @@ function render3d(dt){
   const sh=(G.shake||0)*.25+(G.offroad?.04:0)*clamp(G.speed/20,0,1);
   cam.position.x+=(Math.random()-.5)*sh; cam.position.y+=(Math.random()-.5)*sh;
   const look=mode.inside ? new THREE.Vector3(W3.camPos.x+fx*30, W3.camPos.y-.9+(B.gradeL||0)*30, W3.camPos.z-fz*30)
-    : new THREE.Vector3(B.x+fx*6, B.y+mode.look, -(B.z+fz*6));
+    : new THREE.Vector3(B.x+fx*6, BY+mode.look, -(B.z+fz*6));
   cam.lookAt(look);
   if(mode.inside) cam.rotateZ(B.roll*.6);
   const fov=(mode.inside?66:58)+clamp(G.speed*.22,0,18);
@@ -4066,6 +4098,7 @@ function updateOW(dt){
   let r=spring(B.roll,B.rollV,clamp(B.ay/GRAV,-1.4,1.4)*.045,90,11); B.roll=r[0]; B.rollV=r[1];
   r=spring(B.pitch,B.pitchV,clamp(B.ax/GRAV,-1.4,1.2)*.028,110,13); B.pitch=r[0]; B.pitchV=r[1];
   r=spring(B.heave,B.heaveV,(1-B.load)*.08,140,14); B.heave=r[0]; B.heaveV=r[1];
+  suspUpdate(B,dt);
   G.shake=Math.max(0,(G.shake||0)-dt*2.5);
   if(ev) eventProgress(dt,inp); else freeRoam(dt);
   // stuck: back onto the nearest road
