@@ -11498,7 +11498,7 @@ function glbInstance(type,color){
     if(k.vertexColors) k.vertexColors=false;
     if(k.specularColor) k.specularColor.setHex(0xffffff); if(k.sheenColor) k.sheenColor.setHex(0);
     k.needsUpdate=true; }   // the game's paint replaces the model's
-  return {wrap:wrap, lamps:lamps.map(mine), scale:s};
+  return {wrap:wrap, lamps:lamps.map(mine), scale:s, paints:new Set(paints.flatMap(m=>[m,own.get(m)]).filter(Boolean)), pset:pset};
 }
 /* the vertices of a mesh drawn with given materials, in the car's own space (a lamp is often one material
    inside a bigger mesh, or one mesh with both lamps in it: its box alone says little) */
@@ -11512,19 +11512,28 @@ function glbMatPoints(o,want,inv){
   return out;
 }
 /* no lamp named as such: red parts in the back fifth of the car, at lamp height, are the tail lamps */
-function glbRedLamps(car,wrap){
+function glbRedLamps(car,wrap,skip){
   car.root.updateMatrixWorld(true);
   const inv=new THREE.Matrix4().copy(car.root.matrixWorld).invert(), box=new THREE.Box3(), all=new THREE.Box3();
   wrap.traverse(o=>{ if(o.isMesh){ box.setFromObject(o).applyMatrix4(inv); all.union(box); } });
-  const S=all.getSize(new THREE.Vector3()), out=[], own=new Map(), hsl={};
+  const S=all.getSize(new THREE.Vector3()), hsl={};
+  // every red material with all of its points, wherever they are in the model
+  const cand=new Map();
   wrap.traverse(o=>{ if(!o.isMesh||glbInWheel(o)) return;
-    const ms=[].concat(o.material); let changed=false;
-    const nm=ms.map(m=>{ if(!m||!m.color||!m.emissive) return m; m.color.getHSL(hsl);
-      const red=(hsl.h<.05||hsl.h>.93) && hsl.s>.3 && hsl.l>.03 && hsl.l<.8; if(!red) return m;
-      const pts=glbMatPoints(o,q=>q===m,inv); if(!pts.length) return m;
-      const c=new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
-      if(c.z<all.max.z-S.z*.15 || c.y<all.min.y+S.y*.15 || c.y>all.min.y+S.y*.9) return m;      // the back is +z here
-      if(!own.has(m)){ const k=m.clone(); own.set(m,k); out.push(k); } changed=true; return own.get(m); });
+    for(const m of [].concat(o.material)){ if(!m||!m.color||!m.emissive||cand.has(m)||(skip&&skip.has(m))) continue; m.color.getHSL(hsl);
+      if((hsl.h<.05||hsl.h>.93) && hsl.s>.3 && hsl.l>.03 && hsl.l<.8) cand.set(m,[]); } });
+  if(!cand.size) return [];
+  wrap.traverse(o=>{ if(!o.isMesh||glbInWheel(o)) return; for(const m of [].concat(o.material)) if(cand.has(m)){ const a=cand.get(m); for(const p of glbMatPoints(o,q=>q===m,inv)) a.push(p); } });
+  // a tail lamp lives in the last fifth of the car, out towards the corners, at lamp height, and is not tall:
+  // a red body panel, a red boot or wing, a stripe down the side all fail one of these
+  const keep=new Set();
+  for(const [m,pts] of cand){ if(pts.length<3) continue;
+    let back=0, side=0; for(const p of pts){ if(p.z>all.max.z-S.z*.2) back++; if(Math.abs(p.x)>S.x*.15) side++; }
+    const ys=pts.map(p=>p.y).sort((x,y)=>x-y), q=f=>ys[Math.min(ys.length-1,Math.floor(f*ys.length))], h=q(.85)-q(.15), cy=q(.5)-all.min.y;   // robust: a small reflector of the same red does not count
+        if(back/pts.length>.7 && side/pts.length>.4 && h<S.y*.3 && cy>S.y*.25 && cy<S.y*.88) keep.add(m); }
+  const out=[], own=new Map();
+  wrap.traverse(o=>{ if(!o.isMesh) return; let changed=false;
+    const nm=[].concat(o.material).map(m=>{ if(!keep.has(m)) return m; if(!own.has(m)){ const k=m.clone(); own.set(m,k); out.push(k); } changed=true; return own.get(m); });
     if(changed) o.material=Array.isArray(o.material)?nm:nm[0]; });
   return out;
 }
@@ -11548,7 +11557,7 @@ function glbGlow(car,wrap,hasLamps){
       if(pts.length>2){
         // where most of the lens is: the median, not the middle of its box (a red reflector low on the bumper, drawn
         // with the same material, stretched the box down and the glow sat under the lamp)
-        const med=k=>{ const a=pts.map(p=>p[k]).sort((x,y)=>x-y); return a[a.length>>1]; };
+        const med=k=>{ const a=pts.map(p=>p[k]).sort((x,y)=>x-y), i0=Math.floor(a.length*.2), i1=Math.max(i0+1,Math.ceil(a.length*.8)); let t=0; for(let i=i0;i<i1;i++) t+=a[i]; return t/(i1-i0); };   // a trimmed mean: corners of a box are all at its two ends
         const my=med("y"), mx=med("x"), near=pts.filter(p=>Math.abs(p.y-my)<S.y*.08);
         const b=new THREE.Box3().setFromPoints(near.length>2?near:pts);
         hit=new THREE.Vector3(sx>0?lerp(mx,b.max.x,.3):lerp(mx,b.min.x,.3), my, b.max.z); } }
@@ -11558,6 +11567,8 @@ function glbGlow(car,wrap,hasLamps){
       for(let fy=.12;fy<=.8;fy+=.03){ const o=new THREE.Vector3(xs, all.min.y+S.y*fy, all.max.z+1).applyMatrix4(car.root.matrixWorld);
         rc.set(o,new THREE.Vector3(0,0,-1).transformDirection(car.root.matrixWorld)); const h=rc.intersectObjects(solid,false)[0];
         prof.push(h?h.point.clone().applyMatrix4(inv):null); }
+      // a rear wing or a roof spoiler can stick out furthest: only the body below ~70% of the height is the tail
+      for(let k=0;k<prof.length;k++) if(prof[k] && prof[k].y>all.min.y+S.y*.7) prof[k]=null;
       const zmax=Math.max(...prof.filter(Boolean).map(p=>p.z));
       // the tail face: everything within a short reach of the rearmost point (bumper, panel, boot edge); the lamps
       // sit a little above its middle
@@ -11610,7 +11621,7 @@ function glbWheels(car,wrap){
     const placed=m=>{ let side=0, n=0; for(const o of meshesR) for(const p of glbMatPoints(o,q=>q===m,invR)){ n++; if(p.z>allB.max.z-SZ.z*.25 && Math.abs(p.x)>SZ.x*.18) side++; } return n>0 && side/n>.3; };
     let L=inst.lamps.filter(placed);
     for(const m of inst.lamps) if(!L.includes(m) && m.emissive){ m.emissive.setHex(0); }
-    for(const m of glbRedLamps(car,inst.wrap)) if(!L.includes(m)) L.push(m);
+    for(const m of glbRedLamps(car,inst.wrap,inst.paints)) if(!L.includes(m)) L.push(m);
     car.__redLamps=L;
     const glow=glbGlow(car,inst.wrap,L.length>0);
     // one switch for the brake lamps, whatever they turned out to be: the model's lamp materials, red lenses found
@@ -11654,7 +11665,7 @@ function glbList(){
        <button class="btn" data-glb="load" data-t="${c.type}" data-i="${i}">${T_(m?"Înlocuiește":"Încarcă .glb")}</button>
        ${m?`<button class="btn ghost" data-glb="flip" data-t="${c.type}" data-i="${i}">${T_("Întoarce (față/spate)")}</button>
        <button class="btn ghost" data-glb="rot" data-t="${c.type}" data-i="${i}">${T_("Rotește 90°")}</button>
-       <button class="btn ghost" data-glb="paint" data-t="${c.type}" data-i="${i}">${T_(m.paint?"Culori model":"Culoarea jocului")}</button>
+       <button class="btn${m.paint?"":" ghost"}" data-glb="paint" data-t="${c.type}" data-i="${i}" title="${T_("Apasă ca să comuți")}">${T_(m.paint?"Vopsea: culoarea aleasă în joc ✔":"Vopsea: culorile modelului (apasă pentru culoarea jocului)")}</button>
        ${m.paint?`<button class="btn ghost" data-glb="pnext" data-t="${c.type}" data-i="${i}">${T_("Vopsește altă piesă")} (${(m.paintIdx||0)+1})</button>`:""}
        ${m.paint&&GLB.cache[c.type]?glbPaintPicker(c.type,i,m):""}
        <button class="btn ghost" data-glb="size" data-t="${c.type}" data-i="${i}">${T_("Mărime")} ${Math.round((m.scale||1)*100)}%</button>
@@ -11687,7 +11698,7 @@ async function glbOnFile(){
   if(f.size>80*1048576){ glbStatus(T_("Fișierul e prea mare (peste 80 MB).")); return; }
   glbStatus(T_("Se încarcă modelul…"));
   try{ const buf=await f.arrayBuffer(); const scene=await glbParse(buf);
-    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,scale:1};
+    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,scale:1};
     await glbPut(type,rec); GLB.meta[type]=rec; glbCacheScene(type,scene);
     W3.menuCar=null; glbList(); glbStatus(T_("Model încărcat. Dacă merge cu spatele, apasă „Întoarce (față/spate)”."));
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
@@ -11772,17 +11783,29 @@ function glbFindPaint(scene){
     .concat(no.sort((x,y)=>y[1]-x[1]).map(e=>e[0])).slice(0,40);
   return {list:list, area:area, rest:rest};
 }
+/* what a material looks like: its colour times the average of its texture (a white base colour under a dark
+   texture is a dark part, under a white one it is the body) */
+const GLB_TAVG=new WeakMap();
+function glbLook(m){
+  const c=m.color.clone(); const t=m.map; if(!t||!t.image) return c;
+  let a=GLB_TAVG.get(t);
+  if(!a){ try{ const cv=document.createElement("canvas"); cv.width=cv.height=16; const g=cv.getContext("2d"); g.drawImage(t.image,0,0,16,16);
+      const d=g.getImageData(0,0,16,16).data; let r=0,gg=0,b=0; for(let i=0;i<d.length;i+=4){ r+=d[i]; gg+=d[i+1]; b+=d[i+2]; } const n=d.length/4*255;
+      a=new THREE.Color(r/n,gg/n,b/n); a.convertSRGBToLinear(); }catch(e){ a=new THREE.Color(1,1,1); }
+    GLB_TAVG.set(t,a); }
+  return c.multiply(a);
+}
 /* the set painted for a pick: candidate k and every material of nearly the same colour as it */
 function glbPaintSet(c,k){
   const P=c.paint, out=new Set(); if(!P||!P.list.length) return out;
   const best=P.list[((k||0)%P.list.length+P.list.length)%P.list.length], bs=P.area.get(best)||0; out.add(best);
-  for(const [m,s] of P.area) if(m!==best && s>bs*.03 && (m.map||null)===(best.map||null) && Math.abs(m.color.r-best.color.r)<.06 && Math.abs(m.color.g-best.color.g)<.06 && Math.abs(m.color.b-best.color.b)<.06 && !(P.rest&&P.rest.has(m))) out.add(m);   // (Color.sub clamps at zero: every darker part looked the same colour)
+  for(const [m,s] of P.area) if(m!==best && s>bs*.08 && ((A,Bc)=>Math.abs(A.r-Bc.r)<.07 && Math.abs(A.g-Bc.g)<.07 && Math.abs(A.b-Bc.b)<.07)(glbLook(m),glbLook(best)) && !(P.rest&&P.rest.has(m))) out.add(m);   // (Color.sub clamps at zero: every darker part looked the same colour)
   return out;
 }
 async function glbBoot(){
   glbBuildUI();
   if(!window.indexedDB) return;
-  try{ const all=await glbAll(); for(const type in all){ const rec=all[type]; if(!rec.paintSet){ rec.paint=true; rec.paintSet=true; glbPut(type,rec); } GLB.meta[type]=rec;
+  try{ const all=await glbAll(); for(const type in all){ const rec=all[type]; if(!rec.paintSet||!rec.paintSet2){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; glbPut(type,rec); } GLB.meta[type]=rec;
       try{ glbCacheScene(type,await glbParse(rec.data)); }catch(e){ console.warn("model",type,e); } }
     if(Object.keys(GLB.cache).length) W3.menuCar=null;
   }catch(e){ console.warn(e); }
