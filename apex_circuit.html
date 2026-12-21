@@ -3492,8 +3492,11 @@ function updateTiles(cam){
 function renderMenu(dt){
   if(!W3.ok) return;
   if(!W3.scene){ G.track=G.track||TRACKS[0]; buildTrack(G.track); G.cars=[]; G.P=newBody(G.car,6,0,G.T); buildWorld(); }
-  if(W3.menuCar!==G.car.id){
-    W3.scene.remove(W3.player.root); W3.player=makeCar(G.car.type,G.car.color); W3.scene.add(W3.player.root); W3.menuCar=G.car.id;
+  // rebuilt when the car, its paint or its loaded model changes (it used to follow the car only: a new colour
+  // was not shown behind the menu)
+  const mk=G.car.id+"|"+G.car.color+"|"+(typeof GLB!=="undefined"?JSON.stringify(GLB.meta[G.car.type]||null).length+":"+(GLB.cache[G.car.type]?1:0)+":"+((GLB.meta[G.car.type]||{}).paint?1:0)+":"+((GLB.meta[G.car.type]||{}).paintIdx||0)+":"+((GLB.meta[G.car.type]||{}).rot||0)+":"+((GLB.meta[G.car.type]||{}).scale||1):"");
+  if(W3.menuCar!==mk){
+    W3.scene.remove(W3.player.root); W3.player=makeCar(G.car.type,G.car.color); W3.scene.add(W3.player.root); W3.menuCar=mk;
   }
   W3.clock+=dt;
   const B=G.P; if(!B) return;
