@@ -3401,7 +3401,7 @@ function render3d(dt){
   const ry=B.ry===undefined?B.y:B.ry, gr=B.gA===undefined?grade:Math.tan(B.gA), bk=B.bA===undefined?(B.bankL||0):B.bA;
   W3.player.surfFn=B.surfFn||null;
   W3.player.poseDt=dt; poseCar(W3.player,B.x,ry,B.z,B.yaw,B.pitch,B.roll,B.heave+(B.sy||0),B.wheelRot,B.delta*1.4,gr,bk);
-  const braking=((key.dn||G.assistBrk)&&G.speed>1)||key.hb;
+  const braking=((key.dn||G.assistBrk)&&!(B.u<-.5))||key.hb;      // held on the brake pedal at a standstill too, not when reversing
   W3.player.lights.emissive.setHex(braking?0xff2010:(G.track.theme==="night"?0x700000:0x300000));
   W3.player.lights.emissiveIntensity=braking?2.6:1;
   // rivals
@@ -11544,7 +11544,7 @@ function glbRedLamps(car,wrap,skip){
 let GLB_GLOWTEX=null;
 function glbGlow(car,wrap,hasLamps){
   if(!GLB_GLOWTEX){ const c=document.createElement("canvas"); c.width=c.height=64; const g=c.getContext("2d"), gr=g.createRadialGradient(32,32,0,32,32,32);
-    gr.addColorStop(0,"rgba(255,235,225,1)"); gr.addColorStop(.25,"rgba(255,60,40,.95)"); gr.addColorStop(1,"rgba(255,0,0,0)"); g.fillStyle=gr; g.fillRect(0,0,64,64);
+    gr.addColorStop(0,"rgba(255,70,50,1)"); gr.addColorStop(.3,"rgba(230,20,10,.85)"); gr.addColorStop(1,"rgba(255,0,0,0)"); g.fillStyle=gr; g.fillRect(0,0,64,64);
     GLB_GLOWTEX=new THREE.CanvasTexture(c); GLB_GLOWTEX.__keep=true; }
   car.root.updateMatrixWorld(true);
   const inv=new THREE.Matrix4().copy(car.root.matrixWorld).invert(), all=new THREE.Box3(), box=new THREE.Box3(), meshes=[];
@@ -11631,7 +11631,12 @@ function glbWheels(car,wrap){
     // at the back, and a glow on each rear lamp so braking reads even on models whose lamps are painted in a texture
     let hexNow=0, intNow=1;
     const apply=()=>{ const brake=hexNow===0xff2010, night=hexNow===0x700000;
-      for(const m of L){ if(m.emissive){ m.emissive.setHex(hexNow); m.emissiveIntensity=intNow; } }
+      for(const m of L){ if(m.emissive){
+        // a lamp lights in its own pattern and goes red: the glow follows the lens texture, and a white lens
+        // (the red often lives in a separate cover) is tinted so the light does not come out white-orange
+        if(!m.userData.lamp0){ m.userData.lamp0=m.color.clone(); if(m.map && !m.emissiveMap) m.emissiveMap=m.map; m.needsUpdate=true; }
+        m.emissive.setHex(brake?0xff0800:hexNow); m.emissiveIntensity=brake?intNow*.42:intNow;      // strong red saturates to orange-white under the tone mapping
+        if(brake) m.color.copy(m.userData.lamp0).multiply(new THREE.Color(1,.18,.14)); else m.color.copy(m.userData.lamp0); } }
       for(const g of glow){ const k=g.userData.soft?.6:1; g.visible=brake||night; g.material.opacity=(brake?1:.35)*k; g.scale.setScalar((brake?1:.75)*(g.userData.soft?.8:1)); } };
     car.lights={emissive:{setHex:h=>{ if(h!==hexNow){ hexNow=h; apply(); } }},
       set emissiveIntensity(v){ if(v!==intNow){ intNow=v; apply(); } }, get emissiveIntensity(){ return intNow; }};
@@ -11701,7 +11706,7 @@ async function glbOnFile(){
   if(f.size>80*1048576){ glbStatus(T_("Fișierul e prea mare (peste 80 MB).")); return; }
   glbStatus(T_("Se încarcă modelul…"));
   try{ const buf=await f.arrayBuffer(); const scene=await glbParse(buf);
-    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,scale:1};
+    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,scale:1};
     await glbPut(type,rec); GLB.meta[type]=rec; glbCacheScene(type,scene);
     W3.menuCar=null; glbList(); glbStatus(T_("Model încărcat. Dacă merge cu spatele, apasă „Întoarce (față/spate)”."));
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
@@ -11742,6 +11747,14 @@ function glbCacheScene(type,scene){
     votes+=(h?1:-1)*Math.sign(along); });
   // the game drives towards -z after the quarter turn; most models face +z, so without clues they are turned round
   // (rotation of +90 maps +x to -z, so a sideways model facing +x needs no extra half turn)
+  // nothing named: the roof tells. On a front-engined car (nearly all of them) the roof sits behind the middle,
+  // the long bonnet ahead of it
+  if(votes===0){ const bb=new THREE.Box3().setFromObject(scene), ctr=bb.getCenter(new THREE.Vector3()), H=bb.max.y-bb.min.y, top=bb.max.y-H*.12;
+    let sum=0, n=0; const w=new THREE.Vector3();
+    scene.traverse(o=>{ if(!o.isMesh||!o.geometry||!o.geometry.attributes.position) return; const P=o.geometry.attributes.position, st=Math.max(1,Math.floor(P.count/3000));
+      for(let i=0;i<P.count;i+=st){ w.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld); if(w.y>top){ sum+=(swap?w.x:w.z)-(swap?ctr.x:ctr.z); n++; } } });
+    const L=swap?bb.max.x-bb.min.x:bb.max.z-bb.min.z;
+    if(n>20 && Math.abs(sum/n)>L*.02) votes=sum/n<0?1:-1; }        // roof towards minus: the front is plus
   const facesPlus = votes!==0 ? votes>0 : true;
   const flip = swap ? !facesPlus : facesPlus;
   glbMarkWheels(scene,swap);
@@ -11765,15 +11778,20 @@ function glbMarkWheels(scene,swap){
     if(bb.min.y-all.min.y<H*.04 && z.y>H*.3 && z.y<H*.62 && Math.abs(along-z.y)<z.y*.25 && across<Wc*.22 && along<Lc*.25) o.userData.wheelish=true; });
 }
 function glbFindPaint(scene){
-  const NOT=/glass|window|windshield|tyre|tire|wheel|rim|chrome|metal_?trim|interior|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|under|chassis|exhaust|mirror_?glass|logo|badge|carbon/i;
-  const area=new Map(), rest=new Set(), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
+  const NOT=/glass|window|windshield|tyre|tire|wheel|rim|chrom|silver|metal_?trim|interior|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|under|chassis|exhaust|mirror_?glass|logo|badge|carbon/i;
+  const area=new Map(), rest=new Set(), painty=new Set(), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
   scene.updateMatrixWorld(true);
   scene.traverse(o=>{ if(!o.isMesh||!o.geometry) return; const mats=[].concat(o.material), g=o.geometry, P=g.attributes.position, I=g.index;
     const groups=g.groups&&g.groups.length?g.groups:[{start:0,count:I?I.count:P.count,materialIndex:0}];
     if(glbInWheel(o)) return;
+    // the object's own name and its parents' count too: exports often keep useful names on the nodes ("paint",
+    // "int") and give the materials numbers ("Material.002")
+    let chain=""; for(let p=o;p&&p!==scene;p=p.parent) chain+=" "+(p.name||"");
+    const inside=/(^|\s)int([._\s]|\d|$)|interior|cockpit|cabin/i.test(chain);
     for(const gr of groups){ const m=Array.isArray(o.material)?mats[gr.materialIndex||0]:o.material; if(!m||!m.color) continue;
       const hsl={}; m.color.getHSL(hsl);
-      const out=NOT.test((m.name||"")+" "+(o.name||"")) || (m.transparent&&m.opacity<.9) || (hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75));   // matt black plastic and rubber (black paint is glossy, it stays in)
+      if(GLB_PAINT.test(chain)) painty.add(m);
+      const out=inside || NOT.test((m.name||"")+" "+chain) || (m.transparent&&m.opacity<.9) || (hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75));   // matt black plastic and rubber (black paint is glossy, it stays in)
       if(out) rest.add(m);
       let s=0; for(let k=gr.start;k<gr.start+gr.count-2;k+=3){ const i0=I?I.getX(k):k, i1=I?I.getX(k+1):k+1, i2=I?I.getX(k+2):k+2;
         a.fromBufferAttribute(P,i0).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P,i1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(P,i2).applyMatrix4(o.matrixWorld);
@@ -11782,9 +11800,10 @@ function glbFindPaint(scene){
   // candidates, biggest first; a material named like paint goes to the front
   // the likely paints first; then every other part, so the right one can always be picked by hand
   const ok=[...area.entries()].filter(e=>!rest.has(e[0])), no=[...area.entries()].filter(e=>rest.has(e[0]));
-  const list=ok.sort((x,y)=>(GLB_PAINT.test(y[0].name||"")-GLB_PAINT.test(x[0].name||""))||y[1]-x[1]).map(e=>e[0])
+  for(const m of area.keys()) if(GLB_PAINT.test(m.name||"")) painty.add(m);
+  const list=ok.sort((x,y)=>(painty.has(y[0])-painty.has(x[0]))||y[1]-x[1]).map(e=>e[0])
     .concat(no.sort((x,y)=>y[1]-x[1]).map(e=>e[0])).slice(0,40);
-  return {list:list, area:area, rest:rest};
+  return {list:list, area:area, rest:rest, painty:painty};
 }
 /* what a material looks like: its colour times the average of its texture (a white base colour under a dark
    texture is a dark part, under a white one it is the body) */
@@ -11804,14 +11823,14 @@ function glbPaintSet(c,k){
   const best=P.list[((k||0)%P.list.length+P.list.length)%P.list.length], bs=P.area.get(best)||0; out.add(best);
   // the body named as such is often split in several materials (left side, right side, bonnet with its own
   // stripes texture...): when the pick is one of them, every other one named the same way goes with it
-  if(GLB_PAINT.test(best.name||"")) for(const m of P.list) if(m!==best && GLB_PAINT.test(m.name||"") && !(P.rest&&P.rest.has(m)) && glbLook(m).getHSL({}).l>.02) out.add(m);
+  if(P.painty&&P.painty.has(best)) for(const m of P.list) if(m!==best && P.painty.has(m) && !(P.rest&&P.rest.has(m)) && glbLook(m).getHSL({}).l>.02) out.add(m);
   for(const [m,s] of P.area) if(m!==best && s>bs*.08 && ((A,Bc)=>Math.abs(A.r-Bc.r)<.07 && Math.abs(A.g-Bc.g)<.07 && Math.abs(A.b-Bc.b)<.07)(glbLook(m),glbLook(best)) && !(P.rest&&P.rest.has(m))) out.add(m);   // (Color.sub clamps at zero: every darker part looked the same colour)
   return out;
 }
 async function glbBoot(){
   glbBuildUI();
   if(!window.indexedDB) return;
-  try{ const all=await glbAll(); for(const type in all){ const rec=all[type]; if(!rec.paintSet||!rec.paintSet2||!rec.paintSet3){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; rec.paintSet3=true; rec.paintIdx=0; glbPut(type,rec); } GLB.meta[type]=rec;
+  try{ const all=await glbAll(); for(const type in all){ const rec=all[type]; if(!rec.paintSet||!rec.paintSet2||!rec.paintSet4){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; rec.paintSet3=true; rec.paintSet4=true; rec.paintIdx=0; glbPut(type,rec); } GLB.meta[type]=rec;
       try{ glbCacheScene(type,await glbParse(rec.data)); }catch(e){ console.warn("model",type,e); } }
     if(Object.keys(GLB.cache).length) W3.menuCar=null;
   }catch(e){ console.warn(e); }
