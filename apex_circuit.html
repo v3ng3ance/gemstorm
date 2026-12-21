@@ -11687,7 +11687,7 @@ function glbPaintPicker(type,i,m){
 }
 let GLB_PICK=null;
 async function glbAction(a,type,i,val){
-  G.car=CARS[i]; W3.menuCar=null;                      // the showroom shows the car being changed
+  G.car=typeof carWithPaint==="function"?carWithPaint(CARS[i]):CARS[i]; W3.menuCar=null;                      // the showroom shows the car being changed
   if(a==="load"){ GLB_PICK=type; $("glbFile").value=""; $("glbFile").click(); return; }
   const m=GLB.meta[type]; if(!m) return;
   if(a==="del"){ await glbDel(type); delete GLB.meta[type]; delete GLB.cache[type]; glbStatus(T_("Modelul a fost șters.")); }
@@ -11701,7 +11701,7 @@ async function glbOnFile(){
   if(f.size>80*1048576){ glbStatus(T_("Fișierul e prea mare (peste 80 MB).")); return; }
   glbStatus(T_("Se încarcă modelul…"));
   try{ const buf=await f.arrayBuffer(); const scene=await glbParse(buf);
-    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,scale:1};
+    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,scale:1};
     await glbPut(type,rec); GLB.meta[type]=rec; glbCacheScene(type,scene);
     W3.menuCar=null; glbList(); glbStatus(T_("Model încărcat. Dacă merge cu spatele, apasă „Întoarce (față/spate)”."));
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
@@ -11802,13 +11802,16 @@ function glbLook(m){
 function glbPaintSet(c,k){
   const P=c.paint, out=new Set(); if(!P||!P.list.length) return out;
   const best=P.list[((k||0)%P.list.length+P.list.length)%P.list.length], bs=P.area.get(best)||0; out.add(best);
+  // the body named as such is often split in several materials (left side, right side, bonnet with its own
+  // stripes texture...): when the pick is one of them, every other one named the same way goes with it
+  if(GLB_PAINT.test(best.name||"")) for(const m of P.list) if(m!==best && GLB_PAINT.test(m.name||"") && !(P.rest&&P.rest.has(m)) && glbLook(m).getHSL({}).l>.02) out.add(m);
   for(const [m,s] of P.area) if(m!==best && s>bs*.08 && ((A,Bc)=>Math.abs(A.r-Bc.r)<.07 && Math.abs(A.g-Bc.g)<.07 && Math.abs(A.b-Bc.b)<.07)(glbLook(m),glbLook(best)) && !(P.rest&&P.rest.has(m))) out.add(m);   // (Color.sub clamps at zero: every darker part looked the same colour)
   return out;
 }
 async function glbBoot(){
   glbBuildUI();
   if(!window.indexedDB) return;
-  try{ const all=await glbAll(); for(const type in all){ const rec=all[type]; if(!rec.paintSet||!rec.paintSet2){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; glbPut(type,rec); } GLB.meta[type]=rec;
+  try{ const all=await glbAll(); for(const type in all){ const rec=all[type]; if(!rec.paintSet||!rec.paintSet2||!rec.paintSet3){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; rec.paintSet3=true; rec.paintIdx=0; glbPut(type,rec); } GLB.meta[type]=rec;
       try{ glbCacheScene(type,await glbParse(rec.data)); }catch(e){ console.warn("model",type,e); } }
     if(Object.keys(GLB.cache).length) W3.menuCar=null;
   }catch(e){ console.warn(e); }
