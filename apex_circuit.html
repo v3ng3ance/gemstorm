@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-C · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-D · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -6781,7 +6781,7 @@ function cjBuildingGeos(list){
       const u1=Math.max(1,Math.round(L/F.cw))/8, v1=fl/8, n=G_.n;
       G_.pos.push(ax,y0,-az, bx,y0,-bz, bx,y1,-bz, ax,y1,-az); G_.uv.push(0,0,u1,0,u1,v1,0,v1);
       for(let k=0;k<4;k++) G_.col.push(tint[0],tint[1],tint[2]);
-      G_.idx.push(n,n+2,n+1,n,n+3,n+2); G_.n+=4; }
+      G_.idx.push(n,n+1,n+2,n,n+2,n+3); G_.n+=4; }     // counter-clockwise outline + the flipped z: this order faces outward
     // the roof: flat, or a gable on a small house
     const rc=b.pitch?RC[3+((b.v*13|0)%2)]:RC[(b.v*31|0)%3];
     if(b.pitch){
@@ -6790,11 +6790,18 @@ function cjBuildingGeos(list){
       const m1=[(A[0]+D[0])/2,(A[1]+D[1])/2], m2=[(Bp[0]+Cp[0])/2,(Bp[1]+Cp[1])/2], rh=Math.min(L01,L12)*.38, n=roof.n, yt=y1+rh;
       roof.pos.push(A[0],y1,-A[1], Bp[0],y1,-Bp[1], m2[0],yt,-m2[1], m1[0],yt,-m1[1],  Cp[0],y1,-Cp[1], D[0],y1,-D[1], m1[0],yt,-m1[1], m2[0],yt,-m2[1]);
       for(let k=0;k<8;k++) roof.col.push(rc[0],rc[1],rc[2]);
-      roof.idx.push(n,n+2,n+1,n,n+3,n+2, n+4,n+6,n+5,n+4,n+7,n+6); roof.n+=8;
+      for(const q of [n,n+4]){ const P=roof.pos, a0=q*3, b0=(q+1)*3, c0=(q+2)*3;
+        const ny=(P[b0+2]-P[a0+2])*(P[c0]-P[a0])-(P[b0]-P[a0])*(P[c0+2]-P[a0+2]);
+        if(ny>0) roof.idx.push(q,q+1,q+2,q,q+2,q+3); else roof.idx.push(q,q+2,q+1,q,q+3,q+2); }
+      roof.n+=8;
       // the gable ends, in the wall colour
       const m=G_.n; G_.pos.push(D[0],y1,-D[1], A[0],y1,-A[1], m1[0],yt,-m1[1], Bp[0],y1,-Bp[1], Cp[0],y1,-Cp[1], m2[0],yt,-m2[1]);
       G_.uv.push(0,.12,.12,.12,.06,.125, 0,.12,.12,.12,.06,.125); for(let k=0;k<6;k++) G_.col.push(tint[0],tint[1],tint[2]);
-      G_.idx.push(m,m+2,m+1, m+3,m+5,m+4); G_.n+=6;
+      { const P=G_.pos, ccx=b.cx, ccz=-b.cz;
+        for(const t of [[m,m+1,m+2],[m+3,m+4,m+5]]){ const ax=P[t[0]*3],ay=P[t[0]*3+1],az=P[t[0]*3+2], bx2=P[t[1]*3]-ax,by2=P[t[1]*3+1]-ay,bz2=P[t[1]*3+2]-az, cx2=P[t[2]*3]-ax,cy2=P[t[2]*3+1]-ay,cz2=P[t[2]*3+2]-az;
+          const nx=by2*cz2-bz2*cy2, nz=bx2*cy2-by2*cx2, out=(ax-ccx)*nx+(az-ccz)*nz;
+          if(out>0) G_.idx.push(t[0],t[1],t[2]); else G_.idx.push(t[0],t[2],t[1]); } }
+      G_.n+=6;
     } else {
       const contour=[]; for(let i=0;i<b.n;i++) contour.push(new THREE.Vector2(b.xs[i],b.zs[i]));
       let tri; try{ tri=THREE.ShapeUtils.triangulateShape(contour,[]); }catch(e){ tri=[]; }
@@ -6961,11 +6968,11 @@ function buildOWScene(){
 }
 function garageMesh(){
   const g=OW.garage, grp=new THREE.Group();
-  const b=new THREE.Mesh(new THREE.BoxGeometry(18,9,26),new THREE.MeshStandardMaterial({color:0x2a3442,roughness:.6})); b.position.set(0,4.5,0); b.castShadow=true; grp.add(b);
+  const b=new THREE.Mesh(new THREE.BoxGeometry(18,9,26),new THREE.MeshStandardMaterial({color:0x56606e,roughness:.6})); b.position.set(0,4.5,0); b.castShadow=true; grp.add(b);
   const sign=canvasTex(512,128,(c,w,h)=>{ c.fillStyle="#0d1c2e"; c.fillRect(0,0,w,h); c.fillStyle="#ffb400"; c.fillRect(0,h-12,w,12);
     c.fillStyle="#fff"; c.font="bold 80px Arial"; c.textAlign="center"; c.fillText("GARAJ",w/2,90); });
   const s=new THREE.Mesh(new THREE.PlaneGeometry(14,3.5),new THREE.MeshBasicMaterial({map:sign})); s.position.set(0,7,-13.05); s.rotation.y=Math.PI; grp.add(s);
-  grp.position.set(g.bx,0,-g.bz); grp.rotation.y=Math.PI-g.h; return grp;
+  grp.position.set(g.bx,0,-g.bz); grp.rotation.y=-g.h; return grp;
 }
 (function(){ const r0=renderOW;
   renderOW=function(dt){ if(OW.tiles && W3.scene){ cjStream(false);
@@ -7110,6 +7117,38 @@ Object.assign(DICT,{
   const cv=document.getElementById("gl");
   if(cv){ cv.addEventListener("webglcontextlost",e=>{ e.preventDefault(); apexDiag(T("Placa video a rămas fără memorie (context WebGL pierdut). Reîncarc jocul…")); setTimeout(()=>location.reload(),2500); },false); }
 })();
+
+/* ---------- choosing your car when you enter the career ----------
+   the car select (with the showroom) opens first; the car you start with is yours in the garage, free: any car from the
+   list, the Diablo and your own cars included */
+function cjCareerCar(car){
+  let c=CAREER_CARS.find(q=>q.id===car.id);
+  if(!c){ const base=CARS.find(q=>q.id===car.id)||car; c=Object.assign({},base,{price:0}); CAREER_CARS.push(c); }
+  return c;
+}
+(function(){
+  const sc=startCareer;
+  startCareer=function(){
+    if(!G.careerPicked){ G.pickCareer=true; G.raceType="careerpick"; if(!G.track) G.track=TRACKS[0];
+      loadSave(); const cur=CARS.find(c=>c.id===CAR_SAVE.cur); if(cur) G.car=carWithPaint(cur);
+      renderCarList(); showScreen("scCar"); const h=document.querySelector("#scCar h2"); if(h) h.textContent=T("Alege mașina pentru Cluj"); return; }
+    G.careerPicked=false; sc();
+  };
+  setTimeout(()=>{ const sb=$("startBtn").onclick;
+  $("startBtn").onclick=function(){
+    if(G.pickCareer){ G.pickCareer=false; loadSave(); const c=cjCareerCar(G.car);
+      if(!CAR_SAVE.owned.includes(c.id)) CAR_SAVE.owned.push(c.id); CAR_SAVE.cur=c.id;
+      if(RPAINT[c.id]) CAR_SAVE.paint[c.id]=RPAINT[c.id]; saveGame();
+      const h=document.querySelector("#scCar h2"); if(h) h.textContent=T("Alege mașina");
+      G.careerPicked=true; startCareer(); return; }
+    return sb.apply(this,arguments);
+  }; },0);
+  // leaving the car select by Menu forgets the career pick
+  document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-go]"); if(b && b.dataset.go!=="career" && G.pickCareer){ G.pickCareer=false; const h=document.querySelector("#scCar h2"); if(h) h.textContent=T("Alege mașina"); } },true);
+  // a saved career whose car is not on the career list (your own car, the Diablo): put it there
+  const ls=loadSave; loadSave=function(){ ls(); const id=CAR_SAVE.cur; if(!CAREER_CARS.find(c=>c.id===id)){ const b=CARS.find(c=>c.id===id); if(b) cjCareerCar(b); else CAR_SAVE.cur="volt"; } };
+})();
+Object.assign(DICT,{"Alege mașina pentru Cluj":"Choose your car for Cluj"});
 
 /* ---------- input ---------- */
 const key={l:false,r:false,up:false,dn:false,hb:false};
