@@ -11665,7 +11665,7 @@ function glbRedLamps(car,wrap,skip){
   for(const [m,pts] of cand){ if(pts.length<3) continue;
     let back=0, side=0; for(const p of pts){ if(p.z>all.max.z-S.z*.2) back++; if(Math.abs(p.x)>S.x*.15) side++; }
     const ys=pts.map(p=>p.y).sort((x,y)=>x-y), q=f=>ys[Math.min(ys.length-1,Math.floor(f*ys.length))], h=q(.85)-q(.15), cy=q(.5)-all.min.y;   // robust: a small reflector of the same red does not count
-        if(back/pts.length>.7 && side/pts.length>.4 && h<S.y*.3 && cy>S.y*.25 && cy<S.y*.88) keep.add(m); }
+        if(back/pts.length>.7 && side/pts.length>.4 && h<S.y*.3 && cy>S.y*.4 && cy<S.y*.88) keep.add(m); }   // above 40% of the height: the red reflectors low in the bumper are not the lamps
   const out=[], own=new Map();
   wrap.traverse(o=>{ if(!o.isMesh) return; let changed=false;
     const nm=[].concat(o.material).map(m=>{ if(!keep.has(m)) return m; if(!own.has(m)){ const k=m.clone(); own.set(m,k); out.push(k); } changed=true; return own.get(m); });
@@ -11688,7 +11688,9 @@ function glbGlow(car,wrap,hasLamps){
   for(const sx of [-1,1]){
     let hit=null;
     // where the red lenses are, if they were found: their centre, on their surface
-    if(red.length){ const pts=[]; for(const o of meshes) for(const p of glbMatPoints(o,m=>red.includes(m),inv)) if(p.x*sx>S.x*.12) pts.push(p);
+    if(red.length){ let pts=[]; for(const o of meshes) for(const p of glbMatPoints(o,m=>red.includes(m),inv)) if(p.x*sx>S.x*.12) pts.push(p);
+      // several red parts (lamp, reflector, side marker): the glow goes on the highest group of them, the lamp
+      if(pts.length>2){ const ys=pts.map(p=>p.y).sort((a,b)=>a-b), top=ys[Math.floor(ys.length*.9)]; pts=pts.filter(p=>p.y>top-S.y*.12); }
       if(pts.length>2){
         // where most of the lens is: the median, not the middle of its box (a red reflector low on the bumper, drawn
         // with the same material, stretched the box down and the glow sat under the lamp)
@@ -11708,7 +11710,7 @@ function glbGlow(car,wrap,hasLamps){
       // the tail face: everything within a short reach of the rearmost point (bumper, panel, boot edge); the lamps
       // sit a little above its middle
       let lo=null, top=null; for(const p of prof){ if(p && p.z>zmax-S.z*.08){ if(!lo) lo=p; top=p; } }
-      if(top){ const y=lo.y+(top.y-lo.y)*.6; let best=null; for(const p of prof) if(p && p.z>zmax-S.z*.08 && (!best || Math.abs(p.y-y)<Math.abs(best.y-y))) best=p; hit=best; } }
+      if(top){ const y=lo.y+(top.y-lo.y)*.66; let best=null; for(const p of prof) if(p && p.z>zmax-S.z*.08 && (!best || Math.abs(p.y-y)<Math.abs(best.y-y))) best=p; hit=best; } }
     if(!hit) continue;
     const m=new THREE.Mesh(new THREE.PlaneGeometry(S.x*.2,S.x*.2),new THREE.MeshBasicMaterial({map:GLB_GLOWTEX,transparent:true,depthWrite:false,
       blending:THREE.AdditiveBlending,opacity:1,toneMapped:false}));
