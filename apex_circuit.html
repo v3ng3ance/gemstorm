@@ -793,7 +793,11 @@ const CARS=[
   {id:"prowler", name:"Plymouth Prowler", type:"prowler", color:"#7b1fa2",
    top:.84, accel:.86, grip:1.00, hand:.98, kmh:203, drive:"rwd",
    m:1290, P:189e3, a:1.32, b:1.54, h:.46, mu:1.00, loose:.92, cs:1.0,
-   desc:"Hot rod de fabrică din '99: V6 de 3.5 litri, 253 CP, roți din față libere și spate lat. Mult cuplu jos, se scoate ușor de lateral."}
+   desc:"Hot rod de fabrică din '99: V6 de 3.5 litri, 253 CP, roți din față libere și spate lat. Mult cuplu jos, se scoate ușor de lateral."},
+  {id:"diablo", name:"Lamborghini Diablo SV", type:"diablo", color:"#f7a400", engine:"v12",
+   top:1.14, accel:1.10, grip:1.06, hand:.96, kmh:320, drive:"rwd",
+   m:1530, P:390e3, a:1.42, b:1.24, h:.42, mu:1.07, loose:.86, cs:1.06,
+   desc:"Supercar din '98: V12 de 5.7 litri în spatele tău, 530 CP, tracțiune spate. Brutal pe drept, cere respect la ieșirea din viraj."}
 ];
 const TYPECAR={gt:CARS[0], e30:CARS[1], f1:CARS[1], rally:CARS[2]};
 const GRAV=9.81;
@@ -3461,16 +3465,34 @@ function buildFX(S,E,th){
   const sparkTex=canvasTex(16,16,(g,w,h)=>{ const gr=g.createRadialGradient(8,8,0,8,8,8); gr.addColorStop(0,"rgba(255,250,220,1)"); gr.addColorStop(.4,"rgba(255,180,60,.9)"); gr.addColorStop(1,"rgba(255,90,0,0)"); g.fillStyle=gr; g.fillRect(0,0,w,h); });
   for(let i=0;i<(COARSE?40:90);i++){ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));
     sp.visible=false; sp.scale.set(.09,.09,.09); S.add(sp); W3.sparks.push({sp:sp,t:1,life:1,v:[0,0,0]}); }
-  // skid marks: a ring buffer of quads on the ground
-  const MAXQ=COARSE?600:1600;
+  // skid marks: a ring buffer of quads on the ground, one strip per tyre, with the tread pressed into a texture
+  const MAXQ=COARSE?1400:3600;
   const g=new THREE.BufferGeometry();
   g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(MAXQ*6*3),3));
   g.setAttribute("color",new THREE.BufferAttribute(new Float32Array(MAXQ*6*4),4));
-  const sk=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
+  g.setAttribute("uv",new THREE.BufferAttribute(new Float32Array(MAXQ*6*2),2));
+  const skTex=canvasTex(64,256,(c,w,h)=>{ c.clearRect(0,0,w,h);
+    // rubber laid down in streaks along the strip (the tread blocks), denser in the middle, soft at the edges
+    for(let x=0;x<w;x++){ const e=Math.sin(Math.PI*(x+.5)/w), edge=Math.pow(e,.55), groove=(x%11<2)?.45:1;
+      for(let y=0;y<h;y+=4){ const a=edge*groove*(.72+.28*Math.random()); c.fillStyle="rgba(255,255,255,"+a.toFixed(3)+")"; c.fillRect(x,y,1,4); } }
+  },true);
+  const sk=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:skTex,vertexColors:true,transparent:true,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}));
   sk.frustumCulled=false; sk.renderOrder=2; S.add(sk);
-  W3.skid={mesh:sk,max:MAXQ,i:0,last:[null,null,null,null]};
-  W3.skidCol= th==="snow"?[.45,.52,.62,.55]: (G.track.rally?[.22,.17,.12,.55]:[.04,.04,.05,.6]);
+  W3.skid={mesh:sk,max:MAXQ,i:0,last:[null,null,null,null],dirty:false};
+  W3.skidCol= th==="snow"?[.45,.52,.62,.5]: (G.track.rally?[.20,.15,.10,.5]:[.035,.033,.035,.72]);
+  // tyre smoke: big soft billows that grow, rise slowly, drift and thin out (a pool of its own, apart from dust)
+  const smokeTex=canvasTex(128,128,(c,w,h)=>{ c.clearRect(0,0,w,h);
+    for(let i=0;i<26;i++){ const a=Math.random()*Math.PI*2, r=Math.random()*30, x=64+Math.cos(a)*r, y=64+Math.sin(a)*r, R=18+Math.random()*26;
+      const gr=c.createRadialGradient(x,y,0,x,y,R); gr.addColorStop(0,"rgba(255,255,255,.42)"); gr.addColorStop(.6,"rgba(255,255,255,.16)"); gr.addColorStop(1,"rgba(255,255,255,0)");
+      c.fillStyle=gr; c.fillRect(0,0,w,h); }
+    // fade the square's edge out completely
+    const id=c.getImageData(0,0,w,h), d=id.data; for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const q=Math.hypot(x-64,y-64)/64, k=clamp(1.15-q*1.15,0,1); d[(y*w+x)*4+3]*=k*k; }
+    c.putImageData(id,0,0); });
+  W3.smoke=[]; W3.smi=0;
+  for(let i=0;i<(COARSE?70:170);i++){ const m=new THREE.SpriteMaterial({map:smokeTex,transparent:true,depthWrite:false,opacity:0,fog:true});
+    const sp=new THREE.Sprite(m); sp.visible=false; S.add(sp); W3.smoke.push({sp:sp,t:1,life:1,v:[0,0,0],size:1,op:0,spin:0}); }
+  W3.smokeCol=new THREE.Color(th==="night"?0x7c828c:th==="snow"?0xe8eef6:0xdadcdf);
   // weather
   W3.weather=null;
   if(E.rain||th==="snow"){
@@ -3499,6 +3521,12 @@ function updateFX(dt,B){
   if(W3.sparks) for(const p of W3.sparks){ if(!p.sp.visible) continue; p.t+=dt; if(p.t>=p.life){ p.sp.visible=false; continue; }
     p.v[1]-=14*dt; p.sp.position.x+=p.v[0]*dt; p.sp.position.y+=p.v[1]*dt; p.sp.position.z+=p.v[2]*dt;
     const k=1-p.t/p.life; p.sp.material.opacity=k; p.sp.scale.setScalar(.05+.07*k); }
+  if(W3.smoke) for(const p of W3.smoke){ if(!p.sp.visible) continue; p.t+=dt; const k=p.t/p.life; if(k>=1){ p.sp.visible=false; continue; }
+    const dr=Math.exp(-dt*1.6); p.v[0]*=dr; p.v[2]*=dr; p.v[1]=p.v[1]*Math.exp(-dt*.8)+.12*dt;   // drag, and the warm smoke keeps lifting a little
+    p.sp.position.x+=(p.v[0]+.35)*dt; p.sp.position.y+=p.v[1]*dt; p.sp.position.z+=(p.v[2]+.2)*dt;   // a light breeze
+    const sz=p.size*(1+Math.pow(k,.6)*2.8); p.sp.scale.set(sz,sz,sz);
+    p.sp.material.rotation+=p.spin*dt;
+    p.sp.material.opacity=p.op*(k<.08?k/.08:Math.pow(1-(k-.08)/.92,1.6)); }
   for(const p of W3.parts){
     if(!p.sp.visible) continue;
     p.t+=dt; const k=p.t/p.life;
@@ -3522,22 +3550,31 @@ function updateFX(dt,B){
     w.obj.geometry.attributes.position.needsUpdate=true;
   }
 }
-function skidMark(slot,x,y,z,hx,hz,on,alpha){
-  const S=W3.skid, last=S.last[slot];
-  if(!on){ S.last[slot]=null; return; }
-  if(last){
-    const dx=x-last[0], dz=z-last[2], d=Math.hypot(dx,dz);
-    if(d<.35) return;
-    if(d>4){ S.last[slot]=[x,y,z]; return; }
-    const w=.13, px=-dz/d*w, pz=dx/d*w;
-    const P=S.mesh.geometry.attributes.position.array, C=S.mesh.geometry.attributes.color.array, q=S.i%S.max;
-    const v=[[last[0]-px,last[1],last[2]-pz],[last[0]+px,last[1],last[2]+pz],[x+px,y,z+pz],[last[0]-px,last[1],last[2]-pz],[x+px,y,z+pz],[x-px,y,z-pz]];
-    for(let k=0;k<6;k++){ P.set(v[k],(q*6+k)*3); const c=W3.skidCol; C.set([c[0],c[1],c[2],c[3]*alpha],(q*6+k)*4); }
-    S.i++;
-    S.mesh.geometry.attributes.position.needsUpdate=true; S.mesh.geometry.attributes.color.needsUpdate=true;
-  }
-  S.last[slot]=[x,y,z];
+function emitSmoke(x,y,z,vx,vy,vz,size,op,life){
+  if(!W3.smoke) return; const p=W3.smoke[W3.smi=(W3.smi+1)%W3.smoke.length];
+  p.sp.visible=true; p.sp.position.set(x,y,z); p.t=0; p.life=life; p.size=size; p.op=op; p.v=[vx,vy,vz]; p.spin=(Math.random()-.5)*.6;
+  p.sp.material.rotation=Math.random()*Math.PI*2; p.sp.material.color.copy(W3.smokeCol).multiplyScalar(.9+Math.random()*.15); p.sp.scale.setScalar(size);
 }
+/* one strip per tyre (slots 0-3). x,y,z in scene space; the strip continues from where the last segment ended so
+   curves have no gaps or overlaps; alpha fades the strip in and out with the slide */
+function skidMark(slot,x,y,z,on,alpha,w){
+  const S=W3.skid, last=S.last[slot];
+  if(!on||alpha<=.02){ S.last[slot]=null; return; }
+  w=(w||.24)/2;
+  if(!last){ S.last[slot]={x:x,y:y,z:z,l:null,r:null,v:Math.random()*4,a:0}; return; }
+  const dx=x-last.x, dz=z-last.z, d=Math.hypot(dx,dz);
+  if(d<.28) return;
+  if(d>4){ S.last[slot]={x:x,y:y,z:z,l:null,r:null,v:0,a:0}; return; }
+  const px=-dz/d*w, pz=dx/d*w;
+  const L0=last.l||[last.x-px,last.y,last.z-pz], R0=last.r||[last.x+px,last.y,last.z+pz], L1=[x-px,y,z-pz], R1=[x+px,y,z+pz];
+  const P=S.mesh.geometry.attributes.position.array, C=S.mesh.geometry.attributes.color.array, U=S.mesh.geometry.attributes.uv.array, q=S.i%S.max;
+  const v0=last.v, v1=last.v+d/1.6, a0=last.a, a1=alpha, c=W3.skidCol;
+  const V=[[L0,0,v0,a0],[R0,1,v0,a0],[R1,1,v1,a1],[L0,0,v0,a0],[R1,1,v1,a1],[L1,0,v1,a1]];
+  for(let k=0;k<6;k++){ const o=q*6+k; P.set(V[k][0],o*3); U[o*2]=V[k][1]; U[o*2+1]=V[k][2]; C[o*4]=c[0]; C[o*4+1]=c[1]; C[o*4+2]=c[2]; C[o*4+3]=c[3]*V[k][3]; }
+  S.i++; S.dirty=true;
+  S.last[slot]={x:x,y:y,z:z,l:L1,r:R1,v:v1,a:a1};
+}
+function skidFlush(){ const S=W3.skid; if(!S||!S.dirty) return; S.dirty=false; const g=S.mesh.geometry; g.attributes.position.needsUpdate=true; g.attributes.color.needsUpdate=true; g.attributes.uv.needsUpdate=true; }
 
 /* ---------- per-frame ---------- */
 const CAMS=[{d:6.4,h:2.15,look:1.0},{d:9.5,h:3.4,look:1.3},{d:0,h:1.12,look:1.0,inside:1,hood:1}];
@@ -3616,16 +3653,33 @@ function render3d(dt){
   const sp01=clamp(G.speed/30,0,1);
   const colD = G.offroad ? ({grass:0x8a7a58,sand:0xd8c090,snow:0xffffff}[theme.off]||0x8a7a58)
              : ({desert:0xd6b88a,forest:0x9c8a6c,snow:0xf4f8ff,mud:0x5b4734}[G.track.theme]||0xd8d8d8);
+  // rear wheels: dust on loose ground and spray in the rain (as before)
   for(const sg of [-1,1]){
     const wx=B.x-sy*1.3+rx*sg*.8, wz=B.z-cyw*1.3+rz*sg*.8;
-    if(dust>.2 && sp01>.08 && Math.random()<dust*sp01*dt*(loose?26:20)*2){
-      emitPuff(wx,B.y+.35,-wz,colD,loose?.9:.7,loose?1.3:1.0,(Math.random()-.5)*2-sy*G.speed*.08,.6+Math.random(),-((Math.random()-.5)*2-cyw*G.speed*.08),loose?.5:.38);
+    if(loose && dust>.2 && sp01>.08 && Math.random()<dust*sp01*dt*52){
+      emitPuff(wx,B.y+.35,-wz,colD,.9,1.3,(Math.random()-.5)*2-sy*G.speed*.08,.6+Math.random(),-((Math.random()-.5)*2-cyw*G.speed*.08),.5);
     }
     if(W3.E && W3.E.rain && !loose && G.speed>9 && Math.random()<sp01*dt*30)      // spray off a wet road
       emitPuff(wx,B.y+.25,-wz,0xc8d0d8,.55+sp01*.5,.7,-sy*G.speed*.25+(Math.random()-.5),.5+Math.random()*.6,-(-cyw*G.speed*.25+(Math.random()-.5)),.28);
-    const marks = G.skidT>.30 || (key.hb&&G.speed>4) || (loose && G.skidT>.15);
-    skidMark(sg<0?0:1,wx,B.y+.06,-wz,0,0,marks && G.speed>2,clamp(G.skidT,.3,1));
   }
+  // every tyre lays its own mark, as hard as it is sliding: the rears when they step out, spin or are held by the
+  // handbrake, the fronts when they push wide or lock under hard braking; on tarmac a sliding tyre also smokes
+  { const C=G.car, a=C.a||1.25, b=C.b||1.3, hw=W3.player.hwT||(W3.player.hwT=(()=>{ let s2=0,n=0; for(const w of W3.player.wheels||[]){ if(w.pivot){ s2+=Math.abs(w.x0!==undefined?w.x0:w.pivot.position.x); n++; } } return n?clamp(s2/n,.6,1):.78; })());
+    const hb=key.hb&&G.speed>2, brk=(key.dn||G.assistBrk)&&B.u>9&&(B.ax||0)<-7.5;
+    const sf=clamp(G.speed/6,0,1);
+    const rearI=clamp((B.slideR-.09)*4.2+(B.spin?.75:0)+(hb?.85:0),0,1), frontI=clamp((B.slideF-.12)*3.4+(brk?.5:0),0,1);
+    const vx=B.u*sy+(B.w||0)*cyw, vz=B.u*cyw-(B.w||0)*sy;
+    const wet=W3.E&&W3.E.rain;
+    for(let i=0;i<4;i++){ const front=i<2, sg=(i%2)?1:-1, off=front?a:-b, I=front?frontI:rearI;
+      const gx=B.x+sy*off+rx*sg*hw, gz=B.z+cyw*off+rz*sg*hw;
+      const gy=(B.surfFn?B.surfFn(gx,gz):B.y)+.025;
+      const k=I*(loose?.8:1)*(front?.75:1)*(B.spin&&!front?1:sf);
+      skidMark(i,gx,gy,-gz,k>.08&&(G.speed>1.2||(B.spin&&!front)),clamp(k*1.15,0,1),front?.22:.25);
+      // smoke: tarmac only, needs real sliding; a burnout on the spot smokes most
+      if(!loose && !wet && k>.28){ const burn=!front&&B.spin&&G.speed<12?1.6:1, rate=(.35+(k-.28))*burn*(COARSE?30:75);
+        if(Math.random()<rate*dt) emitSmoke(gx+(Math.random()-.5)*.3,gy+.25,-(gz+(Math.random()-.5)*.3), vx*.35+(Math.random()-.5)*1.2,.5+Math.random()*.6,-(vz*.35+(Math.random()-.5)*1.2),
+          .9+Math.random()*.6, clamp(.6+.6*(k-.28),.5,.95), 2.4+Math.random()*1.8); } }
+    skidFlush(); }
   updateFX(dt,B);
   updateTiles(cam);
   envProbe(B); present(W3.scene,cam);
@@ -5946,6 +6000,7 @@ CAR_MODELS.super={
   cab:[-0.85,1.0], wh:[[-1.45,.86,.34,.17],[1.45,.84,.32,.15]], wing:{z:-2.02,y0:.84,y1:.87,w:.82,t:.11,strut:.05}, lights:"gt", stripe:1, mirror:.98
 };
 
+CAR_MODELS.diablo=Object.assign({},CAR_MODELS.super,{wing:{z:-2.0,y0:.86,y1:.89,w:.86,t:.12,strut:.06}});   // a low wedge, its big rear wing; a model loaded in the Garage replaces it
 CAR_MODELS.sedan={      // a three-box family saloon
   st:[[-2.35,.82,.38,.74,.78,.72],[-2.25,.88,.34,.84,.90,.80],[-1.80,.90,.32,.88,.97,.82],[-1.35,.90,.31,.88,1.00,.80],
       [-1.00,.90,.31,.88,1.36,.66],[0.00,.90,.31,.88,1.42,.70],[0.55,.90,.31,.87,1.38,.70],[1.10,.89,.31,.85,1.02,.80],
@@ -6514,6 +6569,125 @@ document.addEventListener("touchstart",()=>{ audioInit(); if(AC&&AC.state==="sus
    actually WORKING (so cruising is quiet and corner exits bark), flutters on
    the limiter, and lets wind and tyres carry the sense of speed.          */
 let AC=null, master=null, ENG=null, muted=false, audioMode=0;   // 0 all, 1 no engine, 2 silent
+
+/* ---------- the engine, built up from its cylinders (AudioWorklet) ----------
+   Every cylinder fires at its own crank angle; each firing is a pressure pulse pushed down that bank's exhaust
+   pipe. The pipes and the silencer are delay lines with damping (their resonances give each car its voice), the
+   intake adds the induction roar, the valvetrain a fine tick. Lifting at high revs cuts the fuel: weak, uneven
+   firings and pops in the exhaust; on the limiter the ignition cuts out. Tyre squeal and gravel crunch are made
+   here too, so they share the sample clock. */
+function APEX_ENGINE_WK(){
+  const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+  class SVF{ constructor(){ this.l=0; this.b=0; } bp(x,f,q){ this.l+=f*this.b; const h=x-this.l-q*this.b; this.b+=f*h; return this.b; } lp(x,f,q){ this.l+=f*this.b; const h=x-this.l-q*this.b; this.b+=f*h; return this.l; } }
+  class EngineProc extends AudioWorkletProcessor{
+    constructor(){ super(); const sr=sampleRate; this.sr=sr;
+      this.t={rpm:900,load:0,thr:0,on:0,limit:0,shift:0,vol:0,squeal:0,surf:0,speed:0,slip:0};
+      this.s=Object.assign({},this.t);
+      this.ph=0; this.ni=0; this.cyc=0; this.env=[0,0]; this.popE=0; this.d=[new Float32Array(4096),new Float32Array(4096)]; this.dw=0;
+      this.tail=new Float32Array(8192); this.tw=0; this.lpd=[0,0]; this.lpt=0; this.m1=[0,0]; this.m2=[0,0]; this.hpx=[0,0]; this.hpy=[0,0];
+      this.intk=new SVF(); this.mech=new SVF(); this.sq=[new SVF(),new SVF(),new SVF()]; this.sqf=[1,1,1]; this.grv=new SVF(); this.crk=0; this.body=new SVF();
+      this.seed=1234567; this.fl=[0,0]; this.fk=1-Math.exp(-2*Math.PI*6000/sr); this.cfg(null);
+      this.port.onmessage=e=>{ const d=e.data; if(d.cfg) this.cfg(d.cfg); if(d.p) Object.assign(this.t,d.p); };
+    }
+    rnd(){ this.seed=(this.seed*1664525+1013904223)>>>0; return this.seed/4294967296; }
+    cfg(c){ c=c||{fire:[0,180,360,540],bank:[0,1,1,0],idle:850,red:7000,pipe:[3.6,3.9],tailMs:9,fb:.55,tfb:.35,damp:.55,muf:2000,tau:3.2,bright:.4,
+        intake:.25,intF:420,mech:.05,rasp:.2,lope:0,jit:.08,pops:.3,body:120,gain:1};
+      this.c=c; const n=c.fire.length; this.var=[]; for(let i=0;i<n;i++) this.var.push(.9+.2*this.rnd());
+      this.L=[Math.round(c.pipe[0]*this.sr/1000),Math.round(c.pipe[1]*this.sr/1000)]; this.LT=Math.round(c.tailMs*this.sr/1000);
+      this.ni=0; this.ph=0; this.lopeK=1; }
+    fire(i){ const c=this.c, s=this.s, b=c.bank[i]; let a=.34+.66*s.load;
+      a*=this.var[i]*(1+c.jit*(this.rnd()*2-1));
+      const low=clamp(1-(s.rpm-c.idle)/2200,0,1); a*=1-c.lope*low*this.lopeK*.8;
+      if(s.limit>.5 && (this.cyc%3)) a*=.04;
+      if(s.shift>.5) a*=.2;
+      if(this.t.thr<.05 && s.rpm>c.idle+1400){ a*=.22+.3*this.rnd(); if(this.rnd()<c.pops*.07*clamp((s.rpm-c.idle)/3000,0,1)) this.popE=Math.max(this.popE,.6+.8*this.rnd()); }
+      if(s.on<.5) a=0;
+      this.env[b]+=a; }
+    process(inp,out){ const o=out[0], L=o[0], R=o[1]||o[0], n=L.length, c=this.c, s=this.s, t=this.t, sr=this.sr;
+      const kr=1-Math.exp(-1/(.018*sr)), kl=1-Math.exp(-1/(.03*sr)), ks=1-Math.exp(-1/(.05*sr)), kv=1-Math.exp(-1/(.06*sr));
+      const F=c.fire, B=c.bank, D=this.d, T=this.tail;
+      for(let k=0;k<n;k++){
+        s.rpm+=(t.rpm-s.rpm)*kr; s.load+=(t.load-s.load)*kl; s.vol+=(t.vol-s.vol)*kv; s.squeal+=(t.squeal-s.squeal)*ks; s.slip+=(t.slip-s.slip)*ks; s.speed+=(t.speed-s.speed)*ks;
+        s.limit=t.limit; s.shift=t.shift; s.on=t.on; s.surf=t.surf;
+        // crank: degrees over the 720 of a four-stroke cycle
+        this.ph+=s.rpm*6/sr; let next=F[this.ni];
+        while(this.ph>=next){ this.fire(this.ni); this.ni++; if(this.ni>=F.length){ this.ni=0; this.ph-=720; this.cyc++; this.lopeK=.4+.6*this.rnd(); } next=F[this.ni]; }
+        const rN=clamp((s.rpm-c.idle)/(c.red-c.idle),0,1);
+        const tau=Math.min(c.tau/1000, 30/Math.max(s.rpm,300)/F.length*1.6), dec=Math.exp(-1/(tau*sr));
+        const nz=this.rnd()*2-1, nz2=this.rnd()*2-1;
+        let mix0=0, mix1=0;
+        const popX=this.popE*(this.rnd()*2-1); this.popE*=.9975;
+        for(let b=0;b<2;b++){ const e=this.env[b]; this.env[b]*=dec;
+          let x=e*((1-c.bright)+c.bright*(b?nz2:nz))+popX*.7;
+          // DC blocker
+          const y=x-this.hpx[b]+.995*this.hpy[b]; this.hpx[b]=x; this.hpy[b]=y; x=y;
+          const ri=(this.dw-this.L[b]+4096)&4095; this.lpd[b]+=(D[b][ri]-this.lpd[b])*c.damp;
+          const w=x+c.fb*this.lpd[b]; D[b][this.dw]=w; if(b) mix1=w; else mix0=w; }
+        this.dw=(this.dw+1)&4095;
+        let ex=mix0+mix1;
+        const ti=(this.tw-this.LT+8192)&8191; this.lpt+=(T[ti]-this.lpt)*.35; const tv=ex+c.tfb*this.lpt; T[this.tw]=tv; this.tw=(this.tw+1)&8191; ex=tv;
+        // silencer: opens up with load and revs
+        const fc=c.muf*(.55+.55*s.load)*(.75+.5*rN), a1=1-Math.exp(-2*Math.PI*fc/sr);
+        let l=ex, r=ex*.92+(mix0-mix1)*.08;
+        this.m1[0]+=(l-this.m1[0])*a1; this.m2[0]+=(this.m1[0]-this.m2[0])*a1; l=this.m2[0];
+        this.m1[1]+=(r-this.m1[1])*a1; this.m2[1]+=(this.m1[1]-this.m2[1])*a1; r=this.m2[1];
+        // body boom: a low resonance of the shell
+        const bm=this.body.bp(l,2*Math.sin(Math.PI*c.body/sr),.5)*.6;
+        // intake roar and valvetrain tick
+        const ie=this.env[0]+this.env[1];
+        const ia=.45*this.intk.bp(nz,2*Math.sin(Math.PI*Math.min(c.intF*(.7+.9*rN),sr/7)/sr),.35)*c.intake*(.15+.85*t.thr)*(.2+.8*rN)*(.4+ie*.6);
+        const mk=.4*this.mech.bp(nz2,2*Math.sin(Math.PI*Math.min(3200+2500*rN,sr/7)/sr),.6)*c.mech*(.3+.7*rN)*(.5+ie*.5);
+        const drive=1+c.rasp*3;
+        let el=Math.tanh((l+bm+ia+mk)*drive)/drive, er=Math.tanh((r+bm+ia*.9+mk)*drive)/drive;
+        const g=s.vol*c.gain*.42; this.fl[0]+=(el-this.fl[0])*this.fk; this.fl[1]+=(er-this.fl[1])*this.fk; el=this.fl[0]*g; er=this.fl[1]*g;   // a last soft top cut: the hiss of raw noise is not an engine
+        // tyres on tarmac: a tonal screech, three narrow resonances wandering with the slip
+        let ty=0; const sqv=s.squeal;
+        if(sqv>.002){ const base=[720,1130,1690]; for(let j=0;j<3;j++){ this.sqf[j]+=((this.rnd()-.5)*.002); this.sqf[j]+=(1-this.sqf[j])*.0005;
+            const f=base[j]*this.sqf[j]*(.92+.16*s.slip); ty+=this.sq[j].bp(nz,2*Math.sin(Math.PI*f/sr),.06)*[1,.7,.45][j]; }
+          ty*=sqv*.16; }
+        // gravel and dirt: a crunch, small stones snapping under the tyres
+        if(s.surf>.5 && s.speed>.5){ this.crk=this.crk*.96+(this.rnd()<.002+.01*clamp(s.speed/25,0,1)?(this.rnd()*2-1):0);
+          ty+=(this.grv.lp(nz,2*Math.sin(Math.PI*700/sr),.7)*.5+this.crk*.6)*clamp(s.speed/22,0,1)*(.25+.75*s.slip)*.22; }
+        L[k]=el+ty; R[k]=er+ty; }
+      return true; }
+  }
+  registerProcessor("apex-engine",EngineProc);
+}
+/* per car: firing angles over 720 degrees and which exhaust bank each goes to, idle and redline, pipe lengths (ms of
+   delay: their resonances), feedback, silencer cutoff, pulse length, brightness, intake, valvetrain, rasp (overdrive),
+   cam lope, combustion jitter, overrun pops, body boom */
+const I4={fire:[0,180,360,540],bank:[0,1,1,0]}, V6={fire:[0,120,240,360,480,600],bank:[0,1,0,1,0,1]},
+      V8X={fire:[0,90,180,270,360,450,540,630],bank:[0,1,0,0,1,0,1,1]}, V8F={fire:[0,90,180,270,360,450,540,630],bank:[0,1,0,1,0,1,0,1]};
+const ENGW={
+  lt12:   Object.assign({idle:900, red:7000,pipe:[3.4,3.7],tailMs:10, fb:.5, tfb:.32,damp:.5, muf:1500,tau:3.4,bright:.35,intake:.18,intF:380,mech:.04,rasp:.15,lope:0,  jit:.07,pops:.35,body:110,gain:1.0},I4),
+  e30:    Object.assign({idle:950, red:8300,pipe:[2.6,2.8],tailMs:7,  fb:.55,tfb:.3, damp:.62,muf:3400,tau:2.6,bright:.5, intake:.45,intF:520,mech:.07,rasp:.3, lope:.05,jit:.06,pops:.5, body:140,gain:1.0},I4),
+  rc4:    Object.assign({idle:1000,red:7500,pipe:[3.0,3.3],tailMs:8,  fb:.55,tfb:.3, damp:.55,muf:2500,tau:3.0,bright:.5, intake:.3, intF:450,mech:.06,rasp:.4, lope:.05,jit:.09,pops:1.0,body:120,gain:1.0},I4),
+  duel:   Object.assign({idle:700, red:6500,pipe:[5.2,5.9],tailMs:13, fb:.6, tfb:.4, damp:.45,muf:1300,tau:4.2,bright:.3, intake:.25,intF:300,mech:.05,rasp:.25,lope:.45,jit:.12,pops:.5, body:85, gain:1.15},V8X),
+  mustang:Object.assign({idle:750, red:7400,pipe:[4.6,5.3],tailMs:12, fb:.58,tfb:.38,damp:.5, muf:1900,tau:3.8,bright:.35,intake:.3, intF:340,mech:.05,rasp:.2, lope:.18,jit:.1, pops:.6, body:95, gain:1.1},V8X),
+  giulia: Object.assign({idle:800, red:7000,pipe:[3.3,3.6],tailMs:9,  fb:.56,tfb:.35,damp:.55,muf:2600,tau:3.0,bright:.45,intake:.22,intF:430,mech:.05,rasp:.25,lope:.04,jit:.07,pops:.55,body:115,gain:1.0},V6),
+  galant: Object.assign({idle:850, red:7000,pipe:[3.5,3.8],tailMs:10, fb:.52,tfb:.34,damp:.5, muf:1700,tau:3.4,bright:.4, intake:.2, intF:400,mech:.05,rasp:.2, lope:.03,jit:.08,pops:.45,body:110,gain:1.0},I4),
+  dacia:  Object.assign({idle:900, red:6500,pipe:[2.8,3.1],tailMs:6.5,fb:.6, tfb:.28,damp:.65,muf:3200,tau:2.8,bright:.6, intake:.35,intF:480,mech:.12,rasp:.55,lope:.08,jit:.12,pops:.45,body:150,gain:.95},I4),
+  prowler:Object.assign({idle:700, red:6400,pipe:[4.4,4.8],tailMs:12, fb:.55,tfb:.38,damp:.5, muf:1500,tau:3.8,bright:.35,intake:.22,intF:330,mech:.05,rasp:.2, lope:.1, jit:.08,pops:.45,body:95, gain:1.05},V6),
+  volt:   Object.assign({idle:850, red:8000,pipe:[2.9,3.1],tailMs:8,  fb:.5, tfb:.3, damp:.6, muf:2600,tau:2.8,bright:.45,intake:.4, intF:500,mech:.06,rasp:.2, lope:0,  jit:.06,pops:.15,body:130,gain:.9},I4),
+  v12:    Object.assign({idle:950, red:7300,pipe:[3.0,3.2],tailMs:9,  fb:.55,tfb:.34,damp:.6, muf:3000,tau:2.6,bright:.42,intake:.4, intF:470,mech:.07,rasp:.22,lope:0,  jit:.05,pops:.45,body:120,gain:1.1},
+                        {fire:[0,60,120,180,240,300,360,420,480,540,600,660],bank:[0,1,0,1,0,1,0,1,0,1,0,1]}),
+  i6:     Object.assign({idle:850, red:7200,pipe:[3.0,3.2],tailMs:9,  fb:.52,tfb:.32,damp:.58,muf:2600,tau:2.8,bright:.4, intake:.3, intF:440,mech:.05,rasp:.18,lope:0,  jit:.05,pops:.35,body:120,gain:1.0},
+                        {fire:[0,120,240,360,480,600],bank:[0,0,0,1,1,1]}),
+  flat6:  Object.assign({idle:900, red:8400,pipe:[3.2,3.5],tailMs:8.5,fb:.56,tfb:.32,damp:.58,muf:3000,tau:2.7,bright:.45,intake:.38,intF:500,mech:.08,rasp:.3, lope:.03,jit:.06,pops:.4, body:125,gain:1.0},
+                        {fire:[0,120,240,360,480,600],bank:[0,1,0,1,0,1]}),
+  kestrel:Object.assign({idle:1000,red:9000,pipe:[2.4,2.6],tailMs:7,  fb:.55,tfb:.3, damp:.65,muf:4200,tau:2.4,bright:.5, intake:.35,intF:560,mech:.06,rasp:.3, lope:0,  jit:.05,pops:.4, body:140,gain:1.05},V8F)
+};
+ENGW.diablo=ENGW.v12; ENGW.i4=ENGW.e30; ENGW.i4t=ENGW.galant; ENGW.v6=ENGW.giulia; ENGW.v8x=ENGW.mustang; ENGW.v8f=ENGW.kestrel; ENGW.i4old=ENGW.dacia;
+function engWProfile(){ const id=(G.car&&G.car.id||"").split("_u")[0]; if(G.car&&G.car.engine&&ENGW[G.car.engine]) return ENGW[G.car.engine]; return ENGW[id]||ENGW[{gt:"lt12",e30:"e30",rally:"rc4",super:"kestrel",sport:"volt",mustang:"mustang",giulia:"giulia",galant:"galant",dacia:"dacia",prowler:"prowler"}[G.car&&G.car.type]]||ENGW.lt12; }
+function engineWorklet(){
+  if(!AC||!AC.audioWorklet||ENG.wkLoading) return; ENG.wkLoading=true;
+  try{ const src="("+APEX_ENGINE_WK.toString()+")()";
+    const blob=URL.createObjectURL(new Blob([src],{type:"application/javascript"})), data="data:application/javascript;base64,"+btoa(unescape(encodeURIComponent(src)));
+    const made=()=>{ const nd=new AudioWorkletNode(AC,"apex-engine",{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
+      nd.connect(master); ENG.wk=nd; ENG.wkP=null; };
+    // a blob URL is refused when the page is opened from a file (its origin is null): a data URL is not
+    AC.audioWorklet.addModule(blob).then(made).catch(()=>AC.audioWorklet.addModule(data).then(made).catch(()=>{})); }catch(e){}
+}
 function audioInit(){
   if(AC) return;
   try{
@@ -6560,6 +6734,7 @@ function audioInit(){
     wind.connect(wf); wf.connect(wg); wg.connect(master); wind.start();
 
     ENG={o1:o1,o2:o2,sub:sub,lp:lp,eg:eg,nf:nf,ng:ng,wg:wg,wf:wf,sg:sg,lfo:lfo,lfoG:lfoG,tw:tw,twf:twf,twg:twg,noise:buf,pid:null};
+    engineWorklet();
   }catch(e){ AC=null; }
 }
 /* ---------- engine character per car ----------
@@ -6578,7 +6753,7 @@ const ENGP={
   galant: {f0:31, f1:215, peak:5,  fall:.90, sub:.45, lope:.05, lp:1.05,turbo:1.1,bov:1,  pops:.5,  vol:1},
   kestrel:{f0:48, f1:380, peak:3,  fall:.86, sub:.40, lope:.10, lp:1.5, turbo:0,  bov:0,  pops:.3,  vol:1}
 };
-function engProfile(){ const id=(G.car&&G.car.id||"").split("_u")[0]; return ENGP[id]||ENGP[{gt:"lt12",f1:"e30",e30:"e30",rally:"rc4",super:"kestrel",sport:"volt"}[G.car&&G.car.type]]||ENGP.lt12; }
+function engProfile(){ const id=(G.car&&G.car.id||"").split("_u")[0]; const ek={v12:"kestrel",i6:"e30",flat6:"kestrel",i4:"e30",i4t:"galant",v6:"giulia",v8x:"mustang",v8f:"kestrel",i4old:"dacia"}[G.car&&G.car.engine]; if(ek) return ENGP[ek]; return ENGP[id]||ENGP[{gt:"lt12",f1:"e30",e30:"e30",rally:"rc4",super:"kestrel",sport:"volt"}[G.car&&G.car.type]]||ENGP.lt12; }
 function applyEngine(p){
   const NH=28, re=new Float32Array(NH+1), im=new Float32Array(NH+1);
   for(let i=1;i<=NH;i++) im[i]=(1/Math.pow(i,p.fall))*(1+1.1*Math.exp(-Math.pow((i-p.peak)/2.2,2)))*(i%2===0&&p.lope>.3?1.25:1);   // even orders fatten a V8
@@ -6616,6 +6791,16 @@ function audioUpdate(){
   if(!AC||!ENG) return;
   const t=AC.currentTime;
   const off = (G.mode!=="race") || G.finished || audioMode>=1;
+  if(ENG.wk){ const W=ENG.wk, race=G.mode==="race"&&!G.finished&&!!G.track, p=engWProfile();
+    if(ENG.wkP!==p){ ENG.wkP=p; W.port.postMessage({cfg:p}); }
+    const gasOn=G.gas||key.up, rev=G.started?clamp(G.rpm,0,1):(key.up?.45:0);
+    const onLimit=(G.rpm>.95&&gasOn&&G.gear>=5);
+    const work=clamp(G.engWork!==undefined?G.engWork:(gasOn?1:0),0,1);
+    const loose=G.offroad||(G.track&&THEMES[G.track.theme]&&THEMES[G.track.theme].rally);
+    W.port.postMessage({p:{rpm:p.idle+rev*(p.red-p.idle), load:gasOn?clamp(.35+.65*work,0,1):0, thr:gasOn?1:0, on:1, limit:onLimit?1:0, shift:G.shiftT>0?1:0,
+      vol:(race&&audioMode===0)?1:0, squeal:(race&&!loose)?clamp((G.skidT-.12)/.8,0,1)*clamp((G.speed-1)/8,0,1):0, slip:clamp(G.skidT,0,1),
+      surf:loose?1:0, speed:race?G.speed:0}});
+    ENG.eg.gain.setTargetAtTime(0,t,.05); }
   if(off || !G.track){
     ENG.eg.gain.setTargetAtTime(0,t,G.finished?.22:.12); if(ENG.twg) ENG.twg.gain.setTargetAtTime(0,t,.08);
     if(G.mode!=="race"||G.finished){
@@ -6650,7 +6835,7 @@ function audioUpdate(){
     // V8 lope: strongest at low revs and off the throttle
     ENG.lfo.frequency.setTargetAtTime(Math.max(4,f*.25),t,.05);
     ENG.lfoG.gain.setTargetAtTime(p.lope*(1-rev*.7),t,.08);
-    ENG.eg.gain.setTargetAtTime(
+    if(!ENG.wk) ENG.eg.gain.setTargetAtTime(
       (.006+.030*(.18+.82*work)*(.30+.70*rev))*coast*flut*shift*p.vol, t, .06);
     // turbo: whistle rises with boost; the dump valve hisses when you lift with boost up
     const boost=p.turbo ? clamp(G.P&&G.P.boost!==undefined&&G.car.turbo ? G.P.boost : (gasOn?rev*work:0),0,1) : 0;
@@ -6659,13 +6844,13 @@ function audioUpdate(){
     if(ENG.wasGas && !gasOn && p.bov && (ENG.lastBoost||0)>.4 && G.speed>8) noiseBurst(.30,1500,500,1.0,.035*p.bov);
     if(shift<1 && !ENG.wasShift && p.bov && boost>.4) noiseBurst(.16,1300,600,1.0,.020*p.bov);
     // overrun crackle: pops in the exhaust when you lift at high revs
-    if(!gasOn && rev>.5 && G.speed>5 && p.pops && Math.random()<p.pops*.09) noiseBurst(.05+Math.random()*.05,300+Math.random()*400,180,.9,.06+Math.random()*.08);
+    if(!ENG.wk && !gasOn && rev>.5 && G.speed>5 && p.pops && Math.random()<p.pops*.09) noiseBurst(.05+Math.random()*.05,300+Math.random()*400,180,.9,.06+Math.random()*.08);
     ENG.wasGas=gasOn; ENG.lastBoost=boost; ENG.wasShift=shift<1;
   } else if(ENG.twg) ENG.twg.gain.setTargetAtTime(0,t,.1);
   // tyres and wind carry the speed once the engine backs off
   ENG.nf.frequency.setTargetAtTime(G.offroad?180+sp*320:640+sp*1000,t,.10);   // grass and gravel: a low rumble under the car, not a hiss
   ENG.ng.gain.setTargetAtTime(
-    clamp(sp*.020+((G.offroad?.030*clamp(G.speed/20,.3,1):0)+clamp(G.skidT,0,1)*(G.offroad?.025:.050))*clamp((G.speed-.5)/6,0,1),0,.11)*(G.speed<.3?0:1),t,.06);   // a car standing still makes no tyre noise, on grass or anywhere
+    clamp(sp*.020+((G.offroad?.030*clamp(G.speed/20,.3,1):0)+clamp(G.skidT,0,1)*(G.offroad?.025:(ENG.wk?.012:.050)))*clamp((G.speed-.5)/6,0,1),0,.11)*(G.speed<.3?0:1),t,.06);   // a car standing still makes no tyre noise, on grass or anywhere
   ENG.wf.frequency.setTargetAtTime(360+sp*700,t,.10);
   ENG.wg.gain.setTargetAtTime(Math.pow(sp,2.1)*.075,t,.10);
 }
@@ -12053,8 +12238,9 @@ function glbList(){
        ${m.paint?`<button class="btn ghost" data-glb="pnext" data-t="${c.type}" data-i="${i}">${T_("Vopsește altă piesă")} (${(m.paintIdx||0)+1})</button>`:""}
        ${m.paint&&GLB.cache[c.type]?glbPaintPicker(c.type,i,m):""}
        <button class="btn ghost" data-glb="size" data-t="${c.type}" data-i="${i}">${T_("Mărime")} ${Math.round((m.scale||1)*100)}%</button>
-       <button class="btn ghost" data-glb="del" data-t="${c.type}" data-i="${i}">${T_("Șterge")}</button>`:""}</p></div>`); });
-  $("glbList").innerHTML=rows.join("");
+       <button class="btn ghost" data-glb="del" data-t="${c.type}" data-i="${i}">${T_("Șterge")}</button>`:""}
+       ${c.custom?`<button class="btn ghost" data-glb="cdel" data-t="${c.type}" data-i="${i}" style="border-color:#a33">${T_("Șterge mașina")}</button>`:""}</p></div>`); });
+  $("glbList").innerHTML=ccForm()+rows.join(""); ccWire();
   for(const b of $("glbList").querySelectorAll("[data-glb]")){ if(b.tagName==="SELECT") b.onchange=()=>glbAction("psel",b.dataset.t,+b.dataset.i,+b.value); else b.onclick=()=>glbAction(b.dataset.glb,b.dataset.t,+b.dataset.i); }
 }
 /* every part of the model that has a colour, by name and size: the one chosen is the one the game paints */
@@ -12070,6 +12256,7 @@ let GLB_PICK=null;
 async function glbAction(a,type,i,val){
   G.car=typeof carWithPaint==="function"?carWithPaint(CARS[i]):CARS[i]; W3.menuCar=null;                      // the showroom shows the car being changed
   if(a==="load"){ GLB_PICK=type; $("glbFile").value=""; $("glbFile").click(); return; }
+  if(a==="cdel"){ if(!confirm(T_("Ștergi mașina și modelul ei?"))) return; await ccDelete(type); glbList(); glbStatus(T_("Mașina a fost ștearsă.")); return; }
   const m=GLB.meta[type]; if(!m) return;
   if(a==="del"){ await glbDel(type); delete GLB.meta[type]; delete GLB.cache[type]; glbStatus(T_("Modelul a fost șters.")); }
   else { if(a==="rot") m.rot=((m.rot||0)+1)%4; if(a==="flip") m.rot=((m.rot||0)+2)%4; if(a==="paint") m.paint=!m.paint; if(a==="pnext"){ const L=(GLB.cache[type]&&GLB.cache[type].paint.list)||[], n=L.length||1; m.paintIdx=((GLB.cache[type]?glbPaintIndex(GLB.cache[type],m):0)+1)%n; m.paintName=L[m.paintIdx]&&L[m.paintIdx].name||null; }
@@ -12313,6 +12500,68 @@ async function glbBoot(){
     if(Object.keys(GLB.cache).length) W3.menuCar=null;
   }catch(e){ console.warn(e); }
 }
+/* ---------- your own cars: a model plus a name and its numbers, added to the car list ----------
+   kept in this browser (the numbers in localStorage, the model with the others in IndexedDB) */
+const CC_BODY={   // the drawn body used until the model is read, and the chassis numbers that go with that kind of car
+  super:{a:1.40,b:1.28,h:.42,mu:1.08,loose:.88,cs:1.08,grip:1.08,hand:1.02},
+  gt:   {a:1.32,b:1.36,h:.48,mu:1.00,loose:.90,cs:.95, grip:.96, hand:.92},
+  coupe:{a:1.30,b:1.34,h:.48,mu:1.02,loose:.92,cs:1.0, grip:1.0, hand:1.0},
+  sedan:{a:1.36,b:1.40,h:.52,mu:1.00,loose:.95,cs:1.0, grip:.98, hand:.96},
+  hatch:{a:1.15,b:1.35,h:.52,mu:1.00,loose:1.0,cs:1.0, grip:1.0, hand:1.08},
+  rally:{a:1.24,b:1.30,h:.50,mu:1.02,loose:1.18,cs:1.10,grip:1.10,hand:1.10},
+  suv:  {a:1.40,b:1.45,h:.62,mu:.95, loose:1.05,cs:.90, grip:.90, hand:.85}
+};
+const CC_ENG={v12:"V12",v8x:"V8 (muscle, cross-plane)",v8f:"V8 (supercar, flat-plane)",v6:"V6",i6:"6 cilindri în linie",flat6:"Boxer 6",i4:"4 cilindri atmosferic",i4t:"4 cilindri turbo",i4old:"4 cilindri vechi (carburatoare)"};
+let CC_LIST=[]; try{ CC_LIST=JSON.parse(localStorage.getItem("apex_custom_cars")||"[]")||[]; }catch(e){ CC_LIST=[]; }
+function ccSave(){ try{ localStorage.setItem("apex_custom_cars",JSON.stringify(CC_LIST)); }catch(e){} }
+function ccCar(d){ const B=CC_BODY[d.body]||CC_BODY.gt, kmh=clamp(+d.kmh||250,120,420), m=clamp(+d.kg||1400,600,3000), P=clamp(+d.hp||300,40,1600)*735.5;
+  const pw=P/m/188;   // power to weight against the LT-12's
+  return {id:d.id, name:d.name, type:d.id, color:d.color||"#d0d0d0", engine:d.engine, custom:1, turbo:/t$|v6|v8f/.test(d.engine)?1:0,
+    top:+(kmh/250).toFixed(2), accel:+clamp(Math.pow(pw,.55),.5,1.4).toFixed(2), grip:B.grip, hand:B.hand, kmh:kmh, drive:d.drive||"rwd",
+    m:m, P:P, a:B.a, b:B.b, h:B.h, mu:B.mu, loose:B.loose*(d.drive==="awd"?1.12:1), cs:B.cs,
+    desc:T_("Mașina ta")+": "+Math.round(P/735.5)+" CP, "+m+" kg, "+(CC_ENG[d.engine]||"")+"."}; }
+function ccRegister(d){ CAR_MODELS[d.id]=CAR_MODELS[d.body]||CAR_MODELS.gt; const c=ccCar(d), i=CARS.findIndex(x=>x.id===d.id); if(i>=0) CARS[i]=c; else CARS.push(c); return c; }
+for(const d of CC_LIST) ccRegister(d);
+function ccForm(){
+  const o=Object.keys(CC_ENG).map(k=>`<option value="${k}">${escapeHTML(T_(CC_ENG[k]))}</option>`).join("");
+  const b=Object.keys(CC_BODY).map(k=>`<option value="${k}">${escapeHTML(T_({super:"Supercar (motor central)",gt:"GT / muscle",coupe:"Coupé",sedan:"Sedan",hatch:"Hatchback",rally:"Raliu",suv:"SUV"}[k]))}</option>`).join("");
+  const st="width:100%;margin-top:4px;padding:7px;background:#0b1a2b;color:#fff;border:1px solid #345;font:inherit;box-sizing:border-box";
+  return `<div class="card" style="cursor:default;grid-column:1/-1"><h3>＋ ${T_("Adaugă o mașină nouă")}</h3>
+   <p class="sub" style="margin:0 0 8px">${T_("Alege un model .glb, dă-i un nume și cifrele lui. Mașina apare în lista de mașini pentru cursă rapidă și campionat.")}</p>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">
+    <label>${T_("Nume")}<input id="ccName" style="${st}" placeholder="Lamborghini Diablo SV" maxlength="40"></label>
+    <label>${T_("Putere (CP)")}<input id="ccHp" type="number" style="${st}" value="300" min="40" max="1600"></label>
+    <label>${T_("Greutate (kg)")}<input id="ccKg" type="number" style="${st}" value="1400" min="600" max="3000"></label>
+    <label>${T_("Viteză maximă (km/h)")}<input id="ccKmh" type="number" style="${st}" value="250" min="120" max="420"></label>
+    <label>${T_("Tracțiune")}<select id="ccDrive" style="${st}"><option value="rwd">${T_("Spate")}</option><option value="fwd">${T_("Față")}</option><option value="awd">${T_("Integrală")}</option></select></label>
+    <label>${T_("Motor (sunet)")}<select id="ccEng" style="${st}">${o}</select></label>
+    <label>${T_("Tip caroserie")}<select id="ccBody" style="${st}">${b}</select></label>
+    <label>${T_("Culoare")}<input id="ccCol" type="color" value="#d0d0d0" style="${st};height:38px;padding:2px"></label>
+   </div>
+   <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="ccPick">${T_("Alege fișierul .glb și adaugă")}</button>
+    <button class="btn ghost" id="ccDiablo">${T_("Completează pentru Diablo SV")}</button></p>
+   <input type="file" id="ccFile" accept=".glb" style="display:none"></div>`;
+}
+function ccWire(){
+  if(!$("ccPick")) return;
+  $("ccDiablo").onclick=()=>{ $("ccName").value="Diablo SV (model propriu)"; $("ccHp").value=530; $("ccKg").value=1530; $("ccKmh").value=320; $("ccDrive").value="rwd"; $("ccEng").value="v12"; $("ccBody").value="super"; $("ccCol").value="#f7a400"; };
+  $("ccPick").onclick=()=>{ if(!$("ccName").value.trim()){ glbStatus(T_("Scrie un nume pentru mașină.")); $("ccName").focus(); return; } $("ccFile").value=""; $("ccFile").click(); };
+  $("ccFile").onchange=async()=>{ const f=$("ccFile").files[0]; if(!f) return;
+    if(f.size>80*1048576){ glbStatus(T_("Fișierul e prea mare (peste 80 MB).")); return; }
+    glbStatus(T_("Se încarcă modelul…"));
+    try{ const buf=await f.arrayBuffer(), scene=await glbParse(buf);
+      const d={id:"cc"+Date.now().toString(36), name:$("ccName").value.trim().slice(0,40), hp:+$("ccHp").value, kg:+$("ccKg").value, kmh:+$("ccKmh").value,
+        drive:$("ccDrive").value, engine:$("ccEng").value, body:$("ccBody").value, color:$("ccCol").value};
+      const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,flipFix:true,flipFix2:true,scale:1};
+      const c=ccRegister(d); CC_LIST.push(d); ccSave();
+      await glbPut(d.id,rec); GLB.meta[d.id]=rec; glbCacheScene(d.id,scene); setTimeout(()=>glbWarm(d.id),50);
+      G.car=typeof carWithPaint==="function"?carWithPaint(c):c; W3.menuCar=null; glbList();
+      glbStatus(T_("Mașina a fost adăugată: ")+d.name+". "+T_("O găsești în lista de mașini."));
+    }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); } };
+}
+async function ccDelete(id){ CC_LIST=CC_LIST.filter(d=>d.id!==id); ccSave(); const i=CARS.findIndex(c=>c.id===id); if(i>=0) CARS.splice(i,1);
+  try{ await glbDel(id); }catch(e){} delete GLB.meta[id]; delete GLB.cache[id]; if(G.car&&G.car.id===id) G.car=typeof carWithPaint==="function"?carWithPaint(CARS[0]):CARS[0]; W3.menuCar=null; }
+
 glbBoot();
 
 </script>
