@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-Z · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-A · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -1447,9 +1447,17 @@ function updateCars(dt){
     // the pack stays in the race: a rival far behind you finds a little more, one far ahead eases a little
     // (never more than a few per cent, so a clean lap still beats them)
     if(G.started && !G.finished && G.raceType!=="online"){ const gap=c.total-playerTotal();
-      c.band=gap<0 ? 1+Math.min(.09,-gap/2200) : 1-Math.min(.04,gap/3500); tgt*=c.band; }
+      c.band=gap<0 ? 1+Math.min(G.ow?.05:.09,-gap/2200) : 1-Math.min(G.ow?.16:.04,gap/(G.ow?900:3500)); tgt*=c.band; }      // in the city, with traffic to get past, one far ahead eases off more
+    // in the city the rivals meet the traffic too: behind a car in their lane they slow to its pace until they get by
+    // in the city the rivals meet the traffic too: they swerve round a car in their lane, and only brake if it is too close
+    let dodge=null;
+    if(G.ow && G.started && typeof OWS!=="undefined" && OWS.traffic){ const sh=Math.sin(c.yaw||0), ch=Math.cos(c.yaw||0); let best=1e9;
+      for(const t of OWS.traffic){ if(t.hidden) continue; const dx=t.x-c.x, dz=t.z-c.z; if(Math.abs(dx)>34||Math.abs(dz)>34) continue;
+        const ahead=dx*sh+dz*ch, lat=dx*ch-dz*sh; if(ahead>1.5 && ahead<32 && Math.abs(lat)<2.6 && ahead<best){ best=ahead; dodge=lat;
+          if(ahead<8) tgt=Math.min(tgt,(t.free?0:t.v||0)+3+ahead*.6); } } }
     // traffic: slow behind a slower car in the same lane, or move over
     let want=racingLine(T,i);
+    if(dodge!==null){ const hw=(T.hw||6)*.78; want=clamp((c.d||0)+(dodge>0?-3.2:3.2),-hw,hw); }      // round the car ahead, on the side away from it
     for(let oi=0;oi<=G.cars.length;oi++){ const o=oi<G.cars.length?G.cars[oi]:null; if(o===c) continue;
       const os=o?o.s:G.P.s, od=o?o.d:G.P.d, ov=o?o.v:G.speed;
       let gap=os-c.s; if(gap<-T.len/2) gap+=T.len; if(gap>T.len/2) gap-=T.len;
@@ -4696,7 +4704,7 @@ function startEvent(e){
   // a quick race: the rivals get your car's numbers (a fair race, whichever car you pick); career: the event's class car
   const RC=Object.assign({},G.quickCluj?G.car:CAREER_CARS.find(c=>c.id===(e.rcar||["volt","lt12","rc4"][e.tier-1])));
   RC.shift=1; RC.brk=1; RC.nitroCap=0;
-  const skillT=G.quickCluj?[.97,.98,.99][Math.max(0,(G.diff||0)-0)]||.98:[.93,.95,.96][e.tier-1];
+  const skillT=G.quickCluj?([.80,.85,.89,.93][G.diff||0]||.85):[.84,.87,.90][e.tier-1];      // by difficulty: Începător well below your car, Legendă close to it
   const nR = e.type==="circuit"||e.type==="sprint" ? 5 : e.type==="duel" ? 1 : 0;
   const pmu=SURF.city*G.car.mu*(e.rally?G.car.loose*SURF.forest/SURF.city:1);
   const rmu=SURF.city*RC.mu*(e.rally?RC.loose*SURF.forest/SURF.city:1);
@@ -6833,7 +6841,8 @@ function trafficRespawn(t,dmin,dmax,hidden){
   for(let k=0;k<24;k++){ let a=Math.random()*Math.PI*2; const d=dmin+Math.random()*(dmax-dmin);
     if(hidden && d<380){ const rel=a-B.yaw; if(Math.cos(rel)>-.2) a=B.yaw+Math.PI+(Math.random()-.5)*2.2; }     // nearer than the haze: only behind you
     const q=onrCore(B.x+Math.sin(a)*d,B.z+Math.cos(a)*d,40);
-    if(!q||!q.r.traf||q.r.closed) continue; const r=q.r, T=r.T; if(T.len<30) continue;
+    if(!q||!q.r.traf||q.r.closed) continue; if(q.r.onRoute && OWS.event && Math.random()<.65) continue;     // a race route gets lighter traffic
+    const r=q.r, T=r.T; if(T.len<30) continue;
     const s=clamp(q.i*STEP,8,T.len-8);
     if(Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<dmin*.8) continue;
     if(OWS.traffic.some(u=>u!==t&&u.r===r&&Math.abs(u.s-s)<35)) continue;      // spread out, not bunched
