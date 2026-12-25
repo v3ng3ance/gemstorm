@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-K · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-L · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -4492,6 +4492,7 @@ function updateOW(dt){
   const B=G.P, ev=OWS.event; OWS.t=(OWS.t||0)+dt;
   if(HINT_T>0){ HINT_T-=dt; if(HINT_T<=0) owHint(""); }
   if(ev && !G.started){
+    G.shake=0;                 // nothing shakes the camera on the grid (a knock from before the start used to last all through 3-2-1)
     const before=Math.ceil(G.countdown); G.countdown-=dt; const after=Math.ceil(G.countdown);
     if(after!==before) beep(after<=1?880:440, after<=1?.45:.14, .2);
     if(G.countdown<=0){ G.started=true; msg(""); }
