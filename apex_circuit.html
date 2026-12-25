@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-W · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-X · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -4693,9 +4693,10 @@ function startEvent(e){
   // rivals
   G.cars=[];
   // rivals drive a stock car of the event's class: your upgrades and new cars are your edge
-  const RC=Object.assign({},CAREER_CARS.find(c=>c.id===(e.rcar||["volt","lt12","rc4"][e.tier-1])));
+  // a quick race: the rivals get your car's numbers (a fair race, whichever car you pick); career: the event's class car
+  const RC=Object.assign({},G.quickCluj?G.car:CAREER_CARS.find(c=>c.id===(e.rcar||["volt","lt12","rc4"][e.tier-1])));
   RC.shift=1; RC.brk=1; RC.nitroCap=0;
-  const skillT=[.90,.93,.94][e.tier-1];
+  const skillT=G.quickCluj?[.97,.98,.99][Math.max(0,(G.diff||0)-0)]||.98:[.93,.95,.96][e.tier-1];
   const nR = e.type==="circuit"||e.type==="sprint" ? 5 : e.type==="duel" ? 1 : 0;
   const pmu=SURF.city*G.car.mu*(e.rally?G.car.loose*SURF.forest/SURF.city:1);
   const rmu=SURF.city*RC.mu*(e.rally?RC.loose*SURF.forest/SURF.city:1);
@@ -5887,7 +5888,9 @@ function buildTrafficMeshes(){
 function owRivalMeshes(){
   if(!W3.scene) return;
   (W3.rivals||[]).forEach(m=>W3.scene.remove(m.root));
-  W3.rivals=G.cars.map(c=>{ const m=makeCar(c.type,c.color); W3.scene.add(m.root); return m; });
+  // the rivals drive the models you loaded (your other race cars), or the built-in everyday cars, never the drawn ones
+  const own=[...new Set(CARS.map(c=>c.type))].filter(t=>GLB.cache[t] && !(G.car && t===G.car.type)), pool=own.length?own:(typeof trafficGlbTypes==="function"?trafficGlbTypes():[]);
+  W3.rivals=G.cars.map((c,i)=>{ const ty=pool.length?pool[i%pool.length]:c.type; const m=makeCar(ty,c.color); W3.scene.add(m.root); return m; });
 }
 /* finish gate of an event: two pillars, a chequered banner and a line across the road */
 function finishGate(e){
@@ -6648,7 +6651,7 @@ function buildOWData(){
    ramps that run on into the streets before and after it (as far as the next real junction, 90 m at most); bridges
    over the Someș stay level with the banks, the river runs 3 m below */
 function cjElevate(){
-  const H=6.5, RAMP=90, over=r=>{ const T=r.T; let w=0; for(let i=0;i<T.n;i+=2) if(cjLU(T.x[i],T.z[i])===6) w++; return w>0; };
+  const H=8, RAMP=110, over=r=>{ const T=r.T; let w=0; for(let i=0;i<T.n;i+=2) if(cjLU(T.x[i],T.z[i])===6) w++; return w>0; };
   const done=new Set();
   for(const r0 of OW.roads){ if(!r0.bridge||done.has(r0)||over(r0)) continue;
     // the chain of bridge pieces joined end to end (junctions where only two roads meet)
@@ -6687,6 +6690,9 @@ function cjElevate(){
     const yAt=s=>Hh*Math.min(sm(s/Math.max(1,r0l)),sm((tot-s)/Math.max(1,r1l)));
     for(const q of all){ const T=q.r.T; for(let i=0;i<T.n;i++){ const sa=q.fwd?i*STEP:(T.n-1-i)*STEP; T.y[i]=Math.max(T.y[i],yAt(q.s0+Math.min(sa,T.len))); } q.r.raised=true; }
   }
+  // the bridges over the Someș: a gentle hump over the river (the arches under it)
+  for(const r of OW.roads){ if(!r.bridge||r.raised||!over(r)) continue; const T=r.T, L=T.len, Hb=Math.min(1.6,L*.025); if(Hb<.3) continue;
+    for(let i=0;i<T.n;i++){ const t=i*STEP/Math.max(1,L); T.y[i]=Math.max(T.y[i],Hb*Math.pow(Math.sin(Math.PI*t),.8)); } r.raised=true; r.hump=true; }
   for(const r of OW.roads){ if(!r.raised) continue; const T=r.T; for(let i=0;i<T.n;i++){ const a=Math.max(0,i-1), b=Math.min(T.n-1,i+1); T.grade[i]=(T.y[b]-T.y[a])/((b-a||1)*STEP); } }
   OW.raisedAny=OW.roads.some(r=>r.raised);
   for(const N of OW.J){ let y=0; for(const o of N.list){ const T=o.r.T; y=Math.max(y,o.start?T.y[0]:T.y[T.n-1]); } N.y=y; }
@@ -7160,15 +7166,15 @@ function cjRibbons(runs,jn,mruns){
           for(const sg of [-1,1]){ const d=sg*(r.hw+.45); strip(A.brg,T,p0,p1,d-.15,d-.15,lift,1.05,0,.2,6); strip(A.brg,T,p0,p1,d+.15,d+.15,lift,1.05,0,.2,6); strip(A.brg,T,p0,p1,d-.15,d+.15,1.05,1.05,0,.05,6); } }
         a=-1; } } }
   // overpasses and their ramps: a deck edge down to the ground (or 1.4 m of beam over the gap), parapets, piers
-  for(const [ri,i0,i1] of runs){ const r=OW.roads[ri]; if(!r.raised) continue; const T=r.T, e=r.hw+.6; let a=-1;
+  for(const [ri,i0,i1] of runs){ const r=OW.roads[ri]; if(!r.raised||r.hump) continue; const T=r.T, e=r.hw+.6; let a=-1;
     for(let i=i0;i<=i1+1;i++){ const up=i<=i1 && T.y[i]>.15;
       if(up && a<0) a=i;
       if(!up && a>=0){ const p0=Math.max(i0,a-1), p1=Math.min(i1,i); if(p1>p0){
-          for(const sg of [-1,1]){ const d=sg*e; strip(A.brg,T,p0,p1,d,d,.03,-1.4,0,.3,6); strip(A.brg,T,p0,p1,d,d,-1.4,0,0,.3,6,true);
+          for(const sg of [-1,1]){ const d=sg*e; strip(A.brg,T,p0,p1,d,d,.03,-1.0,0,.3,6); strip(A.brg,T,p0,p1,d,d,-1.0,0,0,.3,6,true);
             const dp=sg*(r.hw+.45); strip(A.brg,T,p0,p1,dp-.15,dp-.15,.03,1.05,0,.2,6); strip(A.brg,T,p0,p1,dp+.15,dp+.15,.03,1.05,0,.2,6); strip(A.brg,T,p0,p1,dp-.15,dp+.15,1.05,1.05,0,.05,6); }
-          strip(A.brg,T,p0,p1,-e,e,-1.4,-1.4,0,1,6);
+          strip(A.brg,T,p0,p1,-e,e,-1.0,-1.0,0,1,6);
           // piers every 24 m where the deck is high enough to drive under
-          for(let i=p0;i<=p1;i++){ if((i*STEP)%24>=STEP || T.y[i]<3) continue; const h=T.hd[i], nx=Math.cos(h), nz=-Math.sin(h), top=T.y[i]-1.4;
+          for(let i=p0;i<=p1;i++){ if((i*STEP)%24>=STEP || T.y[i]<3) continue; const h=T.hd[i], nx=Math.cos(h), nz=-Math.sin(h), top=T.y[i]-1.0;
             for(const sg of [-.55,.55]){ const cx=T.x[i]+nx*r.hw*sg, cz=T.z[i]+nz*r.hw*sg, w=.55, b=A.brg.n;
               const c=[[-w,-w],[w,-w],[w,w],[-w,w]].map(([u,v])=>[cx+nx*u+Math.sin(h)*v, cz+nz*u+Math.cos(h)*v]);
               for(let k=0;k<4;k++){ const p=c[k], q=c[(k+1)%4], n=A.brg.n; A.brg.p.push(p[0],0,-p[1], q[0],0,-q[1], q[0],top,-q[1], p[0],top,-p[1]); A.brg.u.push(0,0,.3,0,.3,1,0,1); A.brg.i.push(n,n+1,n+2,n,n+2,n+3); A.brg.n+=4; } } } }
@@ -7751,8 +7757,10 @@ function cjEventBarriers(e){
         list.push({kind:"barrier",x:x,z:z,y:0,h:h,r:1.0,hit:true,knock:true,soft:true,v:Math.random(),bar:1}); } } }
   // the race route and the stubs of its side streets up to the barriers are closed; the rest of the city keeps its traffic
   { const RJ=new Set(); OW.J.forEach((N,j)=>{ if(N.deg>=2 && near(N.x,N.z)<14) RJ.add(j); });
-    for(const r of OW.roads){ const T=r.T, m=T.n>>1; r.closed = near(T.x[m],T.z[m])<r.hw+4 || near(T.x[0],T.z[0])<r.hw+4&&near(T.x[T.n-1],T.z[T.n-1])<r.hw+4 || RJ.has(r.ja) || RJ.has(r.jb); }
-    if(e.type!=="police") for(const t of OWS.traffic){ if(t.mode==="chase") continue; t.hidden=true; if(trafficRespawn(t,40,400)) t.hidden=false; } }
+    for(const r of OW.roads){ const T=r.T, m=T.n>>1; const onRoute=near(T.x[m],T.z[m])<r.hw+4 || near(T.x[0],T.z[0])<r.hw+4&&near(T.x[T.n-1],T.z[T.n-1])<r.hw+4;
+      r.onRoute=onRoute; r.closed=!onRoute && (RJ.has(r.ja) || RJ.has(r.jb)); }      // the route keeps its traffic (dodge it!), the side streets are barred
+    // nobody parked on the grid: the cars near the start go elsewhere
+    if(e.type!=="police") for(const t of OWS.traffic){ if(t.mode==="chase") continue; t.hidden=true; for(let k=0;k<6;k++){ if(!trafficRespawn(t,60,420)) break; if(Math.hypot(t.x-e.x,t.z-e.z)>90){ t.hidden=false; break; } } } }
   if(!list.length) return;
   const geo=owKindGeo("barrier"), m=new THREE.InstancedMesh(geo,CJM.props||new THREE.MeshLambertMaterial({vertexColors:true}),list.length), o3=new THREE.Object3D(), col=new THREE.Color(1,1,1);
   list.forEach((o,i)=>{ o3.position.set(o.x,0,-o.z); o3.rotation.set(0,-o.h+Math.PI/2,0); o3.scale.setScalar(1); o3.updateMatrix(); m.setMatrixAt(i,o3.matrix); m.setColorAt(i,col); o.__inst=[[m,i]]; });
