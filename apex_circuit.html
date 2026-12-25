@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-B · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-C · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -6734,7 +6734,7 @@ function cjGround(S){
   const PAL=[[88,110,60],[104,104,98],[96,95,92],[72,112,52],[44,74,36],[124,120,76],[40,70,90],[78,102,62],[70,70,72],[150,136,104]];
   const nz=makeNoise(17);
   for(let r=0;r<H;r++) for(let c=0;c<W;c++){ const l=CJ.LU[r*W+c], p=PAL[l]||PAL[0], v=.9+.18*(fbm2(nz,c/40,r/40,2)*.5+.5), i=(r*W+c)*4;
-    d[i]=p[0]*v; d[i+1]=p[1]*v; d[i+2]=p[2]*v; d[i+3]=255; }
+    d[i]=p[0]*v; d[i+1]=p[1]*v; d[i+2]=p[2]*v; d[i+3]=l===6?0:255; }
   g.putImageData(img,0,0);
   const tex=new THREE.CanvasTexture(cv); tex.encoding=THREE.sRGBEncoding; tex.anisotropy=8; tex.minFilter=THREE.LinearMipmapLinearFilter;
   const det=W3.detail;
@@ -6748,10 +6748,7 @@ function cjGround(S){
   // water a little below, so the Someș and the lakes read as water
   const wm=new THREE.MeshStandardMaterial({color:0x2f5f74,roughness:.12,metalness:.3,transparent:true,opacity:.9});
   const water=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wm); water.rotation.x=-Math.PI/2; water.position.set(M.X0+w/2,-.6,-(M.Z0+h/2)); S.add(water);
-  // cut the land where it is water: the ground's own texture alpha
-  mat.alphaTest=.5; const cv2=document.createElement("canvas"); cv2.width=W; cv2.height=H; const g2=cv2.getContext("2d"), im2=g2.createImageData(W,H);
-  for(let i=0;i<W*H;i++){ const a=CJ.LU[i]===6?0:255; im2.data[i*4]=im2.data[i*4+1]=im2.data[i*4+2]=a; im2.data[i*4+3]=255; }
-  g2.putImageData(im2,0,0); const at=new THREE.CanvasTexture(cv2); mat.alphaMap=at; mat.transparent=false;
+  mat.alphaTest=.5;    // the water cells are transparent in the ground texture itself
 }
 /* a building style from what the map says it is, and where it stands */
 function cjStyle(b){
@@ -6848,19 +6845,31 @@ function cjScenery(t,grp){
     for(let i=i0;i<=i1;i++){ if((i*STEP)%40>=STEP) continue; if(i*STEP<12||(T.n-1-i)*STEP<12) continue;
       for(const sg of [-1,1]){ const h=T.hd[i], d=sg*(r.hw+(r.sw?2.4:1.2)), x=T.x[i]+Math.cos(h)*d, z=T.z[i]-Math.sin(h)*d;
         const o={kind:"lamp",x:x,z:z,y:r.sw?.16:0,h:h,d:d,rot:0,sc:1,r:.25,hit:true,knock:true,v:R()}; lamps.push(o); objs.push(o); } } }
-  const fm=CJM.props;
-  if(lamps.length) grp.add(instanced(kindGeo("lamp",false),fm,lamps,(o,ob,col)=>{ ob.position.set(o.x,o.y,-o.z); ob.rotation.set(0,o.d>0?-o.h:Math.PI-o.h,0); ob.scale.setScalar(1); col.setRGB(1,1,1); }));
+  const fm=CJM.props, mx=x0+CJ_TILE/2, mz=z0+CJ_TILE/2;
+  if(lamps.length) grp.add(cjInst("lamp",()=>kindGeo("lamp",false),fm,lamps,mx,mz,(o,ob,col)=>{ ob.position.set(o.x,o.y,-o.z); ob.rotation.set(0,o.d>0?-o.h:Math.PI-o.h,0); ob.scale.setScalar(1); col.setRGB(1,1,1); }));
   const sp={}; for(const o of trees){ const kk=treeSpecies(o.kind,o.v,"tarmac"); (sp[kk]=sp[kk]||[]).push(o); }
-  for(const k in sp) grp.add(instanced(kindGeo(k,false),CJM.trees,sp[k],(o,ob,col)=>placeTree(o,ob,col,-.05),kindGeo(k,false,true),520));
+  for(const k in sp) grp.add(cjInst("t_"+k,()=>kindGeo(k,false),CJM.trees,sp[k],mx,mz,(o,ob,col)=>placeTree(o,ob,col,-.05)));
   // traffic lights on the corners of the lit junctions in this tile
   for(const N of OW.J){ if(!N.light) continue; if(N.x<x0||N.x>=x0+CJ_TILE||N.z<z0||N.z>=z0+CJ_TILE) continue;
     for(const o of N.list){ const T=o.r.T; if(T.n<6) continue; const i=o.start?Math.min(T.n-1,Math.ceil((N.rad+3)/STEP)):Math.max(0,T.n-1-Math.ceil((N.rad+3)/STEP));
       const h=T.hd[i], sgn=o.start?-1:1, d=(o.r.hw+1.2)*(o.start?-1:1), x=T.x[i]+Math.cos(h)*d, z=T.z[i]-Math.sin(h)*d;
       const face=o.start?-h+Math.PI:-h;
       const ob={kind:"tlight",x:x,z:z,y:o.r.sw?.16:0,face:face,r:.2,hit:true,knock:true,v:R(),gx:Math.round(N.x),gz:Math.round(N.z),ns:cjAxis(o.r,o.start)}; tl.push(ob); objs.push(ob); } }
-  if(tl.length){ grp.add(instanced(owKindGeo("tlight"),fm,tl,(o,ob,col)=>{ ob.position.set(o.x,o.y,-o.z); ob.rotation.set(0,o.face,0); ob.scale.setScalar(1); col.setRGB(1,1,1); }));
+  if(tl.length){ grp.add(cjInst("tlight",()=>owKindGeo("tlight"),fm,tl,mx,mz,(o,ob,col)=>{ ob.position.set(o.x,o.y,-o.z); ob.rotation.set(0,o.face,0); ob.scale.setScalar(1); col.setRGB(1,1,1); }));
     if(W3.tlamps) W3.tlamps.list.push(...tl); }
   return objs;
+}
+/* one shared copy of each scenery model for every tile (its bounding sphere covers a whole tile, so tiles are culled as
+   a block); copying the model per tile filled the video memory with hundreds of identical trees */
+const CJGEO={};
+const _cjO=new THREE.Object3D(), _cjC=new THREE.Color();
+function cjInst(key,mkGeo,mat,list,mx,mz,place){
+  let g=CJGEO[key]; if(!g){ g=mkGeo().clone(); g.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,0,0),CJ_TILE*.75+30); g.__keep=true; CJGEO[key]=g; }
+  const m=new THREE.InstancedMesh(g,mat,list.length); m.position.set(mx,0,-mz);
+  list.forEach((o,i)=>{ place(o,_cjO,_cjC); _cjO.position.x-=mx; _cjO.position.z+=mz; _cjO.updateMatrix(); m.setMatrixAt(i,_cjO.matrix); m.setColorAt(i,_cjC);
+    (o.__inst=o.__inst||[]).push([m,i]); });
+  if(m.instanceColor) m.instanceColor.needsUpdate=true;
+  m.castShadow=!COARSE; m.receiveShadow=true; return m;
 }
 function cjBuildTile(t){
   const S=W3.scene, grp=new THREE.Group(), M=cjMaterials(), t0=W3.tiles.length;
@@ -6887,7 +6896,7 @@ function cjDropTile(t){
 function cjStream(force){
   if(!OW.tiles||!W3.scene) return;
   CJ.sf=(CJ.sf||0)+1; if(!force && CJ.sf%4) return;
-  const cam=W3.camera.position, cx=cam.x, cz=-cam.z, LOAD=COARSE?700:1100, DROP=LOAD+450;
+  const cam=W3.camera.position, cx=cam.x, cz=-cam.z, LOAD=COARSE?700:1050, DROP=LOAD+260;
   const need=[];
   OW.tiles.forEach(t=>{ const d=Math.hypot(t.mx-cx,t.mz-cz)-CJ_TILE*.7;
     if(!t.built && d<LOAD) need.push([d,t]); else if(t.built && d>DROP) cjDropTile(t); });
@@ -6906,7 +6915,7 @@ function buildOWScene(){
   if(!W3.renderer) initRenderer();
   if(!W3.ok) return;
   const E=ENV.cluj; E.fogF=COARSE?880:1350; E.fogN=COARSE?220:320; ADMAT=null;
-  for(const k in CJM) delete CJM[k];
+  for(const k in CJM) delete CJM[k]; for(const k in CJGEO){ CJGEO[k].dispose(); delete CJGEO[k]; }
   if(W3.scene) disposeTree(W3.scene);
   if(OW.tiles) OW.tiles.forEach(t=>{ t.built=false; t.grp=null; t.objs=null; t.tileEntries=null; });
   const S=new THREE.Scene(); W3.scene=S; W3.E=E; W3.tiles=[];
@@ -7088,6 +7097,19 @@ Object.assign(DICT,{
  "Drift pe Strada Fabricii":"Strada Fabricii Drift","Evadarea din Mărăști":"The Mărăști Getaway","Marele Premiu al Clujului":"Cluj Grand Prix","Traversarea Clujului: Florești – Aeroport":"Across Cluj: Florești – Airport",
  "Carieră — Cluj-Napoca":"Career — Cluj-Napoca","Clujul real, de pe OpenStreetMap: străzile, clădirile, parcurile și Someșul, de la Florești la Aeroport. Evenimente, poliție, credite, mașini și îmbunătățiri.":"The real Cluj, from OpenStreetMap: its streets, buildings, parks and the Someș, from Florești to the Airport. Events, police, credits, cars and upgrades."
 });
+
+/* when something goes wrong on a player's machine, say so on screen (a developer can read it out), and recover from a
+   lost graphics context (the video memory ran out) by reloading instead of leaving invisible walls and an empty city */
+(function(){
+  const box=()=>{ let b=document.getElementById("diagBox"); if(!b){ b=document.createElement("div"); b.id="diagBox";
+      b.style.cssText="position:fixed;right:8px;bottom:8px;max-width:46vw;z-index:9999;background:rgba(120,10,10,.88);color:#fff;font:12px/1.35 monospace;padding:6px 9px;border-radius:4px;white-space:pre-wrap;pointer-events:auto";
+      b.onclick=()=>b.remove(); document.body.appendChild(b); } return b; };
+  const lines=[]; window.apexDiag=t=>{ lines.push(String(t).slice(0,240)); while(lines.length>4) lines.shift(); box().textContent="⚠ "+lines.join("\n⚠ "); };
+  window.addEventListener("error",e=>apexDiag((e.message||"eroare")+" @"+String(e.filename||"").split("/").pop()+":"+(e.lineno||"")+":"+(e.colno||"")));
+  window.addEventListener("unhandledrejection",e=>apexDiag("promise: "+(e.reason&&e.reason.message||e.reason)));
+  const cv=document.getElementById("gl");
+  if(cv){ cv.addEventListener("webglcontextlost",e=>{ e.preventDefault(); apexDiag(T("Placa video a rămas fără memorie (context WebGL pierdut). Reîncarc jocul…")); setTimeout(()=>location.reload(),2500); },false); }
+})();
 
 /* ---------- input ---------- */
 const key={l:false,r:false,up:false,dn:false,hb:false};
