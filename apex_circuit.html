@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-X · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-Y · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -4957,15 +4957,17 @@ function collideTraffic(B){
     // a car can be pushed along its lane (by its share of the masses); across it, and a bus barely, you give way.
     // Leaning on a stopped car used to hold you dead still until the game reset you
     const mT0=t.model==="bus"?12000:t.model==="truck"?8000:t.model==="van"||t.model==="suv"?2100:1350;
-    const along0=-(nx*s2+nz*c2), share=t.mode==="chase"||!t.r||t.turn?0:C.m/(C.m+mT0);
+    if(t.free){ const k=C.m/(C.m+mT0); B.x+=nx*pen*(1-k); B.z+=nz*pen*(1-k); t.x-=nx*pen*k; t.z-=nz*pen*k; }      // a knocked car moves both ways
+    else { const along0=-(nx*s2+nz*c2), share=t.mode==="chase"||!t.r||t.turn?0:C.m/(C.m+mT0);
     const push=pen*share*along0;                     // how far it moves forward along its heading
     if(share>0 && Math.abs(push)>1e-5){ t.s+=push*t.dir; placeOnRoad(t); }
-    const mine=1-share*Math.abs(along0); B.x+=nx*pen*mine; B.z+=nz*pen*mine;
+    const mine=1-share*Math.abs(along0); B.x+=nx*pen*mine; B.z+=nz*pen*mine; }
     let vx=B.u*sy+B.w*cy, vz=B.u*cy-B.w*sy;
-    const tv=t.mode==="chase"?t.cv:t.v, tvx=s2*tv, tvz=c2*tv;
+    const tv=t.mode==="chase"?t.cv:t.v, tvx=t.free?t.free.vx:s2*tv, tvz=t.free?t.free.vz:c2*tv;
     const rv=(vx-tvx)*nx+(vz-tvz)*nz;
     if(rv>=0) continue;
-    const mT=t.model==="bus"?12000:t.model==="truck"?8000:t.model==="van"||t.model==="suv"?2100:1350, J=-(1.25)*rv/(1/C.m+1/mT);
+    // a crash between two cars is mostly plastic: they crumple and move on together, they don't bounce like balls
+    const mT=t.model==="bus"?12000:t.model==="truck"?8000:t.model==="van"||t.model==="suv"?2100:1350, J=-(1.18)*rv/(1/C.m+1/mT);
     vx+=J/C.m*nx; vz+=J/C.m*nz;
     // off-centre hits turn the car: the lever is where along my body the contact is
     const cxp=t.x+nx*0-B.x, czp=t.z-B.z, lever=clamp(cxp*sy+czp*cy,-CAR_HL,CAR_HL);
@@ -4973,7 +4975,10 @@ function collideTraffic(B){
     B.u=vx*sy+vz*cy; B.w=vx*cy-vz*sy;
     // the other car: loses speed along its lane and stops a moment
     const along=(J/mT)*(-(nx*s2+nz*c2));
-    if(t.mode==="chase") t.cv=Math.max(0,t.cv+along); else { t.v=Math.max(0,t.v+along); t.stop=Math.max(t.stop||0,1.5); }
+    if(t.mode==="chase") t.cv=Math.max(0,t.cv+along);
+    else if(t.free || -rv>2.5){   // knocked out of its lane: it slides and spins on its own for a while, then is taken away
+      const F=t.free||(t.free={vx:tvx,vz:tvz,vr:0,t:0,y:t.yaw}); F.vx-=J/mT*nx; F.vz-=J/mT*nz; F.vr+=(Math.random()-.5)*Math.min(3,-rv*.25); F.t=0; t.v=0; }
+    else { t.v=Math.max(0,t.v+along); t.stop=Math.max(t.stop||0,1.5); }
     if(!(t.cd>OWS.t)){ hit(-rv*(t.mode==="chase"?.0025:.005),-rv); t.cd=OWS.t+.5;
       if(t.police && !OWS.event && -rv>3) startPursuit(); }
   }
@@ -6587,7 +6592,7 @@ function owBuildings(){ return []; }
 function owRoadEnds(){ return []; }
 function owNatural(){ return 0; }
 function owH(x,z){ if(!(CJ.ready && cjLU(x,z)===6)) return 0; const C=CJ.meta.CELL; for(const [a,b] of [[C,0],[-C,0],[0,C],[0,-C]]) if(cjLU(x+a,z+b)!==6) return 0;     // a pool or the edge of the bank: solid ground
-  const q=onrCore(x,z,14); return (q&&q.dist<q.hw+1)?0:-3.0; }   // water, except under the bridges
+  const q=onrCore(x,z,14); return (q&&q.dist<q.hw+1)?0:-4.6; }   // water, except under the bridges
 function cityElev(){ return 0; }
 function buildOWData(){
   if(OW.ready) return;
@@ -6691,7 +6696,7 @@ function cjElevate(){
     for(const q of all){ const T=q.r.T; for(let i=0;i<T.n;i++){ const sa=q.fwd?i*STEP:(T.n-1-i)*STEP; T.y[i]=Math.max(T.y[i],yAt(q.s0+Math.min(sa,T.len))); } q.r.raised=true; }
   }
   // the bridges over the Someș: a gentle hump over the river (the arches under it)
-  for(const r of OW.roads){ if(!r.bridge||r.raised||!over(r)) continue; const T=r.T, L=T.len, Hb=Math.min(1.6,L*.025); if(Hb<.3) continue;
+  for(const r of OW.roads){ if(!r.bridge||r.raised||!over(r)) continue; const T=r.T, L=T.len, Hb=Math.min(2.4,L*.035); if(Hb<.3) continue;
     for(let i=0;i<T.n;i++){ const t=i*STEP/Math.max(1,L); T.y[i]=Math.max(T.y[i],Hb*Math.pow(Math.sin(Math.PI*t),.8)); } r.raised=true; r.hump=true; }
   for(const r of OW.roads){ if(!r.raised) continue; const T=r.T; for(let i=0;i<T.n;i++){ const a=Math.max(0,i-1), b=Math.min(T.n-1,i+1); T.grade[i]=(T.y[b]-T.y[a])/((b-a||1)*STEP); } }
   OW.raisedAny=OW.roads.some(r=>r.raised);
@@ -6855,6 +6860,10 @@ function updateTraffic(dt0){
   let ti=0;
   for(const t of OWS.traffic){
     ti++;
+    if(t.free){ const F=t.free; F.t+=dt0; t.x+=F.vx*dt0; t.z+=F.vz*dt0; t.yaw+=F.vr*dt0; t.ry=t.yaw; const k=Math.exp(-dt0*1.6); F.vx*=k; F.vz*=k; F.vr*=Math.exp(-dt0*2.5);
+      cjPushOut(t,1.0); t.y=owGroundY(t.x,t.z);
+      if(F.t>5 && Math.hypot(t.x-B.x,t.z-B.z)>40){ t.free=null; if(!trafficRespawn(t,150,350)) t.hidden=true; }     // towed away when you've left
+      continue; }
     if(t.mode==="chase"||t.hidden||!t.r) continue;
     { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>420*420 && !t.police; if(far){ if((OWS.tfN+ti)&1) continue; dt=dt0*2; } else dt=dt0; }
     if(t.lane===undefined||t.lane>1) t.lane=0;
@@ -6974,7 +6983,7 @@ function cjGround(S){
   pl.rotation.x=-Math.PI/2; pl.position.set(M.X0+w/2,-.02,-(M.Z0+h/2)); pl.receiveShadow=true; S.add(pl);
   // water a little below, so the Someș and the lakes read as water
   const wm=new THREE.MeshStandardMaterial({color:0x34504f,roughness:.08,metalness:.45,transparent:true,opacity:.94});   // the Someș: green-grey, not pool blue
-  const water=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wm); water.rotation.x=-Math.PI/2; water.position.set(M.X0+w/2,-3.0,-(M.Z0+h/2)); S.add(water);   // well below the banks and the bridges
+  const water=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wm); water.rotation.x=-Math.PI/2; water.position.set(M.X0+w/2,-4.6,-(M.Z0+h/2)); S.add(water);   // well below the banks and the bridges
   mat.alphaTest=.5;    // the water cells are transparent in the ground texture itself
 }
 /* a building style from what the map says it is, and where it stands */
@@ -7152,7 +7161,7 @@ function cjRibbons(runs,jn,mruns){
         if(p1>p0){
           // stone arches: the span cut in equal arches (about 20 m each), spandrel walls down to the arch curve on both
           // faces, the arch's underside across the width, and piers down into the river between the arches
-          const L=(p1-p0)*STEP, na=Math.max(1,Math.round(L/20)), span=L/na, B=A.brg, WB=-3.4, rise=2.9, pierW=1.6;
+          const L=(p1-p0)*STEP, na=Math.max(1,Math.round(L/22)), span=L/na, B=A.brg, WB=-5.0, rise=4.3, pierW=1.8;
           const yb=i=>{ const sl=(i-p0)*STEP, u=(sl%span)/span, k=Math.min(u,1-u)*span; if(k<pierW/2 && na>1 || sl<pierW/2 || L-sl<pierW/2) return WB;
               const v=(sl%span-pierW/2)/(span-pierW), t=Math.max(0,Math.min(1,v)); return WB+rise*Math.pow(Math.sin(Math.PI*t),.55)+.4; };
           for(let i=p0;i<p1;i++){ const j=i+1, ya=yb(i), yb2=yb(j);
@@ -7368,7 +7377,7 @@ function cjBanks(t){
   const W=(c,r)=>{ if(c<0||r<0||c>=M.GW||r>=M.GH) return 0; return CJ.LU[r*M.GW+c]===6?1:0; };
   const P=[], U=[], I=[]; let n=0;
   const X=c=>M.X0+(c+.5)*M.CELL, Z=r=>M.Z1-(r+.5)*M.CELL;
-  const wall=(ax,az,bx,bz)=>{ const L=Math.hypot(bx-ax,bz-az); if(L<.05) return; P.push(ax,.0,-az, bx,.0,-bz, bx,-3.4,-bz, ax,-3.4,-az); U.push(0,0,L/3,0,L/3,1,0,1); I.push(n,n+1,n+2,n,n+2,n+3); n+=4; };
+  const wall=(ax,az,bx,bz)=>{ const L=Math.hypot(bx-ax,bz-az); if(L<.05) return; P.push(ax,.0,-az, bx,.0,-bz, bx,-5.0,-bz, ax,-5.0,-az); U.push(0,0,L/3,0,L/3,1,0,1); I.push(n,n+1,n+2,n,n+2,n+3); n+=4; };
   let any=false;
   for(let r=r0;r<r1;r++) for(let c=c0;c<c1;c++){
     const a=W(c,r), b=W(c+1,r), d=W(c,r+1), e=W(c+1,r+1), k=a|(b<<1)|(e<<2)|(d<<3); if(k===0||k===15) continue; any=true;
