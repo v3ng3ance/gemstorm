@@ -12096,8 +12096,40 @@ function glbSplitWheels(scene){
       const m=new THREE.Mesh(ng,o.material); m.name=(o.name||"wheel")+"_part"+qi+"_wheel"; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); o.parent.add(m); });
     o.parent.remove(o); }
 }
+// rigged exports (game rips with a skeleton): the parts are SkinnedMeshes posed by bones, so their raw geometry sits
+// wherever the bind pose left it and bounding boxes lie. Bake the pose into plain meshes once, then treat them like any other
+function glbBakeSkins(scene){
+  scene.updateMatrixWorld(true); const list=[]; scene.traverse(o=>{ if(o.isSkinnedMesh) list.push(o); });
+  if(!list.length) return 0;
+  const M=new THREE.Matrix4(), T=new THREE.Matrix4(), N=new THREE.Matrix3(), p=new THREE.Vector3(), n=new THREE.Vector3();
+  for(const o of list){
+    const sk=o.skeleton; if(!sk) continue; sk.update();
+    const g=o.geometry, pos=g.attributes.position, nor=g.attributes.normal, si=g.attributes.skinIndex, sw=g.attributes.skinWeight;
+    if(!pos||!si||!sw) continue;
+    const bm=sk.bones.map((b,k)=>new THREE.Matrix4().multiplyMatrices(b.matrixWorld,sk.boneInverses[k]));
+    const P=new Float32Array(pos.count*3), Nn=nor?new Float32Array(pos.count*3):null, E=M.elements;
+    for(let i=0;i<pos.count;i++){
+      for(let k=0;k<16;k++) E[k]=0;
+      const W4=[sw.getX(i),sw.getY(i),sw.getZ(i),sw.getW(i)], I4=[si.getX(i),si.getY(i),si.getZ(i),si.getW(i)];
+      for(let j=0;j<4;j++){ const w=W4[j]; if(!w) continue; const b=bm[I4[j]]; if(!b) continue; const be=b.elements; for(let k=0;k<16;k++) E[k]+=be[k]*w; }
+      // vertex in mesh space -> bind space -> skinned world -> back into the mesh's space
+      T.multiplyMatrices(o.bindMatrixInverse,M).multiply(o.bindMatrix);
+      p.fromBufferAttribute(pos,i).applyMatrix4(T); P[i*3]=p.x; P[i*3+1]=p.y; P[i*3+2]=p.z;
+      if(Nn){ N.setFromMatrix4(T); n.fromBufferAttribute(nor,i).applyMatrix3(N).normalize(); Nn[i*3]=n.x; Nn[i*3+1]=n.y; Nn[i*3+2]=n.z; }
+    }
+    const g2=g.clone(); g2.setAttribute("position",new THREE.BufferAttribute(P,3)); if(Nn) g2.setAttribute("normal",new THREE.BufferAttribute(Nn,3));
+    g2.deleteAttribute("skinIndex"); g2.deleteAttribute("skinWeight"); g2.computeBoundingBox(); g2.computeBoundingSphere();
+    // the skinned result is in world space relative to the bind matrix: give the new mesh the bind matrix as its world placement
+    const m=new THREE.Mesh(g2,o.material); m.name=o.name; m.castShadow=o.castShadow; m.receiveShadow=o.receiveShadow; m.userData=o.userData;
+    const par=o.parent; par.add(m); m.matrixAutoUpdate=true;
+    // bindMatrix maps mesh-space into the space the bones live in (world here); express that in the parent's space
+    const loc=new THREE.Matrix4().copy(par.matrixWorld).invert().multiply(o.bindMatrix); loc.decompose(m.position,m.quaternion,m.scale);
+    par.remove(o);
+  }
+  scene.updateMatrixWorld(true); return list.length;
+}
 function glbCacheScene(type,scene){
-  glbShrinkTextures(scene); glbSplitWheels(scene);
+  glbBakeSkins(scene); glbShrinkTextures(scene); glbSplitWheels(scene);
   // exported models often have panels facing inwards (they only show from one side): draw both sides,
   // and let every material take the scene's reflections
   scene.traverse(o=>{ if(!o.isMesh) return; for(const m of (Array.isArray(o.material)?o.material:[o.material])){ if(!m) continue;
@@ -12175,7 +12207,7 @@ function glbFindPaint(scene){
       const near=(o.name||"")+" "+(o.parent&&o.parent!==scene?o.parent.name||"":"");   // the mesh and its own node only: a whole car often sits under a node called "Chassis"
       // what the material is decides for good (glass, chrome, matt black...); where one mesh of it sits (the cabin, a
       // part called "mirror") only counts against it by area: a body paint shared with a cockpit panel is still the paint
-      const matOut=NOT.test(m.name||"") || (m.transparent&&m.opacity<.9) || (hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75));   // matt black plastic and rubber (black paint is glossy, it stays in)
+      const matOut=NOT.test(m.name||"") || (m.transparent&&m.opacity<.9) || (hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75) && !GLB_PAINT.test(m.name||"") && !(m.clearcoat>0));   // matt black plastic and rubber (black paint is glossy, it stays in)
       const meshOut=inside || NOT.test(near);
       if(matOut) rest.add(m);
       let s=0; for(let k=gr.start;k<gr.start+gr.count-2;k+=3){ const i0=I?I.getX(k):k, i1=I?I.getX(k+1):k+1, i2=I?I.getX(k+2):k+2;
@@ -12187,7 +12219,11 @@ function glbFindPaint(scene){
   // the likely paints first; then every other part, so the right one can always be picked by hand
   const ok=[...area.entries()].filter(e=>!rest.has(e[0])), no=[...area.entries()].filter(e=>rest.has(e[0]));
   // materials named as paint are the surest sign; node names only stand in when no material is named that way
-  const byName=[...area.keys()].filter(m=>GLB_PAINT.test(m.name||""));
+  let byName=[...area.keys()].filter(m=>GLB_PAINT.test(m.name||""));
+  // game rips mark the body-coloured parts precisely ("carpaint", "..._paint"): then a plain "paint.003" (a painted
+  // engine part, a seat frame) is not the body
+  const strong=byName.filter(m=>/carpaint|car_paint|body_?paint|_paint$/i.test(m.name||""));
+  if(strong.length) byName=strong;
   if(byName.length){ painty.clear(); for(const m of byName) painty.add(m); }
   const list=ok.sort((x,y)=>(painty.has(y[0])-painty.has(x[0]))||y[1]-x[1]).map(e=>e[0])
     .concat(no.sort((x,y)=>y[1]-x[1]).map(e=>e[0])).slice(0,40);
