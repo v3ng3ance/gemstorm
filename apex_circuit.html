@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-J · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-K · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -7279,10 +7279,20 @@ function cjEventBarriers(e){
 function cjClearBarriers(){ const b=CJ.bar; if(!b) return; W3.scene&&W3.scene.remove(b.mesh); b.mesh.dispose();
   const s=new Set(b.list); for(const o of b.list){ const k=Math.floor(o.x/20)+","+Math.floor(o.z/20), l=G.objGrid.get(k); if(l) G.objGrid.set(k,l.filter(q=>!s.has(q))); } CJ.bar=null; }
 (function(){
-  const se=startEvent; startEvent=function(e){ se(e); try{ cjEventBarriers(e); }catch(err){ console.warn(err); } if(typeof PEDS!=="undefined") for(const p of PEDS.list){ p.r=null; } };
+  const se=startEvent; startEvent=function(e){ se(e); try{ cjEventBarriers(e); }catch(err){ console.warn(err); } if(typeof PEDS!=="undefined") for(const p of PEDS.list){ p.r=null; }
+    // the streets around the start are built now, all at once, not a few each frame during the countdown (that stutter
+    // was the trembling at 3-2-1)
+    if(W3.camera){ W3.camera.position.set(G.P.x,3,-G.P.z); cjStream(true); }
+    if(typeof FRAMEDT!=="undefined") FRAMEDT.length=0; last=performance.now(); };
   const ee=endEvent; endEvent=function(){ cjClearBarriers(); if(typeof PEDS!=="undefined") PEDS.init=false; return ee.apply(this,arguments); };
   const up=updatePeds; updatePeds=function(dt){ if(OWS.event){ if(PEDS.parts) for(const k in PEDS.parts){ const m=PEDS.parts[k]; if(m&&m.isInstancedMesh&&m.count){ m.count=0; } } return; }
-    if(PEDS.parts) for(const k in PEDS.parts){ const m=PEDS.parts[k]; if(m&&m.isInstancedMesh) m.count=PEDS.list.length; } return up(dt); };
+    if(PEDS.parts) for(const k in PEDS.parts){ const m=PEDS.parts[k]; if(m&&m.isInstancedMesh) m.count=PEDS.list.length; }
+    up(dt);
+    // a pedestrian with no pavement yet is tried again, and until then not drawn (they stood where they were last, or in
+    // the middle of Piața Unirii)
+    let tries=3; const Z=new THREE.Matrix4().makeScale(0,0,0);
+    for(const q of PEDS.list){ if(q.r) continue; if(tries-->0 && pedRespawn(q,40,180)) continue;
+      if(PEDS.parts) for(const k in PEDS.parts){ const m=PEDS.parts[k]; if(m&&m.isInstancedMesh){ m.setMatrixAt(q.i,Z); m.instanceMatrix.needsUpdate=true; } } } };
 })();
 
 /* ---------- input ---------- */
@@ -7477,7 +7487,7 @@ function APEX_ENGINE_WK(){
     fire(i){ const c=this.c, s=this.s, b=c.bank[i]; let a=.34+.66*s.load;
       a*=this.var[i]*(1+c.jit*(this.rnd()*2-1));
       const low=clamp(1-(s.rpm-c.idle)/2200,0,1); a*=1-c.lope*low*this.lopeK*.8;
-      if(s.limit>.5 && (this.cyc%3)) a*=.04;
+      if(s.limit>.5 && (this.cyc%4===0)) a*=.55;      // the limiter: a light, even cut, not a stutter
       if(s.shift>.5) a*=.2;
       if(this.t.thr<.05 && s.rpm>c.idle+1400){ a*=.22+.3*this.rnd(); if(this.rnd()<c.pops*.07*clamp((s.rpm-c.idle)/3000,0,1)) this.popE=Math.max(this.popE,.6+.8*this.rnd()); }
       if(s.on<.5) a=0;
