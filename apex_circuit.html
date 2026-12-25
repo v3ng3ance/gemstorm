@@ -117,6 +117,13 @@ tr.me td{color:var(--amber);font-weight:700}
 #touch>#tJ{pointer-events:none;transition:opacity .2s}
 #touch.tilt>#tJ{opacity:.35}
 .touchOnly{display:none} body.touch-ui .touchOnly{display:inline-block}
+.sensRow{color:var(--paper);font-size:.9em;margin:6px 8px;align-items:center;gap:8px} body.touch-ui .sensRow{display:inline-flex}
+.sensRow input{width:150px;accent-color:#31e5ff}
+#touch>#tL,#touch>#tR{display:none;bottom:calc(16px + env(safe-area-inset-bottom));width:min(96px,21vw);height:min(96px,21vw);font-size:min(34px,8vw);pointer-events:none}
+#touch>#tL{left:calc(14px + env(safe-area-inset-left))} #touch>#tR{left:calc(28px + env(safe-area-inset-left) + min(96px,21vw))}
+#touch.btns>#tL,#touch.btns>#tR{display:flex} #touch.btns>#tJ{display:none}
+#touch>#tL.on,#touch>#tR.on{background:rgba(49,229,255,.35)}
+#touch>#tH{width:min(76px,18vw)!important;height:min(76px,18vw)!important;font-size:min(15px,3.6vw)!important}
 #touch>div b{line-height:1}
 #touch>div i{font-style:normal;font-size:min(10px,2.6vw);letter-spacing:.06em;
   opacity:.9;margin-top:3px;font-weight:700}
@@ -209,6 +216,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <button id="pauseBtn" class="hidden">II</button>
   <div id="touch">
     <div id="tZ"></div>
+    <div id="tL">&#9664;</div><div id="tR">&#9654;</div>
     <div id="tJ"><span id="tJk"></span></div>
     <div id="tB"><b>&#9660;</b><i>FRÂNĂ</i></div>
     <div id="tG"><b>&#9650;</b><i>GAZ</i></div>
@@ -299,7 +307,9 @@ body.ow:not(.touch-ui) #owNitro{display:none}
       <button class="btn ghost lvl" data-l="2">Pro</button>
       <button class="btn ghost lvl" data-l="3">Legendă</button>
       <button class="btn ghost" id="autoGasBtn">Accelerație: automată</button>
+      <button class="btn ghost" id="gfxBtn">Grafică: automată</button>
       <button class="btn ghost touchOnly" id="steerBtn">Direcție: joystick</button>
+      <label class="touchOnly sensRow">Sensibilitate direcție <input type="range" class="sensIn" min="0.5" max="2" step="0.1" value="1"><span class="sensV">1.0×</span></label>
       <div class="spacer"></div>
       <button class="btn ghost" data-go="menu">Meniu</button>
       <button class="btn" id="startBtn">Start</button>
@@ -347,7 +357,9 @@ body.ow:not(.touch-ui) #owNitro{display:none}
       <button class="btn ghost" id="restartBtn">De la capăt</button>
       <button class="btn ghost" id="muteToggle">Sunet: complet</button>
       <button class="btn ghost" id="autoGasBtn2">Accelerație: automată</button>
+      <button class="btn ghost" id="gfxBtn2">Grafică: automată</button>
       <button class="btn ghost touchOnly" id="steerBtn2">Direcție: joystick</button>
+      <label class="touchOnly sensRow">Sensibilitate direcție <input type="range" class="sensIn" min="0.5" max="2" step="0.1" value="1"><span class="sensV">1.0×</span></label>
       <button class="btn ghost" id="lvlBtn2">Dificultate: Pro</button>
       <button class="btn ghost" data-go="menu">Ieși în meniu</button>
     </div>
@@ -370,7 +382,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
    ============================================================ */
 
 /* ---------- i18n ---------- */
-const DICT={"Se conduce ca la Amator, dar fără frânare automată. Driftul e posibil: pornești derapajul cu frâna de mână sau din accelerație și, cât timp contrezi, ajutoarele te lasă să-l ții. Credite +25% în carieră.": "Drives like Amateur, without the automatic braking. Drifting is on: start the slide with the handbrake or the throttle, and while you hold opposite lock the aids let you keep it. Career credits +25%.","Fizică de simulare: fără control de stabilitate, doar ABS și un control de tracțiune sport. Mașina face exact ce fac cauciucurile, derapajele le prinzi tu. Adversari aproape perfecți, avarii mari. Credite +60% în carieră.": "Simulation physics: no stability control, only ABS and a sport traction control. The car does exactly what the tyres do, and you catch the slides yourself. Near-perfect rivals, heavy damage. Career credits +60%.","Fizică reală: fără control de stabilitate, doar ABS și un control de tracțiune sport. Poți face power slide-uri și drifturi, contrezi singur. Credite +25% în carieră.": "Real physics: no stability control, only ABS and a sport traction control. Power slides and drifts are on, you catch them yourself. Career credits +25%.","Fizică reală fără niciun ajutor: nici control de tracțiune, accelerația de la ieșirea din viraj se dozează. Adversari aproape perfecți, avarii mari. Credite +60% în carieră.": "Real physics with no help at all: no traction control, you meter the throttle out of every corner. Near-perfect rivals, heavy damage. Career credits +60%.","Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu": "Turbo Challenge &middot; 14 tracks &middot; circuit &amp; rally","Campionat": "Championship","Sezon complet pe mai multe etape, cu puncte, clasament general și titlu la final.": "A full multi-round season with points, an overall table and a title at the end.","Modul principal": "Main mode","Cursă rapidă": "Quick race","Alegi traseul, mașina și numărul de tururi. Grilă completă de adversari.": "Pick the track, the car and the lap count. Full grid of rivals.","Contra cronometru": "Time trial","Pistă liberă, fără adversari. Doar tu și cel mai bun tur al tău.": "Empty track, no rivals. Just you and your best lap.","Comenzi": "Controls","Taste, touch și cum funcționează avariile, gripul și punctele.": "Keys, touch, and how damage, grip and points work.","Săgeți / WASD &middot; Space = frână de mână &middot; P = pauză": "Arrows / WASD &middot; Space = handbrake &middot; M = mute &middot; P = pause","Comenzi &amp; reguli": "Controls &amp; rules","Volan": "Steering","Săgeată stânga/dreapta sau A/D. Pe pietriș, zăpadă și noroi mașina alunecă — contrează din timp, nu brusc.": "Left/right arrow or A/D. On gravel, snow and mud the car slides — catch it early, not abruptly.","Accelerație": "Throttle","Săgeată sus sau W. Frână: săgeată jos sau S. Space = frână de mână, rotește spatele în viraj.": "Up arrow or W. Brake: down arrow or S. Space is the handbrake — it rotates the rear into a corner.","Avarii": "Damage","Copacii, stâncile și panourile costă scump. Peste 60% avarie pierzi din viteza maximă. Coliziunile cu adversarii doar te încetinesc.": "Trees, rocks and boards are expensive. Past 60% damage you lose top speed. Contact with rivals only slows you down.","Puncte": "Points","25-18-15-12-10-8-6-4-2-1 pentru primii zece. Etapele de raliu se aleargă solo, contra timpilor rivalilor.": "25-18-15-12-10-8-6-4-2-1 for the top ten. Rally stages are run solo, against the rivals' stage times.","Iarbă &amp; nisip": "Grass &amp; sand","În afara pistei pierzi rapid viteză și controlul. La raliu, marginile sunt mai iertătoare.": "Off the track you bleed speed and grip fast. On rally stages the verges are more forgiving.","Mobil": "Mobile","Cameră &amp; resetare":"Camera &amp; reset","Cameră & resetare":"Camera & reset","C (sau CAM) schimbă camera: aproape, departe, de pe capotă. Dacă rămâi blocat, mașina revine singură pe drum; R o repune imediat.":"C (or CAM) switches the camera: close, far, bonnet. If you get stuck the car returns to the road by itself; R puts it back at once.","Fiecare roată are aderența ei: frâna încarcă fața, accelerația spatele, iar pe pietriș, zăpadă și noroi mașina derapează. Frâna de mână blochează spatele. Urcările te frânează, pe culmi mașina se ușurează.":"Every tyre has its own grip: braking loads the front, throttle the rear, and on gravel, snow and mud the car slides. The handbrake locks the rear. Climbs slow you down, over crests the car goes light.","Săgeți / WASD &middot; Space = frână de mână &middot; C = cameră &middot; R = repune pe drum &middot; P = pauză":"Arrows / WASD &middot; Space = handbrake &middot; C = camera &middot; R = back on the road &middot; P = pause","Săgeți / WASD · Space = frână de mână · C = cameră · R = repune pe drum · P = pauză":"Arrows / WASD · Space = handbrake · C = camera · R = back on the road · P = pause","RESET":"RESET","SE ÎNCARCĂ…":"LOADING…","Fizică": "Physics","Urcările te frânează, coborârile te duc. Pe culmi mașina se ușurează și pierde aderență. Frâna dusă în viraj rotește mașina; Lotus are turbo cu întârziere, monopostul se lipește de drum cu viteza.": "Climbs slow you down, descents carry you. Over a crest the car goes light and loses grip. Trailing the brake into a corner rotates the car; the Lotus has turbo lag, the single-seater sticks harder the faster it goes.","Jos-stânga e joystick-ul de direcție: trage de buton spre stânga sau dreapta, cu cât mai departe, cu atât virezi mai tare. Jos-dreapta: triunghiul în sus e accelerația, cel în jos frâna, HB frâna de mână. Ține telefonul pe orizontală.": "Bottom left is the steering joystick: drag the knob left or right, the further you drag the harder you turn. Bottom right: up triangle is throttle, down is brake, HB the handbrake. Hold the phone in landscape.","Pune degetul oriunde în stânga ecranului și trage stânga-dreapta: joystick-ul apare sub deget, ~2 cm înseamnă volan la maxim. Sau, din Pauză, alege „Direcție: înclinare telefon” și virezi înclinând telefonul ca pe un volan (poziția de la start e dreaptă). Dreapta: GAZ, FRÂNĂ, HB. Ține telefonul pe orizontală.": "Put your thumb anywhere on the left of the screen and slide left or right: the stick appears under your thumb, ~2 cm is full lock. Or, from Pause, choose \"Steering: tilt the phone\" and steer by tilting it like a wheel (the way you hold it at the start is straight). Right side: GAS, BRAKE, HB. Hold the phone in landscape.","Înapoi": "Back","Alege campionatul": "Choose a championship","Alege traseul": "Choose a track","Tururi": "Laps","Continuă": "Continue","Alege mașina": "Choose a car","Dificultate": "Difficulty","Amator": "Amateur","Pro": "Pro","Legendă": "Legend","Asistență": "Assists","Sunet": "Sound","GAZ": "GAS","FRÂNĂ": "BRAKE","Accelerație: automată": "Throttle: auto","Accelerație: manuală": "Throttle: manual","Direcție: joystick": "Steering: joystick","Direcție: înclinare telefon": "Steering: tilt the phone","Tasta M sau butonul din dreapta sus comută între sunet complet, doar anvelope și vânt, sau tăcere.": "Press M, or the button top right, to cycle full sound, tyres and wind only, or silence.","Ajutaje de stabilitate și aderență. Legendă = model pur, fără ajutor.": "Stability and grip help. Legend is the raw model, with no help at all.","Meniu": "Menu","Start": "Start","Sezon": "Season","Etape": "Rounds","Clasament general": "Overall standings","Abandonează sezonul": "Quit the season","Următoarea etapă": "Next round","Rezultate": "Results","Pauză": "Paused","Reia cursa": "Resume","De la capăt": "Restart","Ieși în meniu": "Exit to menu","Sunet: complet": "Sound: full","Sunet: fără motor": "Sound: no engine","Sunet: oprit": "Sound: off","Rotește telefonul": "Rotate your phone","Jocul se joacă pe orizontală": "This game is played in landscape","România": "Romania","Coasta Amalfi": "Amalfi Coast","Alpi": "Alps","Merzouga": "Merzouga","Făgăraș": "Fagaras","Laponia": "Lapland","Țara Galilor": "Wales","Yokohama": "Yokohama","Circuit de start: viraje largi, o denivelare la mijloc și o linie dreaptă lungă.": "The starter circuit: open corners, one crest in the middle and a long straight.","Faleză cu palmieri, viraje strânse deasupra mării și lumină de apus.": "Palm-lined cliffs, tight corners above the sea and low evening light.","Urcare continuă, ace de păr și coborâre rapidă. Frânează devreme.": "A long climb, hairpins and a fast descent. Brake early.","Circuit urban nocturn. Ziduri aproape, chicane și lumini de neon.": "Night street circuit. Close walls, chicanes and neon.","Etapă de viteză prin deșert. Nisipul iartă puțin, dar stâncile deloc.": "A fast desert stage. The sand forgives a little, the rocks don't.","Pietriș printre brazi. Viraje oarbe, spectatori pe margine, zero spațiu de greșeală.": "Gravel through pines. Blind corners, spectators on the verge, no room for error.","Zăpadă bătătorită. Grip aproape inexistent — conduci din alunecare.": "Packed snow. Almost no grip — you drive it on the slide.","Noroi, ploaie și făgașe. Ultima etapă a sezonului de raliu.": "Mud, rain and ruts. The closing stage of the rally season.","Grup turbo cu întârziere, dar vârf de viteză uriaș. Clasicul anilor '90.": "Laggy turbo, enormous top end. The nineties classic.","Monopost. Aderență și frânare excepționale, dar fragil la contact.": "Single-seater. Exceptional grip and braking, fragile in contact.","Tracțiune integrală. Cea mai bună alegere pe pietriș, zăpadă și noroi.": "All-wheel drive. The best pick on gravel, snow and mud.","Muscle car greu. Iese lat în viraje, dar nu-l oprește nimeni pe drept.": "Heavy muscle car. Runs wide in corners, unstoppable in a straight line.","Patru circuite asfaltate. Cursă cu grilă completă la fiecare etapă.": "Four tarmac circuits. A full grid at every round.","Patru etape speciale contra cronometru. Rivalii aleargă separat — contează doar timpul.": "Four special stages against the clock. Rivals run separately — only the time counts.","Sezonul complet: opt etape, asfalt și macadam alternativ. Titlul suprem.": "The full season: eight rounds alternating tarmac and gravel. The big one.","etape": "rounds","Etapă raliu": "Rally stage","Circuit": "Circuit","Raliu": "Rally","Cursă rapidă — alege traseul": "Quick race — choose a track","Contra cronometru — alege traseul": "Time trial — choose a track","Viteză": "Top speed","Aderență": "Grip","Manevrabilitate": "Handling","Poz": "Pos","Pilot": "Driver","Timp": "Time","Diferență": "Gap","Pct": "Pts","Tu": "You","Etapă": "Round","Tip": "Type","Loc": "Result","următoarea": "next up","— timp de etapă": "— stage time","— rezultate": "— results","Cel mai bun tur": "Best lap","avarii": "damage","puncte": "points","Clasament sezon": "Season standings","Din nou": "Race again","Închide sezonul": "Close the season","etapa": "round","CAMPION! Ai câștigat titlul.": "CHAMPION! The title is yours.","Titlul merge la": "The title goes to","TUR": "LAP","Total": "Total","ETAPĂ": "STAGE","ETAPĂ SOLO": "SOLO STAGE","Ultim tur": "Last lap","AVARII": "DAMAGE","cars on grid": "cars on grid"};
+const DICT={"Se conduce ca la Amator, dar fără frânare automată. Driftul e posibil: pornești derapajul cu frâna de mână sau din accelerație și, cât timp contrezi, ajutoarele te lasă să-l ții. Credite +25% în carieră.": "Drives like Amateur, without the automatic braking. Drifting is on: start the slide with the handbrake or the throttle, and while you hold opposite lock the aids let you keep it. Career credits +25%.","Fizică de simulare: fără control de stabilitate, doar ABS și un control de tracțiune sport. Mașina face exact ce fac cauciucurile, derapajele le prinzi tu. Adversari aproape perfecți, avarii mari. Credite +60% în carieră.": "Simulation physics: no stability control, only ABS and a sport traction control. The car does exactly what the tyres do, and you catch the slides yourself. Near-perfect rivals, heavy damage. Career credits +60%.","Fizică reală: fără control de stabilitate, doar ABS și un control de tracțiune sport. Poți face power slide-uri și drifturi, contrezi singur. Credite +25% în carieră.": "Real physics: no stability control, only ABS and a sport traction control. Power slides and drifts are on, you catch them yourself. Career credits +25%.","Fizică reală fără niciun ajutor: nici control de tracțiune, accelerația de la ieșirea din viraj se dozează. Adversari aproape perfecți, avarii mari. Credite +60% în carieră.": "Real physics with no help at all: no traction control, you meter the throttle out of every corner. Near-perfect rivals, heavy damage. Career credits +60%.","Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu": "Turbo Challenge &middot; 14 tracks &middot; circuit &amp; rally","Campionat": "Championship","Sezon complet pe mai multe etape, cu puncte, clasament general și titlu la final.": "A full multi-round season with points, an overall table and a title at the end.","Modul principal": "Main mode","Cursă rapidă": "Quick race","Alegi traseul, mașina și numărul de tururi. Grilă completă de adversari.": "Pick the track, the car and the lap count. Full grid of rivals.","Contra cronometru": "Time trial","Pistă liberă, fără adversari. Doar tu și cel mai bun tur al tău.": "Empty track, no rivals. Just you and your best lap.","Comenzi": "Controls","Taste, touch și cum funcționează avariile, gripul și punctele.": "Keys, touch, and how damage, grip and points work.","Săgeți / WASD &middot; Space = frână de mână &middot; P = pauză": "Arrows / WASD &middot; Space = handbrake &middot; M = mute &middot; P = pause","Comenzi &amp; reguli": "Controls &amp; rules","Volan": "Steering","Săgeată stânga/dreapta sau A/D. Pe pietriș, zăpadă și noroi mașina alunecă — contrează din timp, nu brusc.": "Left/right arrow or A/D. On gravel, snow and mud the car slides — catch it early, not abruptly.","Accelerație": "Throttle","Săgeată sus sau W. Frână: săgeată jos sau S. Space = frână de mână, rotește spatele în viraj.": "Up arrow or W. Brake: down arrow or S. Space is the handbrake — it rotates the rear into a corner.","Avarii": "Damage","Copacii, stâncile și panourile costă scump. Peste 60% avarie pierzi din viteza maximă. Coliziunile cu adversarii doar te încetinesc.": "Trees, rocks and boards are expensive. Past 60% damage you lose top speed. Contact with rivals only slows you down.","Puncte": "Points","25-18-15-12-10-8-6-4-2-1 pentru primii zece. Etapele de raliu se aleargă solo, contra timpilor rivalilor.": "25-18-15-12-10-8-6-4-2-1 for the top ten. Rally stages are run solo, against the rivals' stage times.","Iarbă &amp; nisip": "Grass &amp; sand","În afara pistei pierzi rapid viteză și controlul. La raliu, marginile sunt mai iertătoare.": "Off the track you bleed speed and grip fast. On rally stages the verges are more forgiving.","Mobil": "Mobile","Cameră &amp; resetare":"Camera &amp; reset","Cameră & resetare":"Camera & reset","C (sau CAM) schimbă camera: aproape, departe, de pe capotă. Dacă rămâi blocat, mașina revine singură pe drum; R o repune imediat.":"C (or CAM) switches the camera: close, far, bonnet. If you get stuck the car returns to the road by itself; R puts it back at once.","Fiecare roată are aderența ei: frâna încarcă fața, accelerația spatele, iar pe pietriș, zăpadă și noroi mașina derapează. Frâna de mână blochează spatele. Urcările te frânează, pe culmi mașina se ușurează.":"Every tyre has its own grip: braking loads the front, throttle the rear, and on gravel, snow and mud the car slides. The handbrake locks the rear. Climbs slow you down, over crests the car goes light.","Săgeți / WASD &middot; Space = frână de mână &middot; C = cameră &middot; R = repune pe drum &middot; P = pauză":"Arrows / WASD &middot; Space = handbrake &middot; C = camera &middot; R = back on the road &middot; P = pause","Săgeți / WASD · Space = frână de mână · C = cameră · R = repune pe drum · P = pauză":"Arrows / WASD · Space = handbrake · C = camera · R = back on the road · P = pause","RESET":"RESET","SE ÎNCARCĂ…":"LOADING…","Fizică": "Physics","Urcările te frânează, coborârile te duc. Pe culmi mașina se ușurează și pierde aderență. Frâna dusă în viraj rotește mașina; Lotus are turbo cu întârziere, monopostul se lipește de drum cu viteza.": "Climbs slow you down, descents carry you. Over a crest the car goes light and loses grip. Trailing the brake into a corner rotates the car; the Lotus has turbo lag, the single-seater sticks harder the faster it goes.","Jos-stânga e joystick-ul de direcție: trage de buton spre stânga sau dreapta, cu cât mai departe, cu atât virezi mai tare. Jos-dreapta: triunghiul în sus e accelerația, cel în jos frâna, HB frâna de mână. Ține telefonul pe orizontală.": "Bottom left is the steering joystick: drag the knob left or right, the further you drag the harder you turn. Bottom right: up triangle is throttle, down is brake, HB the handbrake. Hold the phone in landscape.","Pune degetul oriunde în stânga ecranului și trage stânga-dreapta: joystick-ul apare sub deget, ~2 cm înseamnă volan la maxim. Sau, din Pauză, alege „Direcție: înclinare telefon” și virezi înclinând telefonul ca pe un volan (poziția de la start e dreaptă). Dreapta: GAZ, FRÂNĂ, HB. Ține telefonul pe orizontală.": "Put your thumb anywhere on the left of the screen and slide left or right: the stick appears under your thumb, ~2 cm is full lock. Or, from Pause, choose \"Steering: tilt the phone\" and steer by tilting it like a wheel (the way you hold it at the start is straight). Right side: GAS, BRAKE, HB. Hold the phone in landscape.","Înapoi": "Back","Alege campionatul": "Choose a championship","Alege traseul": "Choose a track","Tururi": "Laps","Continuă": "Continue","Alege mașina": "Choose a car","Dificultate": "Difficulty","Amator": "Amateur","Pro": "Pro","Legendă": "Legend","Asistență": "Assists","Sunet": "Sound","GAZ": "GAS","FRÂNĂ": "BRAKE","Accelerație: automată": "Throttle: auto","Accelerație: manuală": "Throttle: manual","Direcție: joystick": "Steering: joystick","Direcție: butoane": "Steering: buttons","Grafică: automată": "Graphics: auto","Grafică: scăzută": "Graphics: low","Grafică: medie": "Graphics: medium","Grafică: înaltă": "Graphics: high","Sensibilitate direcție": "Steering sensitivity","Direcție: înclinare telefon": "Steering: tilt the phone","Tasta M sau butonul din dreapta sus comută între sunet complet, doar anvelope și vânt, sau tăcere.": "Press M, or the button top right, to cycle full sound, tyres and wind only, or silence.","Ajutaje de stabilitate și aderență. Legendă = model pur, fără ajutor.": "Stability and grip help. Legend is the raw model, with no help at all.","Meniu": "Menu","Start": "Start","Sezon": "Season","Etape": "Rounds","Clasament general": "Overall standings","Abandonează sezonul": "Quit the season","Următoarea etapă": "Next round","Rezultate": "Results","Pauză": "Paused","Reia cursa": "Resume","De la capăt": "Restart","Ieși în meniu": "Exit to menu","Sunet: complet": "Sound: full","Sunet: fără motor": "Sound: no engine","Sunet: oprit": "Sound: off","Rotește telefonul": "Rotate your phone","Jocul se joacă pe orizontală": "This game is played in landscape","România": "Romania","Coasta Amalfi": "Amalfi Coast","Alpi": "Alps","Merzouga": "Merzouga","Făgăraș": "Fagaras","Laponia": "Lapland","Țara Galilor": "Wales","Yokohama": "Yokohama","Circuit de start: viraje largi, o denivelare la mijloc și o linie dreaptă lungă.": "The starter circuit: open corners, one crest in the middle and a long straight.","Faleză cu palmieri, viraje strânse deasupra mării și lumină de apus.": "Palm-lined cliffs, tight corners above the sea and low evening light.","Urcare continuă, ace de păr și coborâre rapidă. Frânează devreme.": "A long climb, hairpins and a fast descent. Brake early.","Circuit urban nocturn. Ziduri aproape, chicane și lumini de neon.": "Night street circuit. Close walls, chicanes and neon.","Etapă de viteză prin deșert. Nisipul iartă puțin, dar stâncile deloc.": "A fast desert stage. The sand forgives a little, the rocks don't.","Pietriș printre brazi. Viraje oarbe, spectatori pe margine, zero spațiu de greșeală.": "Gravel through pines. Blind corners, spectators on the verge, no room for error.","Zăpadă bătătorită. Grip aproape inexistent — conduci din alunecare.": "Packed snow. Almost no grip — you drive it on the slide.","Noroi, ploaie și făgașe. Ultima etapă a sezonului de raliu.": "Mud, rain and ruts. The closing stage of the rally season.","Grup turbo cu întârziere, dar vârf de viteză uriaș. Clasicul anilor '90.": "Laggy turbo, enormous top end. The nineties classic.","Monopost. Aderență și frânare excepționale, dar fragil la contact.": "Single-seater. Exceptional grip and braking, fragile in contact.","Tracțiune integrală. Cea mai bună alegere pe pietriș, zăpadă și noroi.": "All-wheel drive. The best pick on gravel, snow and mud.","Muscle car greu. Iese lat în viraje, dar nu-l oprește nimeni pe drept.": "Heavy muscle car. Runs wide in corners, unstoppable in a straight line.","Patru circuite asfaltate. Cursă cu grilă completă la fiecare etapă.": "Four tarmac circuits. A full grid at every round.","Patru etape speciale contra cronometru. Rivalii aleargă separat — contează doar timpul.": "Four special stages against the clock. Rivals run separately — only the time counts.","Sezonul complet: opt etape, asfalt și macadam alternativ. Titlul suprem.": "The full season: eight rounds alternating tarmac and gravel. The big one.","etape": "rounds","Etapă raliu": "Rally stage","Circuit": "Circuit","Raliu": "Rally","Cursă rapidă — alege traseul": "Quick race — choose a track","Contra cronometru — alege traseul": "Time trial — choose a track","Viteză": "Top speed","Aderență": "Grip","Manevrabilitate": "Handling","Poz": "Pos","Pilot": "Driver","Timp": "Time","Diferență": "Gap","Pct": "Pts","Tu": "You","Etapă": "Round","Tip": "Type","Loc": "Result","următoarea": "next up","— timp de etapă": "— stage time","— rezultate": "— results","Cel mai bun tur": "Best lap","avarii": "damage","puncte": "points","Clasament sezon": "Season standings","Din nou": "Race again","Închide sezonul": "Close the season","etapa": "round","CAMPION! Ai câștigat titlul.": "CHAMPION! The title is yours.","Titlul merge la": "The title goes to","TUR": "LAP","Total": "Total","ETAPĂ": "STAGE","ETAPĂ SOLO": "SOLO STAGE","Ultim tur": "Last lap","AVARII": "DAMAGE","cars on grid": "cars on grid"};
 let LANG="ro";
 const I18N_NODES=[];
 const I18N_SKIP={muteBtn:1,pauseBtn:1,langBtn:1,lapCount:1,hud:1,touch:1,cv:1};
@@ -1075,6 +1087,9 @@ function hit(dmg,v){
   if(v<1.5) return;
   G.damage=clamp(G.damage+dmg*(G.car.type==="f1"?1.4:1)*LV().dmg,0,1);
   G.shake=Math.min(1,(G.shake||0)+v*.05);
+  // sparks at the corner that touched (front for a head-on, the side for a scrape)
+  if(v>3.5 && G.P && typeof emitSparks==="function" && W3.sparks){ const B=G.P, fx=Math.sin(B.yaw), fz=Math.cos(B.yaw), s=Math.random()<.5?-1:1;
+    const px=B.x+fx*1.6+fz*s*.8, pz=B.z+fz*1.6-fx*s*.8; emitSparks(px,(B.ry!==undefined?B.ry:B.y)+.35,-pz,Math.min(24,4+v*1.2|0),-fx*.5,fz*.5); }
   if(v>4) beep(70+Math.random()*40,.22,Math.min(.3,v*.02));
 }
 
@@ -1280,7 +1295,9 @@ function safeSpeed(){
   return p[i];
 }
 function inputs(){
-  const steer=(key.jx!==null&&key.jx!==undefined)?key.jx:(key.r?1:0)-(key.l?1:0);
+  let steer=(key.jx!==null&&key.jx!==undefined)?key.jx:(key.r?1:0)-(key.l?1:0);
+  // a thumb or a tilted phone at speed: small movements stay small corrections, the whole movement is still full lock
+  if(key.jx!==null&&key.jx!==undefined&&G.speed>20){ const k=clamp((G.speed-20)/30,0,1)*.35; steer=Math.sign(steer)*Math.pow(Math.abs(steer),1+k); }
   let thr=key.up?1:0, brk=key.dn?1:0;
   const vs=safeSpeed(), sp=G.speed;
   const auto = AUTOGAS && !(G.ow && !OWS.event);          // in the open city you drive the pedals yourself
@@ -1553,11 +1570,29 @@ function suspUpdate(B,dt){
   B.syV+=(-B.sy*170-B.syV*15)*dt; B.sy+=B.syV*dt; B.sy=clamp(B.sy,-.08,.06);
   // the chassis follows the slope and camber of the ground through the springs, not in one frame
   const sp=(x,v,t,k,c2)=>{ v+=((t-x)*k-v*c2)*dt; return [x+v*dt,v]; };
-  let s=sp(B.gA,B.gAV,gA,200,23); B.gA=clamp(s[0],gA-.08,gA+.08); B.gAV=s[1];
-  s=sp(B.bA,B.bAV,bA,190,22); B.bA=clamp(s[0],bA-.08,bA+.08); B.bAV=s[1];
+  let s=sp(B.gA,B.gAV,gA,200,23); B.gA=clamp(s[0],gA-.05,gA+.05); B.gAV=s[1];
+  s=sp(B.bA,B.bAV,bA,190,22); B.bA=clamp(s[0],bA-.05,bA+.05); B.bAV=s[1];
   // the ground under each wheel, so the wheels can follow it on their own (used when the car is drawn)
   B.surfFn = G.ow ? ((x,z)=>owSurfY(x,z,B._ly)) : (G.T ? ((x,z)=>trackSurfY(G.T,x,z,B.idx)) : null);
+  // last word: the body as drawn never goes into the ground. Check the bumpers and sills against the surface
+  // under them; if any is in it (a dip taken fast, a bank, the edge of a ditch), the car is lifted out at once
+  // and tilted to rest on what it touches
+  if(B.surfFn && G.car){ const C=G.car, fx=Math.sin(B.yaw), fz=Math.cos(B.yaw), rx=fz, rz=-fx, tg=Math.tan(B.gA), tb=Math.tan(B.bA);
+    let lift=0, lf=0, lr=0, ll=0, lrt=0;
+    for(const q of BODY_PTS(C)){ const px=B.x+fx*q[0]+rx*q[1], pz=B.z+fz*q[0]+rz*q[1];
+      const d=B.surfFn(px,pz)-(B.ry+(B.sy||0)+tg*q[0]+tb*q[1]+.11); if(d>0){ lift=Math.max(lift,d); if(q[0]>0) lf=Math.max(lf,d); else lr=Math.max(lr,d); if(q[1]>0) ll=Math.max(ll,d); else lrt=Math.max(lrt,d); } }
+    if(lift>0){
+      // tilt towards what lifts it (nose or tail, one side or the other), the rest by raising the whole body
+      const L=C.a+C.b+1.3, W=1.8, dp=clamp((lf-lr)/L,-.06,.06), db=clamp((ll-lrt)/W,-.06,.06);
+      B.gA+=Math.atan(dp); B.bA+=Math.atan(db);
+      const tg2=Math.tan(B.gA), tb2=Math.tan(B.bA); let l2=0;
+      for(const q of BODY_PTS(C)){ const px=B.x+fx*q[0]+rx*q[1], pz=B.z+fz*q[0]+rz*q[1]; l2=Math.max(l2,B.surfFn(px,pz)-(B.ry+(B.sy||0)+tg2*q[0]+tb2*q[1]+.11)); }
+      if(l2>0){ B.ry+=l2; B.vy=Math.max(B.vy,0); } } }
 }
+/* where the body comes closest to the ground: bumpers and sills, front, back and both sides */
+const _BP={};
+function BODY_PTS(C){ const k=C.id; if(_BP[k]) return _BP[k];
+  return _BP[k]=[[C.a+.75,0],[C.a+.6,.75],[C.a+.6,-.75],[-C.b-.7,0],[-C.b-.55,.75],[-C.b-.55,-.75],[0,.95],[0,-.95],[C.a*.5,.92],[-C.b*.5,-.92],[C.a*.5,-.92],[-C.b*.5,.92]]; }
 
 /* ============================================================
    DIFFICULTY: four levels, each a full preset
@@ -2588,12 +2623,27 @@ function initRenderer(){
   r.toneMapping=THREE.ACESFilmicToneMapping;
   r.shadowMap.enabled=true;
   r.shadowMap.type=THREE.PCFSoftShadowMap;
-  W3.pixelRatio=Math.min(window.devicePixelRatio||1, COARSE?1.35:1.75);
+  W3.pixelRatio=gfxPixelRatio();
   r.setPixelRatio(W3.pixelRatio);
   W3.camera=new THREE.PerspectiveCamera(60,1,.3,6000);
   W3.clock=0;
   resizeGL();
 }
+/* graphics quality: Auto (the game steps down by itself when frames run slow), or fixed Low / Medium / High */
+let GFX="auto"; try{ GFX=localStorage.getItem("apex_gfx")||"auto"; }catch(e){}
+function gfxPixelRatio(){ const d=window.devicePixelRatio||1;
+  return GFX==="low"?Math.min(d,.8):GFX==="med"?Math.min(d,1.1):GFX==="high"?Math.min(d,2):Math.min(d,COARSE?1.35:1.75); }
+function gfxShadow(){ return GFX==="low"?1024:GFX==="med"?2048:GFX==="high"?4096:(COARSE?1024:4096); }
+function applyGfx(){
+  window.__noProbe = GFX==="low";
+  if(typeof POST!=="undefined") POST.on = GFX!=="low";
+  if(W3.renderer){ W3.pixelRatio=gfxPixelRatio(); W3.renderer.setPixelRatio(W3.pixelRatio); resizeGL(); }
+  if(W3.sun){ const s=W3.sun.shadow, m=gfxShadow(); if(s.mapSize.x!==m){ s.mapSize.set(m,m); if(s.map){ s.map.dispose(); s.map=null; } } }
+  if(typeof PERF!=="undefined"){ PERF.t=0; PERF.n=0; }
+}
+function setGfx(q){ GFX=q; try{ localStorage.setItem("apex_gfx",q); }catch(e){} applyGfx(); refreshGfxBtn(); }
+function refreshGfxBtn(){ const t=T({auto:"Grafică: automată",low:"Grafică: scăzută",med:"Grafică: medie",high:"Grafică: înaltă"}[GFX]||"Grafică: automată");
+  for(const id of ["gfxBtn","gfxBtn2"]){ const b=document.getElementById(id); if(b) b.textContent=t; } }
 function resizeGL(){
   if(!W3.renderer) return;
   W3.renderer.setSize(innerWidth,innerHeight,false);
@@ -3010,7 +3060,7 @@ function buildWorld(){
   const hemi=new THREE.HemisphereLight(E.hemi[0],E.hemi[1],E.hemi[2]); S.add(hemi);
   const sun=new THREE.DirectionalLight(E.sunC,E.sunI);
   sun.castShadow=true;
-  const sm=COARSE?1024:4096; sun.shadow.mapSize.set(sm,sm);
+  const sm=gfxShadow(); sun.shadow.mapSize.set(sm,sm); window.__noProbe=GFX==="low"; if(typeof POST!=="undefined") POST.on=GFX!=="low"||!COARSE&&GFX==="auto";
   const sc=COARSE?28:66; Object.assign(sun.shadow.camera,{left:-sc,right:sc,top:sc,bottom:-sc,near:1,far:400});
   sun.shadow.bias=-.0004; sun.shadow.normalBias=.03;
   S.add(sun); S.add(sun.target); W3.sun=sun; W3.sunDir=new THREE.Vector3(...E.sun).normalize();
@@ -3026,6 +3076,8 @@ function buildWorld(){
   const RS=loose?gravelSet(th):asphaltSet(th==="night"?"night":"circuit");
   const rmat=new THREE.MeshStandardMaterial({map:RS.map, normalMap:RS.normalMap, roughnessMap:RS.roughnessMap, roughness:th==="mud"?.6:(th==="snow"?.5:.95), metalness:0});
   if(th==="night") rmat.roughness=.7;
+  // rain: a wet road is darker and reflects the sky and the lights (the roughness map still breaks it up)
+  if(E.rain){ rmat.roughness=loose?.42:.28; rmat.color.multiplyScalar(.72); rmat.envMapIntensity=1.6; }
   if(track.env&&track.env.road) rmat.color.set(track.env.road);
   S.add(ribbon(T,-T.hw,T.hw,.03,.03,rmat,32));
   S.add(ribbon(T,-T.hw,T.hw,.034,.034,loose?markingsMaterial("ruts",th):markingsMaterial(th==="night"?"night":"circuit"),32));
@@ -3328,6 +3380,11 @@ function buildFX(S,E,th){
     const sp=new THREE.Sprite(m); sp.visible=false; S.add(sp); W3.parts.push({sp:sp,t:1,life:1});
   }
   W3.pi=0;
+  // sparks: short bright streaks thrown off when metal meets the barrier or another car
+  W3.sparks=[]; W3.si=0;
+  const sparkTex=canvasTex(16,16,(g,w,h)=>{ const gr=g.createRadialGradient(8,8,0,8,8,8); gr.addColorStop(0,"rgba(255,250,220,1)"); gr.addColorStop(.4,"rgba(255,180,60,.9)"); gr.addColorStop(1,"rgba(255,90,0,0)"); g.fillStyle=gr; g.fillRect(0,0,w,h); });
+  for(let i=0;i<(COARSE?40:90);i++){ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));
+    sp.visible=false; sp.scale.set(.09,.09,.09); S.add(sp); W3.sparks.push({sp:sp,t:1,life:1,v:[0,0,0]}); }
   // skid marks: a ring buffer of quads on the ground
   const MAXQ=COARSE?600:1600;
   const g=new THREE.BufferGeometry();
@@ -3356,7 +3413,16 @@ function emitPuff(x,y,z,col,size,life,vx,vy,vz,op){
   p.sp.visible=true; p.sp.position.set(x,y,z); p.t=0; p.life=life; p.size=size; p.v=[vx,vy,vz]; p.op=op;
   p.sp.material.color.set(col);
 }
+function emitSparks(x,y,z,n,dirx,dirz){
+  if(!W3.sparks) return;
+  for(let i=0;i<n;i++){ const p=W3.sparks[W3.si=(W3.si+1)%W3.sparks.length], sp=6+Math.random()*7;
+    p.sp.visible=true; p.sp.position.set(x+(Math.random()-.5)*.6,y+Math.random()*.3,z+(Math.random()-.5)*.6); p.t=0; p.life=.25+Math.random()*.35;
+    p.v=[(dirx+(Math.random()-.5)*1.6)*sp,1.5+Math.random()*3.5,(dirz+(Math.random()-.5)*1.6)*sp]; }
+}
 function updateFX(dt,B){
+  if(W3.sparks) for(const p of W3.sparks){ if(!p.sp.visible) continue; p.t+=dt; if(p.t>=p.life){ p.sp.visible=false; continue; }
+    p.v[1]-=14*dt; p.sp.position.x+=p.v[0]*dt; p.sp.position.y+=p.v[1]*dt; p.sp.position.z+=p.v[2]*dt;
+    const k=1-p.t/p.life; p.sp.material.opacity=k; p.sp.scale.setScalar(.05+.07*k); }
   for(const p of W3.parts){
     if(!p.sp.visible) continue;
     p.t+=dt; const k=p.t/p.life;
@@ -3479,6 +3545,8 @@ function render3d(dt){
     if(dust>.2 && sp01>.08 && Math.random()<dust*sp01*dt*(loose?26:20)*2){
       emitPuff(wx,B.y+.35,-wz,colD,loose?.9:.7,loose?1.3:1.0,(Math.random()-.5)*2-sy*G.speed*.08,.6+Math.random(),-((Math.random()-.5)*2-cyw*G.speed*.08),loose?.5:.38);
     }
+    if(W3.E && W3.E.rain && !loose && G.speed>9 && Math.random()<sp01*dt*30)      // spray off a wet road
+      emitPuff(wx,B.y+.25,-wz,0xc8d0d8,.55+sp01*.5,.7,-sy*G.speed*.25+(Math.random()-.5),.5+Math.random()*.6,-(-cyw*G.speed*.25+(Math.random()-.5)),.28);
     const marks = G.skidT>.30 || (key.hb&&G.speed>4) || (loose && G.skidT>.15);
     skidMark(sg<0?0:1,wx,B.y+.06,-wz,0,0,marks && G.speed>2,clamp(G.skidT,.3,1));
   }
@@ -5200,7 +5268,7 @@ function buildOWScene(){
   W3.envRT=pm.fromScene(envScene,.02); S.environment=W3.envRT.texture; pm.dispose();
   S.add(new THREE.HemisphereLight(E.hemi[0],E.hemi[1],E.hemi[2]));
   const sun=new THREE.DirectionalLight(E.sunC,E.sunI); sun.castShadow=true;
-  const sm=COARSE?1024:4096; sun.shadow.mapSize.set(sm,sm);
+  const sm=gfxShadow(); sun.shadow.mapSize.set(sm,sm); window.__noProbe=GFX==="low"; if(typeof POST!=="undefined") POST.on=GFX!=="low"||!COARSE&&GFX==="auto";
   const sc=COARSE?30:66; Object.assign(sun.shadow.camera,{left:-sc,right:sc,top:sc,bottom:-sc,near:1,far:500});
   sun.shadow.bias=-.0004; sun.shadow.normalBias=.03; S.add(sun); S.add(sun.target); W3.sun=sun; W3.sunDir=new THREE.Vector3(...E.sun).normalize();
   W3.H=owH;
@@ -6190,11 +6258,18 @@ bindTouch($("tB"),"dn");
 /* steering on a phone: put the thumb down anywhere on the left of the screen and slide sideways; the stick
    appears under the thumb (no aiming for a small circle while driving). Or tilt the phone, like a wheel. */
 key.jx=null;
-let STEER_TILT=false; try{ STEER_TILT=localStorage.getItem("apex_tilt")==="1"; }catch(e){}
+let STEER_TILT=false, STEER_MODE="stick", STEER_SENS=1;
+try{ STEER_MODE=localStorage.getItem("apex_steer")||(localStorage.getItem("apex_tilt")==="1"?"tilt":"stick"); STEER_SENS=+localStorage.getItem("apex_sens")||1; }catch(e){}
+STEER_TILT=STEER_MODE==="tilt";
 const STEER={stick:null, tilt:null, tilt0:null, sm:0};
-function steerOut(){ key.jx = STEER.stick!==null ? STEER.stick : (STEER_TILT && STEER.tilt!==null ? STEER.tilt : null); }
+/* what the phone asks for, smoothed a touch (a thumb trembles, a sensor shakes) and with a gentle centre at speed:
+   small corrections are small, the full movement still gives full lock */
+function steerOut(){ let v = STEER.stick!==null ? STEER.stick : (STEER_TILT && STEER.tilt!==null ? STEER.tilt : null);
+  key.jx=v; }
 (function(){ const zone=$("tZ"), base=$("tJ"), knob=$("tJk"); let id=null, cx=0, cy=0;
-  const R=()=>Math.max(46,Math.min(80,innerWidth*.085));          // a thumb's comfortable slide: full lock at ~2 cm
+  const R=()=>Math.max(46,Math.min(80,innerWidth*.085))/STEER_SENS;   // a thumb's comfortable slide: full lock at ~2 cm (sensitivity scales it)
+  const zr=()=>zone.getBoundingClientRect();
+  const btn=x=>{ const r=zr(), left=x<r.left+r.width*.5; STEER.stick=left?-1:1; $("tL").classList.toggle("on",left); $("tR").classList.toggle("on",!left); steerOut(); };
   const place=(x,y)=>{ const r=base.getBoundingClientRect(), w=r.width;
     base.style.left=(x-w/2)+"px"; base.style.top=(y-w/2)+"px"; base.style.bottom="auto"; };
   const home=()=>{ base.style.left=""; base.style.top=""; base.style.bottom=""; };
@@ -6202,16 +6277,16 @@ function steerOut(){ key.jx = STEER.stick!==null ? STEER.stick : (STEER_TILT && 
     knob.style.transform=`translate(${ax*w*.32}px,0)`;
     const d=Math.abs(ax)<.04?0:(Math.abs(ax)-.04)/.96;
     STEER.stick=Math.sign(ax)*Math.pow(d,1.12); steerOut(); };
-  const start=(x,y)=>{ cx=x; cy=y; place(x,y); move(x,y); audioInit(); };
-  const end=()=>{ id=null; STEER.stick=null; steerOut(); knob.style.transform=""; home(); };
+  const start=(x,y)=>{ audioInit(); if(STEER_MODE==="buttons"){ btn(x); return; } cx=x; cy=y; place(x,y); move(x,y); };
+  const end=()=>{ id=null; STEER.stick=null; steerOut(); knob.style.transform=""; home(); $("tL").classList.remove("on"); $("tR").classList.remove("on"); };
   if(HAS_PTR){
     zone.addEventListener("pointerdown",e=>{ e.preventDefault(); if(id!==null) return; id=e.pointerId; try{ zone.setPointerCapture(id); }catch(_){} start(e.clientX,e.clientY); });
-    zone.addEventListener("pointermove",e=>{ if(e.pointerId===id) move(e.clientX,e.clientY); });
+    zone.addEventListener("pointermove",e=>{ if(e.pointerId===id){ if(STEER_MODE==="buttons") btn(e.clientX); else move(e.clientX,e.clientY); } });
     zone.addEventListener("pointerup",e=>{ if(e.pointerId===id) end(); });
     zone.addEventListener("pointercancel",e=>{ if(e.pointerId===id) end(); });
   } else {
     zone.addEventListener("touchstart",e=>{ e.preventDefault(); if(id!==null) return; const t=e.changedTouches[0]; id=t.identifier; start(t.clientX,t.clientY); },{passive:false});
-    zone.addEventListener("touchmove",e=>{ e.preventDefault(); for(const t of e.changedTouches) if(t.identifier===id) move(t.clientX,t.clientY); },{passive:false});
+    zone.addEventListener("touchmove",e=>{ e.preventDefault(); for(const t of e.changedTouches) if(t.identifier===id){ if(STEER_MODE==="buttons") btn(t.clientX); else move(t.clientX,t.clientY); } },{passive:false});
     const te=e=>{ for(const t of e.changedTouches) if(t.identifier===id) end(); }; zone.addEventListener("touchend",te); zone.addEventListener("touchcancel",te);
   }
   addEventListener("blur",end);
@@ -6228,21 +6303,25 @@ addEventListener("deviceorientation",e=>{
   if(G.mode!=="race" && G.mode!=="ow"){ STEER.tilt0=null; return; }      // the neutral is wherever you hold it when driving starts again
   if(STEER.tilt0===null) STEER.tilt0=v;
   let d=v-STEER.tilt0; if(d>180) d-=360; if(d<-180) d+=360;
-  const a=clamp(d/24,-1,1), dz=Math.abs(a)<.05?0:(Math.abs(a)-.05)/.95;
+  const a=clamp(d/(24/STEER_SENS),-1,1), dz=Math.abs(a)<.05?0:(Math.abs(a)-.05)/.95;
   STEER.sm+=(Math.sign(a)*Math.pow(dz,1.1)-STEER.sm)*.5;             // a little smoothing against sensor shake
   STEER.tilt=STEER.sm; steerOut();
 });
 function tiltCalibrate(){ STEER.tilt0=null; STEER.sm=0; STEER.tilt=null; steerOut(); }
-async function setTilt(on){
-  if(on && typeof DeviceOrientationEvent!=="undefined" && typeof DeviceOrientationEvent.requestPermission==="function"){
-    try{ if(await DeviceOrientationEvent.requestPermission()!=="granted") on=false; }catch(e){ on=false; }    // iPhone asks once
+async function setSteerMode(m){
+  if(m==="tilt" && typeof DeviceOrientationEvent!=="undefined" && typeof DeviceOrientationEvent.requestPermission==="function"){
+    try{ if(await DeviceOrientationEvent.requestPermission()!=="granted") m="stick"; }catch(e){ m="stick"; }    // iPhone asks once
   }
-  STEER_TILT=on; try{ localStorage.setItem("apex_tilt",on?"1":"0"); }catch(e){}
+  STEER_MODE=m; STEER_TILT=m==="tilt"; try{ localStorage.setItem("apex_steer",m); }catch(e){}
   tiltCalibrate(); refreshSteerBtn();
 }
-function refreshSteerBtn(){ const t=T(STEER_TILT?"Direcție: înclinare telefon":"Direcție: joystick");
+function setTilt(on){ return setSteerMode(on?"tilt":"stick"); }
+function setSens(v){ STEER_SENS=clamp(+v||1,.5,2); try{ localStorage.setItem("apex_sens",String(STEER_SENS)); }catch(e){} refreshSteerBtn(); }
+function refreshSteerBtn(){ const t=T(STEER_MODE==="tilt"?"Direcție: înclinare telefon":STEER_MODE==="buttons"?"Direcție: butoane":"Direcție: joystick");
   for(const id of ["steerBtn","steerBtn2"]){ const b=$(id); if(b) b.textContent=t; }
-  const tc=$("touch"); if(tc) tc.classList.toggle("tilt",STEER_TILT); }
+  for(const i of document.querySelectorAll(".sensIn")) i.value=STEER_SENS;
+  for(const sp of document.querySelectorAll(".sensV")) sp.textContent=STEER_SENS.toFixed(1)+"×";
+  const tc=$("touch"); if(tc){ tc.classList.toggle("tilt",STEER_MODE==="tilt"); tc.classList.toggle("btns",STEER_MODE==="buttons"); } }
 bindTouch($("tG"),"up"); bindTouch($("tH"),"hb");
 
 // the release is tracked per finger at window level, so lifting off the button
@@ -6253,6 +6332,7 @@ function winTouchEnd(e){
   const c=e.changedTouches||[];
   for(let i=0;i<c.length;i++) releaseId("t"+c[i].identifier);
 }
+
 addEventListener("touchend",winTouchEnd,{passive:true});
 addEventListener("touchcancel",winTouchEnd,{passive:true});
 addEventListener("blur",releaseAll);
@@ -6626,7 +6706,7 @@ function drawMiniMap(){
 let last=performance.now();
 const PERF={t:0,n:0,step:0};
 function adapt(dt){
-  if(G.mode!=="race"||!G.started||!W3.renderer){ PERF.t=0; PERF.n=0; return; }
+  if(G.mode!=="race"||!G.started||!W3.renderer||GFX!=="auto"){ PERF.t=0; PERF.n=0; return; }      // a fixed quality is left alone
   PERF.t+=dt; PERF.n++;
   if(PERF.t<3) return;
   const avg=PERF.t/PERF.n; PERF.t=0; PERF.n=0;
@@ -6815,7 +6895,10 @@ function refreshAutoGas(){
 }
 $("autoGasBtn").onclick=()=>{ AUTOGAS=!AUTOGAS; refreshAutoGas(); };
 $("autoGasBtn2").onclick=()=>{ AUTOGAS=!AUTOGAS; refreshAutoGas(); };
-for(const id of ["steerBtn","steerBtn2"]) if($(id)) $(id).onclick=()=>setTilt(!STEER_TILT);
+for(const id of ["steerBtn","steerBtn2"]) if($(id)) $(id).onclick=()=>setSteerMode(STEER_MODE==="stick"?"buttons":STEER_MODE==="buttons"?"tilt":"stick");
+for(const i of document.querySelectorAll(".sensIn")) i.oninput=()=>setSens(i.value);
+for(const id of ["gfxBtn","gfxBtn2"]) if($(id)) $(id).onclick=()=>setGfx({auto:"low",low:"med",med:"high",high:"auto"}[GFX]||"auto");
+refreshGfxBtn();
 refreshSteerBtn();
 $("lvlBtn2").onclick=()=>setLevel(((G.level==null?2:G.level)+1)%4);
 refreshLevelUI();
