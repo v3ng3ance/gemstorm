@@ -11633,7 +11633,18 @@ function glbInstance(type,color){
     if(k.vertexColors) k.vertexColors=false;
     if(k.specularColor) k.specularColor.setHex(0xffffff); if(k.sheenColor) k.sheenColor.setHex(0);
     k.needsUpdate=true; }   // the game's paint replaces the model's
-  return {wrap:wrap, lamps:lamps.map(mine), scale:s, paints:new Set(paints.flatMap(m=>[m,own.get(m)]).filter(Boolean)), pset:pset};
+  // a tail lamp named on its node ("TailLightL"), its meshes called "Object_97": that mesh gets its own copies of
+  // its materials (the lamp texture is often shared with the headlamps) and they light up with the brakes
+  const tailM=[]; const TAILN=/tail.?(light|lamp)|rear.?(light|lamp)|stop.?(light|lamp)|brake.?(light|lamp)|feux.?ar|stopuri/i;
+  wrap.traverse(o=>{ if(!o.isMesh||glbInWheel(o)) return; let ch=""; for(let p=o;p&&p!==wrap;p=p.parent) ch+=" "+(p.name||""); if(!TAILN.test(ch)) return;
+    const nm=[].concat(o.material).map(m=>{ if(!m||!m.emissive) return m; if(/glass|clear/i.test(m.name||"") && !(m.color&&m.color.r>.5&&m.color.g<.3)) return m;   // clear outer glass stays clear
+      if(!m.map && m.color && m.color.r+m.color.g+m.color.b<.15 && !/plastic|black/i.test(m.name||"")===false) return m;   // the black housing does not glow
+      const hs={}; if(m.color) m.color.getHSL(hs);
+      const lampish=/light|lamp|lens|glass|led/i.test(m.name||"") || ((hs.h<.05||hs.h>.93)&&hs.s>.4);   // the lamp's own parts, not body panels that share the node
+      if(!lampish) return m;
+      const k=m.clone(); tailM.push(k); return k; });
+    o.material=Array.isArray(o.material)?nm:nm[0]; });
+  return {wrap:wrap, lamps:lamps.map(mine).concat(tailM), scale:s, paints:new Set(paints.flatMap(m=>[m,own.get(m)]).filter(Boolean)), pset:pset};
 }
 /* the vertices of a mesh drawn with given materials, in the car's own space (a lamp is often one material
    inside a bigger mesh, or one mesh with both lamps in it: its box alone says little) */
@@ -11695,9 +11706,12 @@ function glbGlow(car,wrap,hasLamps){
         // where most of the lens is: the median, not the middle of its box (a red reflector low on the bumper, drawn
         // with the same material, stretched the box down and the glow sat under the lamp)
         const med=k=>{ const a=pts.map(p=>p[k]).sort((x,y)=>x-y), i0=Math.floor(a.length*.2), i1=Math.max(i0+1,Math.ceil(a.length*.8)); let t=0; for(let i=i0;i<i1;i++) t+=a[i]; return t/(i1-i0); };   // a trimmed mean: corners of a box are all at its two ends
+        // only the part of the lens that faces backwards: wrap-around lamps run onto the wings, and their middle
+        // there put the glow out on the corner of the car
+        { const zm=Math.max(...pts.map(p=>p.z)), back=pts.filter(p=>p.z>zm-S.z*.03); if(back.length>2) pts=back; }
         const my=med("y"), mx=med("x"), near=pts.filter(p=>Math.abs(p.y-my)<S.y*.08);
         const b=new THREE.Box3().setFromPoints(near.length>2?near:pts);
-        hit=new THREE.Vector3(sx>0?lerp(mx,b.max.x,.3):lerp(mx,b.min.x,.3), my, b.max.z); } }
+        hit=new THREE.Vector3(mx, my, b.max.z); } }
     // otherwise the tail's profile, read from behind at many heights (glass ignored): the lamps sit near the top of
     // the upright back panel, just under where the boot lid or the rear window starts to lean forward
     if(!hit){ const xs=all.min.x+S.x*(sx<0?.2:.8), prof=[];
@@ -11769,8 +11783,10 @@ function glbWheels(car,wrap){
         // a lamp lights in its own pattern and goes red: the glow follows the lens texture, and a white lens
         // (the red often lives in a separate cover) is tinted so the light does not come out white-orange
         if(!m.userData.lamp0){ m.userData.lamp0=m.color.clone(); if(m.map && !m.emissiveMap) m.emissiveMap=m.map; m.needsUpdate=true; }
-        m.emissive.setHex(brake?0xff0800:hexNow); m.emissiveIntensity=brake?intNow*.42:intNow;      // strong red saturates to orange-white under the tone mapping
-        if(brake) m.color.copy(m.userData.lamp0).multiply(new THREE.Color(1,.18,.14)); else m.color.copy(m.userData.lamp0); } }
+        m.emissive.setHex(brake?0xff0000:hexNow); m.emissiveIntensity=brake?intNow*(m.transparent?.3:.5):intNow;      // strong red saturates to orange-white under the tone mapping
+        if(brake) m.color.copy(m.userData.lamp0).multiply(new THREE.Color(1,.18,.14)); else m.color.copy(m.userData.lamp0);
+        // a thin red cover (a quarter opaque) shows its light only when it is let through
+        if(m.transparent){ if(m.userData.op0===undefined) m.userData.op0=m.opacity; m.opacity=brake?Math.max(m.userData.op0,.85):m.userData.op0; } } }
       for(const g of glow){ const k=g.userData.soft?.6:1; g.visible=brake||night; g.material.opacity=(brake?1:.35)*k; g.scale.setScalar((brake?1:.75)*(g.userData.soft?.8:1)); } };
     car.lights={emissive:{setHex:h=>{ if(h!==hexNow){ hexNow=h; apply(); } }},
       set emissiveIntensity(v){ if(v!==intNow){ intNow=v; apply(); } }, get emissiveIntensity(){ return intNow; }};
@@ -11922,7 +11938,7 @@ function glbMarkWheels(scene,swap){
     if(bb.min.y-all.min.y<H*.04 && z.y>H*.3 && z.y<H*.62 && Math.abs(along-z.y)<z.y*.25 && across<Wc*.22 && along<Lc*.25) o.userData.wheelish=true; });
 }
 function glbFindPaint(scene){
-  const NOT=/glass|window|windshield|tyre|tire|wheel|rim|chrom|silver|metal_?trim|interior|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|under|chassis|exhaust|mirror_?glass|logo|badge|carbon/i;
+  const NOT=/glass|window|windshield|tyre|tire|wheel|rim|chrom|silver|metal_?trim|interior|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|underbody|exhaust|mirror_?glass|logo|badge|carbon/i;
   const area=new Map(), rest=new Set(), painty=new Set(), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
   scene.updateMatrixWorld(true);
   scene.traverse(o=>{ if(!o.isMesh||!o.geometry) return; const mats=[].concat(o.material), g=o.geometry, P=g.attributes.position, I=g.index;
@@ -11935,7 +11951,8 @@ function glbFindPaint(scene){
     for(const gr of groups){ const m=Array.isArray(o.material)?mats[gr.materialIndex||0]:o.material; if(!m||!m.color) continue;
       const hsl={}; m.color.getHSL(hsl);
       if(GLB_PAINT.test(chain)) painty.add(m);
-      const out=inside || NOT.test((m.name||"")+" "+chain) || (m.transparent&&m.opacity<.9) || (hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75));   // matt black plastic and rubber (black paint is glossy, it stays in)
+      const near=(o.name||"")+" "+(o.parent&&o.parent!==scene?o.parent.name||"":"");   // the mesh and its own node only: a whole car often sits under a node called "Chassis"
+      const out=inside || NOT.test((m.name||"")+" "+near) || (m.transparent&&m.opacity<.9) || (hsl.l<.05 && !m.map && (m.roughness===undefined||m.roughness>.75));   // matt black plastic and rubber (black paint is glossy, it stays in)
       if(out) rest.add(m);
       let s=0; for(let k=gr.start;k<gr.start+gr.count-2;k+=3){ const i0=I?I.getX(k):k, i1=I?I.getX(k+1):k+1, i2=I?I.getX(k+2):k+2;
         a.fromBufferAttribute(P,i0).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P,i1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(P,i2).applyMatrix4(o.matrixWorld);
