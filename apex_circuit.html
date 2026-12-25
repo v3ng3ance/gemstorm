@@ -11835,7 +11835,7 @@ async function glbOnFile(){
   if(f.size>80*1048576){ glbStatus(T_("Fișierul e prea mare (peste 80 MB).")); return; }
   glbStatus(T_("Se încarcă modelul…"));
   try{ const buf=await f.arrayBuffer(); const scene=await glbParse(buf);
-    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,scale:1};
+    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,flipFix:true,scale:1};
     await glbPut(type,rec); GLB.meta[type]=rec; glbCacheScene(type,scene);
     W3.menuCar=null; glbList(); glbStatus(T_("Model încărcat. Dacă merge cu spatele, apasă „Întoarce (față/spate)”."));
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
@@ -11878,6 +11878,7 @@ function glbCacheScene(type,scene){
   // (rotation of +90 maps +x to -z, so a sideways model facing +x needs no extra half turn)
   // nothing named: the roof tells. On a front-engined car (nearly all of them) the roof sits behind the middle,
   // the long bonnet ahead of it
+  const votes0=votes;
   if(votes===0){ const bb=new THREE.Box3().setFromObject(scene), ctr=bb.getCenter(new THREE.Vector3()), H=bb.max.y-bb.min.y, top=bb.max.y-H*.12;
     let sum=0, n=0; const w=new THREE.Vector3();
     scene.traverse(o=>{ if(!o.isMesh||!o.geometry||!o.geometry.attributes.position) return; const P=o.geometry.attributes.position, st=Math.max(1,Math.floor(P.count/3000));
@@ -11886,6 +11887,12 @@ function glbCacheScene(type,scene){
     if(n>20 && Math.abs(sum/n)>L*.02) votes=sum/n<0?1:-1; }        // roof towards minus: the front is plus
   const facesPlus = votes!==0 ? votes>0 : true;
   const flip = swap ? !facesPlus : facesPlus;
+  // a model saved before the roof rule: if you had turned it round by hand to undo the old guess and the new
+  // rule now guesses differently, your turn is undone too, so the car stays the way you set it
+  const rec=GLB.meta[type];
+  if(rec && !rec.flipFix){ const fp0=votes0!==0?votes0>0:true, flipOld=swap?!fp0:fp0, base=rec.rotBase===undefined?2:rec.rotBase;
+    if(flipOld!==flip && ((rec.rot||0)-base+4)%4===2) rec.rot=((rec.rot||0)+2)%4;
+    rec.flipFix=true; try{ glbPut(type,rec); }catch(e){} }
   glbMarkWheels(scene,swap);
   GLB.cache[type]={scene:scene, swap:swap, flip:flip, paint:glbFindPaint(scene)};
 }
