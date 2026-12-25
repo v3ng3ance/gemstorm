@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-G · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-H · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -6483,7 +6483,7 @@ function owRoads(){
 function owBuildings(){ return []; }
 function owRoadEnds(){ return []; }
 function owNatural(){ return 0; }
-function owH(x,z){ return (CJ.ready && cjLU(x,z)===6)?-2.6:0; }
+function owH(x,z){ if(!(CJ.ready && cjLU(x,z)===6)) return 0; const q=onrCore(x,z,14); return (q&&q.dist<q.hw+1)?0:-2.6; }   // water, except under the bridges
 function cityElev(){ return 0; }
 function buildOWData(){
   if(OW.ready) return;
@@ -6545,8 +6545,6 @@ function cjBldNear(x,z,out){ const gx=Math.floor(x/40), gz=Math.floor(z/40); for
 /* ---------- ground ---------- */
 function cjPaved(l){ return l===1||l===2||l===8; }
 function owSurfY(x,z,hy){
-  const q=onrCore(x,z,14,hy);
-  if(q && q.dist<q.hw+.2) return q.y+.05;
   return owH(x,z);
 }
 function owGround(B){
@@ -6860,9 +6858,10 @@ function cjScenery(t,grp){
     const q=onrCore(x,z,14); if(q&&q.dist<q.hw+2.5) continue;
     CJSEEN.clear(); cjBldNear(x,z,CJSEEN); let inB=false; for(const b of CJSEEN) if(x>b.x0-1.5&&x<b.x1+1.5&&z>b.z0-1.5&&z<b.z1+1.5&&cjInPoly(b,x,z)){ inB=true; break; } if(inB) continue;
     const pine=l===4&&R()<.35, o={kind:pine?"pine":"tree",x:x,z:z,y:0,rot:R()*6.3,sc:.8+R()*.6,r:.45,hit:true,v:R()}; trees.push(o); objs.push(o); }
-  for(const [ri,i0,i1] of t.runs){ const r=OW.roads[ri]; if(r.cls>2) continue; const T=r.T;
-    for(let i=i0;i<=i1;i++){ if((i*STEP)%40>=STEP) continue; if(i*STEP<12||(T.n-1-i)*STEP<12) continue;
-      for(const sg of [-1,1]){ const h=T.hd[i], d=sg*(r.hw+(r.sw?2.4:1.2)), x=T.x[i]+Math.cos(h)*d, z=T.z[i]-Math.sin(h)*d;
+  for(const [ri,i0,i1] of t.runs){ const r=OW.roads[ri]; if(r.cls>1||!r.sw&&r.cls>0) continue; const T=r.T;
+    for(let i=i0;i<=i1;i++){ if((i*STEP)%55>=STEP) continue; if(i*STEP<15||(T.n-1-i)*STEP<15) continue;
+      for(const sg of [((i*STEP/55|0)%2)?1:-1]){      // one lamp every 55 m, sides taking turns
+        const h=T.hd[i], d=sg*(r.hw+(r.sw?2.4:1.2)), x=T.x[i]+Math.cos(h)*d, z=T.z[i]-Math.sin(h)*d;
         const qq=onrCore(x,z,20); if(qq && qq.dist<qq.hw+.8) continue;          // another road runs here (a dual carriageway, a slip road)
         const o={kind:"lamp",x:x,z:z,y:r.sw?.16:0,h:h,d:d,rot:0,sc:1,r:.25,hit:true,knock:true,v:R()}; lamps.push(o); objs.push(o); } } }
   const fm=CJM.props, mx=x0+CJ_TILE/2, mz=z0+CJ_TILE/2;
