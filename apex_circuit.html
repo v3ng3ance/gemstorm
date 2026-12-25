@@ -11939,8 +11939,32 @@ function glbGlow(car,wrap,hasLamps){
 }
 /* the model's wheels, by name: each gets a pivot at its centre so it can roll and steer */
 function glbWheels(car,wrap){
-  const found=[]; wrap.traverse(o=>{ if(GLB_WHEEL.test(o.name||"") && !found.some(f=>{ let p=o.parent; while(p){ if(p===f) return true; p=p.parent; } return false; })) found.push(o); });
-  const out=[]; car.root.updateMatrixWorld(true);
+  // a node only counts as one wheel if it has the shape of one: round seen from the side, narrow across. A node
+  // holding a pair (both front wheels) or a long trim strip got one pivot in the middle of the car and spun around
+  // it, so parts of it orbited over the roof; then its children are looked at instead
+  car.root.updateMatrixWorld(true);
+  const inv=new THREE.Matrix4().copy(car.root.matrixWorld).invert();
+  const shape=o=>{ const bb=new THREE.Box3().setFromObject(o).applyMatrix4(inv), z=bb.getSize(new THREE.Vector3());
+    return z.y>=.25 && z.y<=1.4 && Math.abs(z.z-z.y)<z.y*.4 && z.x<z.y*.95; };
+  // a node holding the wheels of one axle (round from the side, as wide as the car): cut it in a left and a right
+  // wheel, each with its own pivot, so both roll and the front ones steer
+  const axle=o=>{ const bb=new THREE.Box3().setFromObject(o).applyMatrix4(inv), z=bb.getSize(new THREE.Vector3());
+    return z.y>=.25 && z.y<=1.4 && Math.abs(z.z-z.y)<z.y*.4 && z.x>=z.y*.95 && z.x<4 && bb.min.x<-.2 && bb.max.x>.2; };
+  const halves=o=>{ const gs=[new THREE.Group(),new THREE.Group()]; gs[0].name=(o.name||"wheel")+"_L"; gs[1].name=(o.name||"wheel")+"_R";
+    const par=o.parent; for(const g of gs){ par.add(g); }
+    const ms=[]; o.traverse(m=>{ if(m.isMesh) ms.push(m); });
+    for(const m of ms){ m.updateMatrixWorld(true); const toR=new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld);
+      const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry, P=g.attributes.position, v=new THREE.Vector3(), sides=[[],[]];
+      for(let t=0;t+2<P.count;t+=3){ let x=0; for(let k=0;k<3;k++) x+=v.fromBufferAttribute(P,t+k).applyMatrix4(toR).x; sides[x<0?0:1].push(t); }
+      sides.forEach((ids,si)=>{ if(!ids.length) return; const ng=new THREE.BufferGeometry();
+        for(const name in g.attributes){ const A=g.attributes[name], isz=A.itemSize, arr=new A.array.constructor(ids.length*3*isz); let q=0;
+          for(const t of ids) for(let k=0;k<3;k++) for(let c=0;c<isz;c++) arr[q++]=A.array[(t+k)*isz+c];
+          ng.setAttribute(name,new THREE.BufferAttribute(arr,isz,A.normalized)); }
+        const nm=new THREE.Mesh(ng,m.material); nm.name=m.name; nm.castShadow=m.castShadow; nm.receiveShadow=m.receiveShadow;
+        m.matrixWorld.decompose(nm.position,nm.quaternion,nm.scale); gs[si].attach(nm); }); }
+    par.remove(o); return gs.filter(g=>g.children.length); };
+  const found=[]; (function walk(o){ if(o!==wrap && GLB_WHEEL.test(o.name||"")){ if(shape(o)){ found.push(o); return; } if(axle(o)){ for(const h of halves(o)) found.push(h); return; } } for(const c of o.children.slice()) walk(c); })(wrap);
+  const out=[];
   for(const o of found){ const bb=new THREE.Box3().setFromObject(o), sz=bb.getSize(new THREE.Vector3()); if(sz.y<.25||sz.y>1.4) continue;
     const c=bb.getCenter(new THREE.Vector3()); const pivot=new THREE.Group(), spin=new THREE.Group(); pivot.add(spin);
     car.root.add(pivot); pivot.position.copy(car.root.worldToLocal(c.clone())); pivot.updateMatrixWorld(true);
