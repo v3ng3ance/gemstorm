@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-V · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-W · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -5852,8 +5852,8 @@ function lowCarGeo(type){
   for(const a of M.wh) for(const sg of [-1,1]){ const c=new THREE.CylinderGeometry(a[2],a[2],a[3]*2,12); c.rotateZ(Math.PI/2); c.translate(sg*a[1],a[2],-a[0]); parts.push(colorGeo(c,0x161618,0)); }
   return (LOWCAR[type]=mergeGeos(parts));
 }
-function trafficModelsChanged(){ if(W3.scene && OWS.traffic && OWS.traffic.length && W3.trafficMeshes) buildTrafficMeshes();
-  if(typeof OW!=="undefined" && OW.tiles && W3.scene && typeof cjDropTile==="function" && G.ow){ for(const t of OW.tiles.values()) if(t.built && !t.hasParkedGlb) cjDropTile(t); } }   // rebuilt with the models parked along the streets
+function trafficModelsChanged(trafficOnly){ if(W3.scene && OWS.traffic && OWS.traffic.length && W3.trafficMeshes) buildTrafficMeshes();
+  if(!trafficOnly && typeof OW!=="undefined" && OW.tiles && W3.scene && typeof cjDropTile==="function" && G.ow){ for(const t of OW.tiles.values()) if(t.built && !t.hasParkedGlb) cjDropTile(t); } }   // rebuilt with the models parked along the streets
 function buildTrafficMeshes(){
   if(!W3.scene) return;
   if(W3.trafficMeshes) W3.trafficMeshes.forEach(m=>W3.scene.remove(m));
@@ -5862,15 +5862,13 @@ function buildTrafficMeshes(){
     // the everyday cars as real models when they are loaded (Logan, Sandero, Focus, Superb, your Symbol)
     const GT=typeof trafficGlbTypes==="function"?trafficGlbTypes():[];
     if(GT.length && (t.police || ["sedan","hatch","wagon","suv","coupe","taxi"].includes(type))){
-      const PG=GT.filter(g=>/logan|superb|focus/.test(g)), gt=t.police&&PG.length?PG[i%PG.length]:GT[(i*7+3)%GT.length], G2=trafficGlbGeo(gt);
-      if(G2){ const grp=new THREE.Group();
-        if(G2.paint){ const pm=new THREE.Mesh(G2.paint,new THREE.MeshStandardMaterial({color:new THREE.Color(t.police?"#f4f4f4":(t.color||"#f4f4f4")),metalness:.5,roughness:.32})); pm.castShadow=true; grp.add(pm); }
-        if(G2.rest){ if(!W3.tRestMat) W3.tRestMat=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.3,roughness:.5}); const rm=new THREE.Mesh(G2.rest,W3.tRestMat); rm.castShadow=true; grp.add(rm); }
-        if(t.police){ G2.paint&&G2.paint.computeBoundingBox(); const top=G2.paint&&G2.paint.boundingBox?G2.paint.boundingBox.max.y:1.45;
-          const bar=new THREE.Group(); bar.position.set(0,top+.06,0.1);
+      const PG=GT.filter(g=>/logan|superb/.test(g)), gt=t.police&&PG.length?PG[i%PG.length]:GT[(i*7+3)%GT.length], parts=trafficGlbParts(gt);
+      if(parts&&parts.length){ const grp=new THREE.Group(), col=new THREE.Color(t.police?"#f4f4f4":(t.color||"#f4f4f4"));
+        let top=1.4; for(const q of parts){ const mat=q.paint?q.mat.clone():q.mat; if(q.paint) mat.color.copy(col); const m=new THREE.Mesh(q.geo,mat); m.castShadow=true; grp.add(m);
+          if(q.paint){ q.geo.computeBoundingBox&&(q.geo.boundingBox||q.geo.computeBoundingBox()); if(q.geo.boundingBox) top=Math.max(1,q.geo.boundingBox.max.y); } }
+        if(t.police){ const bar=new THREE.Group(); bar.position.set(0,top+.06,0.1);
           const red=new THREE.Mesh(new THREE.BoxGeometry(.5,.12,.22),new THREE.MeshBasicMaterial({color:0xff2020})), blue=new THREE.Mesh(new THREE.BoxGeometry(.5,.12,.22),new THREE.MeshBasicMaterial({color:0x2040ff}));
           red.position.x=-.3; blue.position.x=.3; bar.add(red,blue); grp.add(bar); t.bar=[red,blue]; }
-        grp.userData.gt=gt; grp.userData.col=t.police?"#f4f4f4":(t.color||"#f4f4f4"); grp.userData.lo=grp.children.filter(c=>c.isMesh);
         t.glb=gt; W3.scene.add(grp); return grp; } }
     const m=new THREE.Mesh(lowCarGeo(type),new THREE.MeshStandardMaterial({vertexColors:true,color:new THREE.Color(t.color||"#f4f4f4"),metalness:.4,roughness:.38}));
     m.castShadow=true;
@@ -5946,14 +5944,11 @@ function renderOW(dt){
   if(!W3.ok||!W3.scene) return;
   // traffic and police
   if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m) return;
-    m.visible=!t.hidden; m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
+    m.visible=!t.hidden && (!G.P || Math.abs(t.x-G.P.x)+Math.abs(t.z-G.P.z)<340); m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
     if(t.ry===undefined||t.ry!==t.ry||Math.hypot(t.x-(t.px||t.x),t.z-(t.pz||t.z))>4) t.ry=t.yaw;              // smooth heading (snap after a respawn)
     let dy=t.yaw-t.ry; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; t.ry+=dy*Math.min(1,dt*12); t.px=t.x; t.pz=t.z;
     m.rotation.set(0,-t.ry,0);
     // close to you the car is the full textured model; further away the light merged one
-    { const ud=m.userData; if(ud&&ud.gt&&G.P){ const near=m.visible && Math.hypot(t.x-G.P.x,t.z-G.P.z)<55;
-        if(near && !ud.hi && (W3.hiBudget=(W3.hiBudget||0)-1)>=0){ const car=makeCar(ud.gt,ud.col); ud.hi=car.root; if(car.blob) car.blob.visible=false; m.add(car.root); }
-        if(ud.hi){ ud.hi.visible=near; for(const c of ud.lo) c.visible=!near; } } }
     if(t.bar){ const on=OWS.heat>0 && t.mode==="chase"; const ph=(W3.clock*6|0)%2;
       t.bar[0].visible=!on||ph===0; t.bar[1].visible=!on||ph===1; } });
   // markers pulse; hidden during events
@@ -6847,10 +6842,10 @@ function cjNextRoad(t){
 }
 function updateTraffic(dt0){
   const B=G.P; OWS.tfN=(OWS.tfN||0)+1; let dt=dt0;
-  if(!OWS.trafInit){ OWS.trafInit=1; for(const t of OWS.traffic) if(!t.police) trafficRespawn(t,25,340); else { if(!trafficRespawn(t,60,300)) t.hidden=false; t.lane=0; t.turn=null; } }
+  if(!OWS.trafInit){ OWS.trafInit=1; for(const t of OWS.traffic) if(!t.police) trafficRespawn(t,30,300); else { if(!trafficRespawn(t,60,300)) t.hidden=false; t.lane=0; t.turn=null; } }
   let budget=3;
   for(const t of OWS.traffic){ if(budget<=0) break; if(t.mode==="chase"||t.hidden) continue;
-    if(!t.r || Math.hypot(t.x-B.x,t.z-B.z)>420){ if(trafficRespawn(t,150,380)) budget--; } }
+    if(!t.r || Math.hypot(t.x-B.x,t.z-B.z)>380){ if(trafficRespawn(t,120,300)) budget--; } }
   let ti=0;
   for(const t of OWS.traffic){
     ti++;
@@ -7235,9 +7230,8 @@ function cjScenery(t,grp){
   const fm=CJM.props, mx=x0+CJ_TILE/2, mz=z0+CJ_TILE/2;
   for(const md in parked){ if(!CJM.car){ CJM.car=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.4,roughness:.4}); CJM.carP=new THREE.MeshStandardMaterial({metalness:.5,roughness:.32}); CJM.carR=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.3,roughness:.5}); }
     const pl=(o,ob,col)=>{ ob.position.set(o.x,0,-o.z); ob.rotation.set(0,-o.h,0); ob.scale.setScalar(1); col.set(o.col); };
-    if(md.startsWith("g:")){ const gt=md.slice(2), G2=trafficGlbGeo(gt); if(!G2) continue; t.hasParkedGlb=true;
-      const pk=[]; if(G2.paint) pk.push(cjInst("pg_p_"+gt,()=>G2.paint,CJM.carP,parked[md],mx,mz,pl));
-      if(G2.rest) pk.push(cjInst("pg_r_"+gt,()=>G2.rest,CJM.carR,parked[md],mx,mz,(o,ob,col)=>{ pl(o,ob,col); col.setRGB(1,1,1); }));
+    if(md.startsWith("g:")){ const gt=md.slice(2), parts=trafficGlbParts(gt); if(!parts||!parts.length) continue; t.hasParkedGlb=true;
+      const pk=[]; parts.forEach((q,qi)=>pk.push(cjInst("pg_"+gt+"_"+qi,()=>q.geo,q.mat,parked[md],mx,mz,q.paint?pl:(o,ob,col)=>{ pl(o,ob,col); col.setRGB(1,1,1); })));
       for(const m of pk){ grp.add(m); m.visible=false; (t.lod=t.lod||[]).push({hi:m,lo:null}); }      // shown on the streets near you only
     } else grp.add(cjInst("pb_"+md,()=>cjParkedGeo(md),CJM.car,parked[md],mx,mz,pl)); }
   if(lamps.length) grp.add(cjInst("lamp",()=>kindGeo("lamp",false),fm,lamps,mx,mz,(o,ob,col)=>{ ob.position.set(o.x,o.y,-o.z); ob.rotation.set(0,o.d>0?-o.h:Math.PI-o.h,0); ob.scale.setScalar(1); col.setRGB(1,1,1); }));
@@ -13882,16 +13876,18 @@ function glbPaintSet(c,k){
 }
 async function glbBoot(){
   glbBuildUI();
-  if(!window.indexedDB) return;
+  if(!window.indexedDB){ if(typeof bcLoadAll==="function") bcLoadAll(); return; }
   try{ const all=await glbAll();
+    // the traffic models first, alongside: they are small, and the city should not wait for your big race-car models
+    GLB.saved=GLB.saved||{}; for(const t in all) if(!all[t].data) GLB.saved[t]=all[t];
+    if(typeof bcLoadAll==="function"){ bcLoadAll(); try{ await Promise.race([BC.started,new Promise(r=>setTimeout(r,8000))]); }catch(e){} }     // the traffic models before your race-car models
     // the car you have selected first, the rest one at a time with a breath between them so the menu stays responsive
     const order=Object.keys(all).sort((x,y)=>((G.car&&G.car.type===y)?1:0)-((G.car&&G.car.type===x)?1:0));
     for(const type of order){ const rec=all[type]; if(!rec.data){ GLB.saved=GLB.saved||{}; GLB.saved[type]=rec; continue; }   // settings for a built-in model (its file comes from the site)
       if(!rec.paintSet||!rec.paintSet2||!rec.paintSet4||!rec.paintSet5||!rec.paintSet6||!rec.paintSet7){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; rec.paintSet3=true; rec.paintSet4=true; rec.paintSet5=true; rec.paintSet6=true; rec.paintSet7=true; rec.paintIdx=0; rec.paintName=null; glbPut(type,rec); } GLB.meta[type]=rec;
       try{ glbCacheScene(type,await glbParse(rec.data)); W3.menuCar=null; await new Promise(r=>setTimeout(r,0)); setTimeout(()=>glbWarm(type),50); }catch(e){ console.warn("model",type,e); } }
     if(Object.keys(GLB.cache).length) W3.menuCar=null;
-  }catch(e){ console.warn(e); }
-  if(typeof bcLoadAll==="function") bcLoadAll();
+  }catch(e){ console.warn(e); if(typeof bcLoadAll==="function") bcLoadAll(); }
 }
 /* ---------- your own cars: a model plus a name and its numbers, added to the car list ----------
    kept in this browser (the numbers in localStorage, the model with the others in IndexedDB) */
@@ -14050,14 +14046,22 @@ function bcMeta(d,size){ const saved=(GLB.saved&&GLB.saved[d.id])||{};
   const m=Object.assign({name:d.file+" ("+T_("inclus")+")",size:size,paintName:d.paint||null,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,paintSet6:true,flipFix:true,flipFix2:true,scale:1},saved,{builtin:true}); delete m.data; return m; }
 async function bcFetch(f){ const r=await fetch("apex_cars/"+f); if(!r.ok) throw new Error(f+" "+r.status); return r.arrayBuffer(); }
 /* at start: the traffic version of each model */
-async function bcLoadAll(){
+async function bcLoadAll(parkToo){
+  if(BC.started) return BC.started; let done; BC.started=new Promise(r=>done=r);
   for(const d of BC_LIST){ if(!d.file) continue;
     try{ const buf=await bcFetch("t_"+d.file), tt="t_"+d.id; CAR_MODELS[tt]=CAR_MODELS[d.id];
       GLB.meta[tt]=bcMeta(d,buf.byteLength); glbCacheScene(tt,await glbParse(buf)); BC.loaded[d.id]=true;
-      try{ const pb=await bcFetch("p_"+d.file), pt="p_"+d.id; CAR_MODELS[pt]=CAR_MODELS[d.id]; GLB.meta[pt]=bcMeta(d,pb.byteLength); glbCacheScene(pt,await glbParse(pb)); BC.park=true; }catch(e){}
-      if(typeof trafficModelsChanged==="function") trafficModelsChanged();
+
+      if(typeof trafficModelsChanged==="function") trafficModelsChanged(true);
       await new Promise(r=>setTimeout(r,0));
     }catch(e){ console.warn("built-in car",d.id,e); } }
+  done(); setTimeout(bcLoadParked,1500);
+}
+async function bcLoadParked(){
+  for(const d of BC_LIST){ if(!d.file) continue;
+    try{ const pb=await bcFetch("p_"+d.file), pt="p_"+d.id; CAR_MODELS[pt]=CAR_MODELS[d.id]; GLB.meta[pt]=bcMeta(d,pb.byteLength); glbCacheScene(pt,await glbParse(pb)); BC.park=true; await new Promise(r=>setTimeout(r,0)); }catch(e){}
+  }
+  if(typeof trafficModelsChanged==="function") trafficModelsChanged();
 }
 /* the light versions for parked cars (about a thousand triangles each) */
 function parkedGlbTypes(){ return BC_LIST.map(d=>"p_"+d.id).filter(t=>GLB.cache[t]); }
@@ -14089,6 +14093,35 @@ function trafficGlbGeo(type){
   const mk=(B,vc)=>{ if(!B.p.length) return null; const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(B.p,3)); g.setAttribute("normal",new THREE.Float32BufferAttribute(B.n,3));
     if(vc) g.setAttribute("color",new THREE.Float32BufferAttribute(B.c,3)); g.computeBoundingSphere(); g.__keep=true; return g; };
   return BC_TGEO[type]={paint:mk(A.paint,false), rest:mk(A.rest,true)};
+}
+
+/* the model merged per material, textures kept: a car on the street is a handful of draw calls (one per material)
+   instead of a hundred meshes, and it looks like the model, not a flat-coloured copy */
+const BC_MGEO={};
+function trafficGlbParts(type){
+  if(BC_MGEO[type]) return BC_MGEO[type];
+  if(!GLB.cache[type]) return null;
+  const KEY="#ff00fe", key=new THREE.Color(KEY), car=makeCar(type,KEY); car.root.updateMatrixWorld(true);
+  const inv=new THREE.Matrix4().copy(car.root.matrixWorld).invert(), mw=new THREE.Matrix4(), nm=new THREE.Matrix3(), v=new THREE.Vector3(), n=new THREE.Vector3();
+  const B=new Map();
+  car.root.traverse(o=>{ if(!o.isMesh||!o.geometry) return; for(let q=o;q;q=q.parent) if(q.visible===false) return;
+    const mats=[].concat(o.material); if(mats.every(m=>m&&m.blending===THREE.AdditiveBlending)) return;
+    const g=o.geometry, P=g.attributes.position, N=g.attributes.normal, U=g.attributes.uv, I=g.index; if(!P) return;
+    mw.multiplyMatrices(inv,o.matrixWorld); nm.getNormalMatrix(mw);
+    const groups=g.groups&&g.groups.length?g.groups:[{start:0,count:I?I.count:P.count,materialIndex:0}];
+    for(const gr of groups){ const m=Array.isArray(o.material)?o.material[gr.materialIndex||0]:o.material; if(!m) continue;
+      const paint=!!(m.color && Math.abs(m.color.r-key.r)<.02 && Math.abs(m.color.g-key.g)<.02 && Math.abs(m.color.b-key.b)<.02);
+      let b=B.get(m.uuid); if(!b){ b={mat:m,paint:paint,p:[],n:[],u:[]}; B.set(m.uuid,b); }
+      for(let k=gr.start;k<gr.start+gr.count;k++){ const i=I?I.getX(k):k; v.fromBufferAttribute(P,i).applyMatrix4(mw); b.p.push(v.x,v.y,v.z);
+        if(N){ n.fromBufferAttribute(N,i).applyMatrix3(nm).normalize(); b.n.push(n.x,n.y,n.z); } else b.n.push(0,1,0);
+        if(U) b.u.push(U.getX(i),U.getY(i)); else b.u.push(0,0); } } });
+  const parts=[];
+  for(const b of B.values()){ if(!b.p.length) continue; const g=new THREE.BufferGeometry();
+    g.setAttribute("position",new THREE.Float32BufferAttribute(b.p,3)); g.setAttribute("normal",new THREE.Float32BufferAttribute(b.n,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(b.u,2));
+    g.computeBoundingSphere(); g.__keep=true;
+    const mat=b.mat.clone(); if(b.paint) mat.color.set(0xffffff); mat.__keep=true;     // paint: white here, the car's own colour per car
+    parts.push({geo:g,mat:mat,paint:b.paint}); }
+  return (BC_MGEO[type]=parts);
 }
 
 </script>
