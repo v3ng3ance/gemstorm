@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-E · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-F · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -3617,6 +3617,7 @@ function render3d(dt){
       if(lat<o.r+1.3) cd=Math.max(2.6,Math.min(cd,t-1.4));
     }
   }
+  if(!mode.inside && typeof camBlockOW==="function" && G.ow) cd=camBlockOW(B,fx,fz,cd);
   W3.camD=lerp(W3.camD||cd,cd,clamp(dt*(cd<(W3.camD||cd)?12:2),0,1));
   const BY=B.ry===undefined?B.y:B.ry;
   let want;
@@ -6722,8 +6723,8 @@ function cjMaterials(){
   CJM.mark=markingsMaterial("street");
   const fm=(st,o)=>{ const m=new THREE.MeshStandardMaterial(Object.assign({map:st==="glass"?glassTexture():facadeTexture(st),vertexColors:true,roughness:.8},o||{}));
     m.map.anisotropy=W3.renderer?Math.min(8,W3.renderer.capabilities.getMaxAnisotropy()):1; m.normalMap=normalFromHeight(m.map.image,st==="brick"?2.2:st==="stone"?2:st==="glass"?.6:1.4); return m; };
-  CJM.fac={classic:fm("classic"), block:fm("block",{roughness:.85}), office:fm("office",{roughness:.35,metalness:.3}), brick:fm("brick",{roughness:.9}),
-    stone:fm("stone",{roughness:.85}), modern:fm("modern",{roughness:.55,metalness:.1}), tile:fm("tile",{roughness:.5}), glass:fm("glass",{roughness:.12,metalness:.55,envMapIntensity:1.4})};
+  CJM.fac={classic:fm("classic"), block:fm("block",{roughness:.85}), office:fm("office",{roughness:.6,metalness:0}), brick:fm("brick",{roughness:.9}),
+    stone:fm("stone",{roughness:.85}), modern:fm("modern",{roughness:.6,metalness:0}), tile:fm("tile",{roughness:.5}), glass:fm("glass",{roughness:.25,metalness:.1,envMapIntensity:2.2})};
   CJM.roof=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92,side:THREE.DoubleSide});
   CJM.trees=treeMaterial(); CJM.props=new THREE.MeshLambertMaterial({vertexColors:true});
   CJM.ok=true; return CJM;
@@ -6758,8 +6759,8 @@ function cjStyle(b){
   switch(b.kind){
     case 1: st=v<.5?"classic":"stone"; if(!H) H=4.5+v*3.5; break;                                       // houses
     case 2: st=v<.55?"block":v<.85?"tile":"modern"; if(!H) H=A>250&&v<.3?28+v*8:14+v*4; break;          // blocks of flats: P+4, some P+10
-    case 3: st=v<.4?"modern":v<.7?"glass":"office"; if(!H) H=A>3000?11:8+v*12; break;                   // shops, offices
-    case 4: st="office"; if(!H) H=7+v*5; break;                                                          // industry
+    case 3: st=v<.5?"modern":v<.8?"office":"glass"; if(!H) H=A>3000?11:8+v*12; break;                   // shops, offices
+    case 4: st=v<.5?"modern":"block"; if(!H) H=7+v*5; break;                                                          // industry
     case 5: st="stone"; if(!H) H=14+v*8; break;                                                          // churches
     case 6: st="block"; if(!H) H=2.8; break;                                                             // garages, sheds
     case 7: st=v<.5?"stone":"classic"; if(!H) H=12+v*8; break;                                           // schools, hospitals, public
@@ -7193,6 +7194,19 @@ setTimeout(()=>{
   };
 },0);
 Object.assign(DICT,{"ÎN CLUJ-NAPOCA (orașul real)":"IN CLUJ-NAPOCA (the real city)","Pe străzile reale ale Clujului, cu trafic oprit pe traseu.":"On the real streets of Cluj, the route closed to traffic.","Se încarcă harta Clujului…":"Loading the Cluj map…"});
+
+/* the chase camera never goes inside a building: pulled in to just short of the first wall between it and the car */
+function camBlockOW(B,fx,fz,cd){
+  if(!OW.cgrid) return cd;
+  const S=new Set(); for(let k=0;k<=cd;k+=8) cjBldNear(B.x-fx*k,B.z-fz*k,S);
+  let best=cd;
+  const ax=B.x, az=B.z, bx=B.x-fx*(cd+1.5), bz=B.z-fz*(cd+1.5);
+  for(const b of S){ if(Math.max(ax,bx)<b.x0||Math.min(ax,bx)>b.x1||Math.max(az,bz)<b.z0||Math.min(az,bz)>b.z1) continue;
+    for(let i=0;i<b.n;i++){ const j=(i+1)%b.n, cx=b.xs[i], cz=b.zs[i], ex=b.xs[j]-cx, ez=b.zs[j]-cz, dx=bx-ax, dz=bz-az, den=dx*ez-dz*ex; if(Math.abs(den)<1e-9) continue;
+      const t=((cx-ax)*ez-(cz-az)*ex)/den, u=((cx-ax)*dz-(cz-az)*dx)/den;
+      if(t>0&&t<1&&u>=0&&u<=1){ const d=t*(cd+1.5)-1.2; if(d<best) best=d; } } }
+  return Math.max(2.2,best);
+}
 
 /* ---------- input ---------- */
 const key={l:false,r:false,up:false,dn:false,hb:false};
