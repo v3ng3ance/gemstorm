@@ -11983,7 +11983,7 @@ async function glbOnFile(){
   glbStatus(T_("Se încarcă modelul…"));
   try{ const buf=await f.arrayBuffer(); const scene=await glbParse(buf);
     const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,flipFix:true,flipFix2:true,scale:1};
-    await glbPut(type,rec); GLB.meta[type]=rec; glbCacheScene(type,scene);
+    await glbPut(type,rec); GLB.meta[type]=rec; glbCacheScene(type,scene); setTimeout(()=>glbWarm(type),50);
     W3.menuCar=null; glbList(); glbStatus(T_("Model încărcat. Dacă merge cu spatele, apasă „Întoarce (față/spate)”."));
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
 }
@@ -12002,7 +12002,31 @@ function glbDropGroundPlanes(scene){
   for(const o of drop) if(o.parent) o.parent.remove(o);
   return drop.length;
 }
+/* textures far larger than a car on screen ever needs (4K is common in downloaded models) are scaled down once,
+   when the model is read: much less to send to the graphics card, faster to show, and far less video memory */
+function glbShrinkTextures(scene){
+  const MAX=COARSE?768:1024, done=new Map();
+  const slots=["map","normalMap","roughnessMap","metalnessMap","emissiveMap","aoMap","alphaMap","clearcoatNormalMap","specularIntensityMap"];
+  scene.traverse(o=>{ if(!o.isMesh) return;
+    for(const m of [].concat(o.material)){ if(!m) continue;
+      for(const k of slots){ const t=m[k]; if(!t||!t.image||done.has(t)) continue; done.set(t,1);
+        const im=t.image, w=im.width||0, h=im.height||0; if(!(w>MAX||h>MAX)) continue;
+        const f=MAX/Math.max(w,h), cv=document.createElement("canvas"); cv.width=Math.max(1,Math.round(w*f)); cv.height=Math.max(1,Math.round(h*f));
+        try{ const g=cv.getContext("2d"); g.imageSmoothingQuality="high"; g.drawImage(im,0,0,cv.width,cv.height);
+          if(im.close) try{ im.close(); }catch(e){}
+          t.image=cv; t.needsUpdate=true; }catch(e){} } } });
+}
+/* send a model's textures and shaders to the graphics card in the background, so the first time it is shown
+   (in the showroom or on the grid) there is no wait */
+function glbWarm(type){
+  const r=W3.renderer; if(!r||!GLB.cache[type]) return;
+  try{ const car=makeCar(type,"#888888"), S=new THREE.Scene(); S.add(car.root); S.add(new THREE.DirectionalLight(0xffffff,1));
+    const cam=new THREE.PerspectiveCamera(40,1,.1,50); cam.position.set(4,2,6); cam.lookAt(0,.5,0);
+    car.root.traverse(o=>{ if(o.isMesh) for(const m of [].concat(o.material)) if(m) for(const k of ["map","normalMap","roughnessMap","metalnessMap","emissiveMap","aoMap"]) if(m[k]) r.initTexture(m[k]); });
+    r.compile(S,cam); }catch(e){}
+}
 function glbCacheScene(type,scene){
+  glbShrinkTextures(scene);
   // exported models often have panels facing inwards (they only show from one side): draw both sides,
   // and let every material take the scene's reflections
   scene.traverse(o=>{ if(!o.isMesh) return; for(const m of (Array.isArray(o.material)?o.material:[o.material])){ if(!m) continue;
@@ -12117,8 +12141,11 @@ function glbPaintSet(c,k){
 async function glbBoot(){
   glbBuildUI();
   if(!window.indexedDB) return;
-  try{ const all=await glbAll(); for(const type in all){ const rec=all[type]; if(!rec.paintSet||!rec.paintSet2||!rec.paintSet4){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; rec.paintSet3=true; rec.paintSet4=true; rec.paintIdx=0; glbPut(type,rec); } GLB.meta[type]=rec;
-      try{ glbCacheScene(type,await glbParse(rec.data)); }catch(e){ console.warn("model",type,e); } }
+  try{ const all=await glbAll();
+    // the car you have selected first, the rest one at a time with a breath between them so the menu stays responsive
+    const order=Object.keys(all).sort((x,y)=>((G.car&&G.car.type===y)?1:0)-((G.car&&G.car.type===x)?1:0));
+    for(const type of order){ const rec=all[type]; if(!rec.paintSet||!rec.paintSet2||!rec.paintSet4){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; rec.paintSet3=true; rec.paintSet4=true; rec.paintIdx=0; glbPut(type,rec); } GLB.meta[type]=rec;
+      try{ glbCacheScene(type,await glbParse(rec.data)); W3.menuCar=null; await new Promise(r=>setTimeout(r,0)); setTimeout(()=>glbWarm(type),50); }catch(e){ console.warn("model",type,e); } }
     if(Object.keys(GLB.cache).length) W3.menuCar=null;
   }catch(e){ console.warn(e); }
 }
