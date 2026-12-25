@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-D · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-E · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -6731,7 +6731,7 @@ function cjMaterials(){
 /* the ground: one big plane painted with the land use (town, parks, forests, fields, water), a fine detail over it */
 function cjGround(S){
   const M=CJ.meta, W=M.GW, H=M.GH, cv=document.createElement("canvas"); cv.width=W; cv.height=H; const g=cv.getContext("2d"), img=g.createImageData(W,H), d=img.data;
-  const PAL=[[88,110,60],[104,104,98],[96,95,92],[72,112,52],[44,74,36],[124,120,76],[40,70,90],[78,102,62],[70,70,72],[150,136,104]];
+  const PAL=[[88,110,60],[96,108,74],[104,100,90],[72,112,52],[44,74,36],[124,120,76],[40,70,90],[78,102,62],[128,126,120],[150,136,104]];
   const nz=makeNoise(17);
   for(let r=0;r<H;r++) for(let c=0;c<W;c++){ const l=CJ.LU[r*W+c], p=PAL[l]||PAL[0], v=.9+.18*(fbm2(nz,c/40,r/40,2)*.5+.5), i=(r*W+c)*4;
     d[i]=p[0]*v; d[i+1]=p[1]*v; d[i+2]=p[2]*v; d[i+3]=l===6?0:255; }
@@ -7150,6 +7150,50 @@ function cjCareerCar(car){
 })();
 Object.assign(DICT,{"Alege mașina pentru Cluj":"Choose your car for Cluj"});
 
+/* ---------- quick races in Cluj: the city's routes are in the quick-race list too ----------
+   picking one starts a single race in the real city with the car from the car select, then back to the menu */
+function cjGoMenu(){ const a=document.createElement("button"); a.dataset.go="menu"; a.style.display="none"; document.body.appendChild(a); a.click(); a.remove(); }
+setTimeout(()=>{
+  const r0=renderTrackList;
+  renderTrackList=function(){
+    r0();
+    if(G.raceType!=="single") return;
+    const list=$("trackList"); if(!list) return;
+    const TY={circuit:"Circuit",sprint:"Sprint",drift:"Drift",tt:"Contra cronometru",duel:"Duel",police:"Urmărire"};
+    const evs=(CJ.ready&&CJ.meta?CJ.meta.events:[]).filter(e=>e.type==="circuit"||e.type==="sprint"||e.type==="duel");
+    const head=document.createElement("div"); head.style.cssText="grid-column:1/-1;margin:14px 0 2px;font-weight:800;letter-spacing:.12em;color:#ff3bd2";
+    head.textContent=T("ÎN CLUJ-NAPOCA (orașul real)"); list.appendChild(head);
+    if(!evs.length){ const p=document.createElement("div"); p.className="sub"; p.textContent=T("Se încarcă harta Clujului…"); list.appendChild(p); cjDecode().then(()=>{ if($("trackList")) renderTrackList(); }); return; }
+    for(const e of evs){ const L=e.pts.reduce((a,p,i,arr)=>i?a+Math.hypot(p[0]-arr[i-1][0],p[1]-arr[i-1][1]):0,0);
+      const c=document.createElement("div"); c.className="card"+(G.cjQuick===e.id?" sel":""); c.dataset.cj=e.id; c.style.borderLeftColor="#ff3bd2";
+      c.innerHTML=`<h3>${escapeHTML(T(e.name))}</h3><p>${T("Pe străzile reale ale Clujului, cu trafic oprit pe traseu.")}</p><span class="tag">${T(TY[e.type])}</span> <span class="tag">${(L/1000).toFixed(1)} km</span>`;
+      c.onclick=()=>{ G.cjQuick=e.id; G.track=TRACKS[0]; renderTrackList(); list.querySelectorAll("[data-track]").forEach(x=>x.classList.remove("sel")); };
+      list.appendChild(c); }
+    // picking one of the ordinary tracks forgets the Cluj pick
+    list.querySelectorAll("[data-track]").forEach(el=>{ const f=el.onclick; el.onclick=()=>{ G.cjQuick=null; f(); }; if(G.cjQuick) el.classList.remove("sel"); });
+  };
+  const sb=$("startBtn").onclick;
+  $("startBtn").onclick=function(){
+    if(G.cjQuick && G.raceType==="single" && !G.pickCareer){
+      const evId=G.cjQuick, car=G.car;
+      const go=()=>{ G.careerPicked=true; G.quickCluj=evId; startCareer();
+        const wait=()=>{ if(!G.ow||G.loading||!W3.scene||!OW.events){ setTimeout(wait,60); return; }
+          G.car=Object.assign({},car); G.P=newBodyAt(G.car,G.P.x,G.P.z,G.P.yaw);
+          if(W3.player){ W3.scene.remove(W3.player.root); } W3.player=makeCar(G.car.type,G.car.color); W3.scene.add(W3.player.root);
+          const e=OW.events.find(q=>q.id===evId); if(e) startEvent(e); };
+        wait(); };
+      if(!CJ.ready){ msg(T("SE ÎNCARCĂ…")); cjDecode().then(go); } else go();
+      return; }
+    return sb.apply(this,arguments);
+  };
+  const rn=$("resNext").onclick;
+  $("resNext").onclick=function(){
+    if(G.quickCluj && G.owResult){ G.owResult=false; G.quickCluj=null; owScreen(false); endEvent(); cjGoMenu(); return; }
+    return rn.apply(this,arguments);
+  };
+},0);
+Object.assign(DICT,{"ÎN CLUJ-NAPOCA (orașul real)":"IN CLUJ-NAPOCA (the real city)","Pe străzile reale ale Clujului, cu trafic oprit pe traseu.":"On the real streets of Cluj, the route closed to traffic.","Se încarcă harta Clujului…":"Loading the Cluj map…"});
+
 /* ---------- input ---------- */
 const key={l:false,r:false,up:false,dn:false,hb:false};
 addEventListener("keydown",e=>{
@@ -7542,7 +7586,7 @@ function audioUpdate(){
     const work=clamp(G.engWork!==undefined?G.engWork:(gasOn?1:0),0,1);
     const loose=G.offroad||(G.track&&THEMES[G.track.theme]&&THEMES[G.track.theme].rally);
     W.port.postMessage({p:{rpm:p.idle+rev*(p.red-p.idle), load:gasOn?clamp(.35+.65*work,0,1):0, thr:gasOn?1:0, on:1, limit:onLimit?1:0, shift:G.shiftT>0?1:0,
-      vol:(race&&audioMode===0)?1:0, squeal:(race&&!loose)?clamp((G.skidT-.12)/.8,0,1)*clamp((G.speed-1)/8,0,1):0, slip:clamp(G.skidT,0,1),
+      vol:(race&&audioMode===0&&!(typeof sndUpdate==="function"&&sndUpdate(race&&audioMode===0,rev,gasOn?clamp(.35+.65*work,0,1):0,gasOn)))?1:0, squeal:(race&&!loose)?clamp((G.skidT-.12)/.8,0,1)*clamp((G.speed-1)/8,0,1):0, slip:clamp(G.skidT,0,1),
       surf:loose?1:0, speed:race?G.speed:0}});
     ENG.eg.gain.setTargetAtTime(0,t,.05); }
   if(off || !G.track){
@@ -12976,6 +13020,8 @@ function glbList(){
       <p>${m?("✔ "+escapeHTML(m.name)+" · "+(m.size/1048576).toFixed(1)+" MB"):T_("Model generat de joc")}</p>
       <p style="display:flex;gap:6px;flex-wrap:wrap">
        <button class="btn" data-glb="load" data-t="${c.type}" data-i="${i}">${T_(m?"Înlocuiește":"Încarcă .glb")}</button>
+       <button class="btn${SNDENG.meta[c.id]?"":" ghost"}" data-glb="snd" data-t="${c.type}" data-i="${i}" title="${T_("O înregistrare a motorului (mp3, wav, ogg), la turație constantă")}">${T_(SNDENG.meta[c.id]?"Sunet motor: înregistrare ✔":"Sunet motor: încarcă înregistrare")}</button>
+       ${SNDENG.meta[c.id]?`<button class="btn ghost" data-glb="snddel" data-t="${c.type}" data-i="${i}">${T_("Sunet sintetizat")}</button>`:""}
        ${m?`<button class="btn ghost" data-glb="flip" data-t="${c.type}" data-i="${i}">${T_("Întoarce (față/spate)")}</button>
        <button class="btn ghost" data-glb="rot" data-t="${c.type}" data-i="${i}">${T_("Rotește 90°")}</button>
        <button class="btn${m.paint?"":" ghost"}" data-glb="paint" data-t="${c.type}" data-i="${i}" title="${T_("Apasă ca să comuți")}">${T_(m.paint?"Vopsea: culoarea aleasă în joc ✔":"Vopsea: culorile modelului (apasă pentru culoarea jocului)")}</button>
@@ -13000,6 +13046,8 @@ let GLB_PICK=null;
 async function glbAction(a,type,i,val){
   G.car=typeof carWithPaint==="function"?carWithPaint(CARS[i]):CARS[i]; W3.menuCar=null;                      // the showroom shows the car being changed
   if(a==="load"){ GLB_PICK=type; $("glbFile").value=""; $("glbFile").click(); return; }
+  if(a==="snd"){ SNDENG.pick=CARS[i].id; let f=$("sndFile"); if(!f){ f=document.createElement("input"); f.type="file"; f.id="sndFile"; f.accept="audio/*,.mp3,.wav,.ogg,.m4a"; f.style.display="none"; f.onchange=sndOnFile; document.body.appendChild(f); } f.value=""; f.click(); return; }
+  if(a==="snddel"){ await sndDel(CARS[i].id); glbList(); glbStatus(T_("Mașina folosește din nou sunetul sintetizat.")); return; }
   if(a==="cdel"){ if(!confirm(T_("Ștergi mașina și modelul ei?"))) return; await ccDelete(type); glbList(); glbStatus(T_("Mașina a fost ștearsă.")); return; }
   const m=GLB.meta[type]; if(!m) return;
   if(a==="del"){ await glbDel(type); delete GLB.meta[type]; delete GLB.cache[type]; glbStatus(T_("Modelul a fost șters.")); }
@@ -13307,6 +13355,62 @@ async function ccDelete(id){ CC_LIST=CC_LIST.filter(d=>d.id!==id); ccSave(); con
   try{ await glbDel(id); }catch(e){} delete GLB.meta[id]; delete GLB.cache[id]; if(G.car&&G.car.id===id) G.car=typeof carWithPaint==="function"?carWithPaint(CARS[0]):CARS[0]; W3.menuCar=null; }
 
 glbBoot();
+
+/* ---------- real engine recordings, one per car ----------
+   a loop of the engine at steady revs, played faster and slower with the rev counter, louder and brighter with the
+   throttle (the way racing games use recordings). Kept in this browser, like the models. */
+const SNDENG={meta:{}, buf:{}, pick:null, src:null, cur:null};
+function sndDB(){ return new Promise((res,rej)=>{ const rq=indexedDB.open("apex_sounds",1); rq.onupgradeneeded=()=>rq.result.createObjectStore("s"); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error); }); }
+async function sndPut(id,rec){ const db=await sndDB(); return new Promise((res,rej)=>{ const t=db.transaction("s","readwrite"); t.objectStore("s").put(rec,id); t.oncomplete=res; t.onerror=()=>rej(t.error); }); }
+async function sndDel(id){ const db=await sndDB(); await new Promise(res=>{ const t=db.transaction("s","readwrite"); t.objectStore("s").delete(id); t.oncomplete=res; }); delete SNDENG.meta[id]; delete SNDENG.buf[id]; if(SNDENG.cur===id) sndStop(); }
+async function sndOnFile(){
+  const f=$("sndFile").files[0], id=SNDENG.pick; if(!f||!id) return;
+  if(f.size>25*1048576){ glbStatus(T_("Fișierul audio e prea mare (peste 25 MB).")); return; }
+  glbStatus(T_("Se citește înregistrarea…"));
+  try{ audioInit(); const data=await f.arrayBuffer(); const buf=await AC.decodeAudioData(data.slice(0));
+    await sndPut(id,{name:f.name,data:data}); SNDENG.meta[id]={name:f.name}; SNDENG.buf[id]=sndPrep(buf); if(SNDENG.cur===id) sndStop();
+    glbList(); glbStatus(T_("Înregistrarea e pusă pe mașină. Se aude în cursă, urmând turația și accelerația."));
+  }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul audio.")); }
+}
+/* the loop: the quietest stretch at the start is skipped and the ends are crossfaded so the loop has no click */
+function sndPrep(buf){
+  const sr=buf.sampleRate, ch=buf.numberOfChannels, n=buf.length, fade=Math.min(Math.floor(sr*.08),Math.floor(n/4));
+  const out=AC.createBuffer(ch,n-fade,sr);
+  for(let c=0;c<ch;c++){ const a=buf.getChannelData(c), o=out.getChannelData(c);
+    for(let i=0;i<n-fade;i++) o[i]=a[i];
+    for(let i=0;i<fade;i++){ const t=i/fade; o[i]=a[i]*t+a[n-fade+i]*(1-t); } }
+  // its loudness, so every recording plays at about the same level
+  let s=0; const d=out.getChannelData(0); for(let i=0;i<d.length;i+=7) s+=d[i]*d[i]; out.__rms=Math.sqrt(s/(d.length/7))||.1;
+  return out;
+}
+function sndStop(){ if(SNDENG.src){ try{ SNDENG.src.stop(); }catch(e){} SNDENG.src.disconnect(); SNDENG.src=null; } SNDENG.cur=null; }
+/* called every frame by the sound code: true when a recording plays for this car (the synthesized engine then stays quiet) */
+function sndUpdate(on,rev,load,thr){
+  if(!AC) return false;
+  const id=(G.car&&G.car.id||"").split("_u")[0], buf=SNDENG.buf[id];
+  if(!buf||!on){ if(SNDENG.src) SNDENG.g.gain.setTargetAtTime(0,AC.currentTime,.08); if(!buf) sndStop(); return false; }
+  if(SNDENG.cur!==id){ sndStop();
+    const src=AC.createBufferSource(); src.buffer=buf; src.loop=true;
+    const lp=AC.createBiquadFilter(); lp.type="lowpass"; lp.Q.value=.7; const g=AC.createGain(); g.gain.value=0;
+    src.connect(lp); lp.connect(g); g.connect(master); src.start(0,Math.random()*buf.duration*.5);
+    Object.assign(SNDENG,{src:src,lp:lp,g:g,cur:id}); }
+  const t=AC.currentTime, k=.11/Math.max(.02,buf.__rms);
+  SNDENG.src.playbackRate.setTargetAtTime(.55+rev*1.55,t,.04);
+  SNDENG.lp.frequency.setTargetAtTime(900+5200*(.25+.75*load)*(.5+.5*rev),t,.05);
+  SNDENG.g.gain.setTargetAtTime(k*(.32+.68*(.35+.65*load))*(thr?1:.75),t,.05);
+  return true;
+}
+(async()=>{ try{ const db=await sndDB(); const t=db.transaction("s","readonly"), c=t.objectStore("s").openCursor(), recs={};
+    c.onsuccess=()=>{ const r=c.result; if(r){ recs[r.key]=r.value; r.continue(); } else {
+      for(const id in recs) SNDENG.meta[id]={name:recs[id].name};
+      // decoded once the sound is running (the browser needs a click first)
+      const dec=async()=>{ if(!AC){ setTimeout(dec,800); return; } for(const id in recs){ try{ SNDENG.buf[id]=sndPrep(await AC.decodeAudioData(recs[id].data.slice(0))); }catch(e){} } };
+      dec(); } };
+  }catch(e){} })();
+Object.assign(DICT,{"Sunet motor: încarcă înregistrare":"Engine sound: load a recording","Sunet motor: înregistrare ✔":"Engine sound: recording ✔","Sunet sintetizat":"Synthesized sound",
+ "O înregistrare a motorului (mp3, wav, ogg), la turație constantă":"A recording of the engine (mp3, wav, ogg) at steady revs","Mașina folosește din nou sunetul sintetizat.":"The car uses the synthesized sound again.",
+ "Se citește înregistrarea…":"Reading the recording…","Înregistrarea e pusă pe mașină. Se aude în cursă, urmând turația și accelerația.":"The recording is on the car. You'll hear it in the race, following revs and throttle.",
+ "Nu am putut citi fișierul audio.":"Couldn't read the audio file.","Fișierul audio e prea mare (peste 25 MB).":"The audio file is too big (over 25 MB)."});
 
 </script>
 </body>
