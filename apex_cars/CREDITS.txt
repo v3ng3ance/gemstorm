@@ -1,0 +1,10 @@
+Modele 3D incluse în APEX CIRCUIT (versiuni reduse pentru joc). Licență: Creative Commons Attribution 4.0 (CC-BY 4.0).
+
+logan.glb, t_logan.glb    — "Dacia Logan low poly" de Dan (https://sketchfab.com/solidmodelsproject), CC-BY 4.0
+sandero.glb, t_sandero.glb — "2000 Dacia Sandero" de tonielpro520 (https://sketchfab.com/tonielpro520), CC-BY 4.0
+focus.glb, t_focus.glb    — "Ford Focus Sedan" de BHP3D (https://sketchfab.com/BHP3D), CC-BY 4.0
+superb.glb, t_superb.glb  — "2017 Skoda Superb" de BHP3D (https://sketchfab.com/BHP3D), CC-BY 4.0
+zafira.glb, t_zafira.glb  — "2002 Opel Zafira" de tonielpro520 (https://sketchfab.com/tonielpro520), CC-BY 4.0
+
+Modificări: geometrie simplificată, texturi micșorate și convertite în WebP, coordonate cuantizate.
+https://creativecommons.org/licenses/by/4.0/

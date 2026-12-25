@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-P · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-Q · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -2950,6 +2950,30 @@ function lumpy(geo,amt,seed){
 }
 const KINDGEO={};
 const TREEDET=2;           // icosahedron detail for near foliage on desktop
+/* reversing lights: two white lamps at the back that light up going backwards, and a soft light on the road behind */
+let REVTEX=null;
+function revLights(car,on){
+  if(!car||!car.root||!car.body) return;
+  if(!car.__rev){
+    if(!REVTEX){ const c=document.createElement("canvas"); c.width=c.height=64; const g=c.getContext("2d"), gr=g.createRadialGradient(32,32,0,32,32,32);
+      gr.addColorStop(0,"rgba(255,255,255,1)"); gr.addColorStop(.28,"rgba(235,240,255,.85)"); gr.addColorStop(1,"rgba(255,255,255,0)"); g.fillStyle=gr; g.fillRect(0,0,64,64);
+      REVTEX=new THREE.CanvasTexture(c); REVTEX.__keep=true; }
+    car.root.updateMatrixWorld(true); car.body.updateMatrixWorld(true);
+    const pts=[];
+    let sz=.2; if(car.__tailGlows && car.__tailGlows.length){ for(const t of car.__tailGlows){ const w=(t.geometry.parameters&&t.geometry.parameters.width||.4)*t.scale.x; sz=w*.7; pts.push(new THREE.Vector3(t.position.x*.8,t.position.y,t.position.z+Math.sign(t.position.z||1)*.09)); } }
+    else { // the car's own box, in the body's space: the back is +z, the lamps a little under half its height
+      const inv=new THREE.Matrix4().copy(car.body.matrixWorld).invert(), bb=new THREE.Box3(), b=new THREE.Box3();
+      car.body.traverse(o=>{ if(o.isMesh && o.geometry){ o.geometry.computeBoundingBox&&!o.geometry.boundingBox&&o.geometry.computeBoundingBox(); b.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inv); bb.union(b); } });
+      if(bb.isEmpty()) return; const S=bb.getSize(new THREE.Vector3());
+      for(const sx of [-1,1]) pts.push(new THREE.Vector3(sx*S.x*.16,bb.min.y+S.y*.5,bb.max.z+.02)); }
+    const ms=[]; for(const p of pts){ const m=new THREE.Mesh(new THREE.PlaneGeometry(sz,sz),new THREE.MeshBasicMaterial({map:REVTEX,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,side:THREE.DoubleSide}));
+      m.position.copy(p); m.renderOrder=3; m.visible=false; car.body.add(m); ms.push(m); }
+    // the light it throws on the ground behind (always in the scene: switching a light on and off recompiles every material)
+    let sp=null; if(car===W3.player && pts.length){ sp=new THREE.SpotLight(0xf4f6ff,0,14,.9,.6,1.6); const c=pts.reduce((a,p)=>a.add(p),new THREE.Vector3()).multiplyScalar(1/pts.length);
+      sp.position.copy(c); const tg=new THREE.Object3D(); tg.position.set(c.x,-.6,c.z+6); car.body.add(sp); car.body.add(tg); sp.target=tg; sp.castShadow=false; }
+    car.__rev={ms:ms, sp:sp}; }
+  const R=car.__rev; for(const m of R.ms) m.visible=on; if(R.sp) R.sp.intensity=on?(G.track&&G.track.theme==="night"?3.2:1.6):0;
+}
 function kindGeo(kind,snowy,lo){
   const key=kind+(snowy?"S":"")+(lo?"L":""); if(KINDGEO[key]) return KINDGEO[key];
   let parts=[];
@@ -3595,6 +3619,7 @@ function render3d(dt){
   const braking=((key.dn||G.assistBrk)&&!(B.u<-.5))||key.hb;      // held on the brake pedal at a standstill too, not when reversing
   W3.player.lights.emissive.setHex(braking?0xff2010:(G.track.theme==="night"?0x700000:0x300000));
   W3.player.lights.emissiveIntensity=braking?2.6:1;
+  revLights(W3.player, B.u<-.25 || (G.gear===-1));
   // rivals
   G.cars.forEach((c,i)=>{ const m=W3.rivals[i]; if(!m) return;
     let g2; if(c.remote&&c.gradeN!==undefined) g2=c.gradeN; else { const fs=((c.s%T.len)+T.len)%T.len/STEP, i0=Math.floor(fs)%T.n, i1=T.closed?(i0+1)%T.n:Math.min(i0+1,T.n-1), k=fs-Math.floor(fs); g2=T.grade[i0]+(T.grade[i1]-T.grade[i0])*k; }   // between track points, not stepping from one to the next
@@ -5811,11 +5836,20 @@ function lowCarGeo(type){
   for(const a of M.wh) for(const sg of [-1,1]){ const c=new THREE.CylinderGeometry(a[2],a[2],a[3]*2,12); c.rotateZ(Math.PI/2); c.translate(sg*a[1],a[2],-a[0]); parts.push(colorGeo(c,0x161618,0)); }
   return (LOWCAR[type]=mergeGeos(parts));
 }
+function trafficModelsChanged(){ if(W3.scene && OWS.traffic && OWS.traffic.length && W3.trafficMeshes) buildTrafficMeshes(); }
 function buildTrafficMeshes(){
   if(!W3.scene) return;
   if(W3.trafficMeshes) W3.trafficMeshes.forEach(m=>W3.scene.remove(m));
   W3.trafficMeshes=OWS.traffic.map((t,i)=>{
     const type=t.police?"sedan":(t.model||"hatch");
+    // the everyday cars as real models when they are loaded (Logan, Sandero, Focus, Superb, your Symbol)
+    const GT=typeof trafficGlbTypes==="function"?trafficGlbTypes():[];
+    if(!t.police && GT.length && ["sedan","hatch","wagon","suv","coupe"].includes(type) && ((i*2654435761>>>0)%100)<80){
+      const gt=GT[(i*7+3)%GT.length], G2=trafficGlbGeo(gt);
+      if(G2){ const grp=new THREE.Group();
+        if(G2.paint){ const pm=new THREE.Mesh(G2.paint,new THREE.MeshStandardMaterial({color:new THREE.Color(t.color||"#f4f4f4"),metalness:.5,roughness:.32})); pm.castShadow=true; grp.add(pm); }
+        if(G2.rest){ if(!W3.tRestMat) W3.tRestMat=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.3,roughness:.5}); const rm=new THREE.Mesh(G2.rest,W3.tRestMat); rm.castShadow=true; grp.add(rm); }
+        t.glb=gt; W3.scene.add(grp); return grp; } }
     const m=new THREE.Mesh(lowCarGeo(type),new THREE.MeshStandardMaterial({vertexColors:true,color:new THREE.Color(t.color||"#f4f4f4"),metalness:.4,roughness:.38}));
     m.castShadow=true;
     if(t.police){
@@ -6528,7 +6562,7 @@ function owRoads(){
 function owBuildings(){ return []; }
 function owRoadEnds(){ return []; }
 function owNatural(){ return 0; }
-function owH(x,z){ if(!(CJ.ready && cjLU(x,z)===6)) return 0; const q=onrCore(x,z,14); return (q&&q.dist<q.hw+1)?0:-2.6; }   // water, except under the bridges
+function owH(x,z){ if(!(CJ.ready && cjLU(x,z)===6)) return 0; const q=onrCore(x,z,14); return (q&&q.dist<q.hw+1)?0:-3.0; }   // water, except under the bridges
 function cityElev(){ return 0; }
 function buildOWData(){
   if(OW.ready) return;
@@ -6695,7 +6729,7 @@ function cjAxis(r,atStart){ const T=r.T, i=atStart?Math.min(2,T.n-1):Math.max(0,
 function trafficRespawn(t,dmin,dmax){
   const B=G.P;
   for(let k=0;k<20;k++){ const a=Math.random()*Math.PI*2, d=dmin+Math.random()*(dmax-dmin), q=onrCore(B.x+Math.sin(a)*d,B.z+Math.cos(a)*d,40);
-    if(!q||!q.r.traf) continue; const r=q.r, T=r.T; if(T.len<30) continue;
+    if(!q||!q.r.traf||q.r.closed) continue; const r=q.r, T=r.T; if(T.len<30) continue;
     const s=clamp(q.i*STEP,8,T.len-8);
     if(Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<dmin*.8) continue;
     if(OWS.traffic.some(u=>u!==t&&u.r===r&&Math.abs(u.s-s)<14)) continue;
@@ -6707,7 +6741,7 @@ function trafficRespawn(t,dmin,dmax){
 function cjNextRoad(t){
   const node=t.dir>0?t.r.jb:t.r.ja, N=OW.J[node]; if(!N) return null;
   const hIn=t.yaw; let opts=[];
-  for(const o of N.list){ if(o.r===t.r||!o.r.traf) continue; if(!o.start && o.r.ow) continue; if(o.r.T.len<3) continue;
+  for(const o of N.list){ if(o.r===t.r||!o.r.traf||o.r.closed) continue; if(!o.start && o.r.ow) continue; if(o.r.T.len<3) continue;
     const T=o.r.T, i=o.start?Math.min(3,T.n-1):Math.max(0,T.n-4), h=T.hd[i]+(o.start?0:Math.PI);
     let d=h-hIn; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI;
     if(Math.abs(d)>2.6) continue;
@@ -6839,8 +6873,8 @@ function cjGround(S){
   const w=M.X1-M.X0, h=M.Z1-M.Z0, pl=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);
   pl.rotation.x=-Math.PI/2; pl.position.set(M.X0+w/2,-.02,-(M.Z0+h/2)); pl.receiveShadow=true; S.add(pl);
   // water a little below, so the Someș and the lakes read as water
-  const wm=new THREE.MeshStandardMaterial({color:0x2f5f74,roughness:.12,metalness:.3,transparent:true,opacity:.9});
-  const water=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wm); water.rotation.x=-Math.PI/2; water.position.set(M.X0+w/2,-2.3,-(M.Z0+h/2)); S.add(water);   // well below the banks and the bridges
+  const wm=new THREE.MeshStandardMaterial({color:0x34504f,roughness:.08,metalness:.45,transparent:true,opacity:.94});   // the Someș: green-grey, not pool blue
+  const water=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wm); water.rotation.x=-Math.PI/2; water.position.set(M.X0+w/2,-3.0,-(M.Z0+h/2)); S.add(water);   // well below the banks and the bridges
   mat.alphaTest=.5;    // the water cells are transparent in the ground texture itself
 }
 /* a building style from what the map says it is, and where it stands */
@@ -6855,7 +6889,7 @@ function cjStyle(b){
     case 2: st=v<.55?"block":v<.85?"tile":"modern"; if(!H) H=A>250&&v<.3?28+v*8:14+v*4; break;          // blocks of flats: P+4, some P+10
     case 3: st=v<.5?"modern":v<.8?"office":"glass"; if(!H) H=A>3000?11:8+v*12; break;                   // shops, offices
     case 4: st=v<.5?"modern":"block"; if(!H) H=7+v*5; break;                                                          // industry
-    case 5: st="stone"; if(!H) H=14+v*8; break;                                                          // churches
+    case 5: st="stone"; if(!H) H=11+v*5; break;                                                          // churches
     case 6: st="block"; if(!H) H=2.8; break;                                                             // garages, sheds
     case 7: st=v<.5?"stone":"classic"; if(!H) H=12+v*8; break;                                           // schools, hospitals, public
     default:
@@ -6912,7 +6946,7 @@ function cjBuildingGeos(list){
   const by={}, roof={pos:[],col:[],idx:[],n:0};
   const RC=[[.075,.072,.07],[.11,.105,.10],[.055,.06,.065],[.20,.065,.04],[.25,.09,.05]];
   for(const b of list){ cjStyle(b);
-    const F=(b.style==="block"||b.style==="tile")?FACADE.panel:(FACADE[b.style]||FACADE.classic), G_=by[b.style]||(by[b.style]={pos:[],uv:[],col:[],idx:[],n:0});
+    const F=b.kind===5?{cw:4.6,fh:b.ht+.01,tints:[[.97,.95,.9],[.93,.9,.84],[.98,.96,.93]]}:(b.style==="block"||b.style==="tile")?FACADE.panel:(FACADE[b.style]||FACADE.classic), G_=by[b.style]||(by[b.style]={pos:[],uv:[],col:[],idx:[],n:0});
     const tint=b.tint||F.tints[Math.floor(((b.v*7.13)%1)*F.tints.length)], y0=-.3, y1=b.ht, fl=Math.max(1,Math.round(y1/F.fh));
     for(let i=0;i<b.n;i++){ const j=(i+1)%b.n, ax=b.xs[i], az=b.zs[i], bx=b.xs[j], bz=b.zs[j], L=Math.hypot(bx-ax,bz-az); if(L<.2) continue;
       const u1=Math.max(1,Math.round(L/F.cw))/8, v1=fl/8, n=G_.n;
@@ -6944,7 +6978,7 @@ function cjBuildingGeos(list){
         const w=2*Math.abs(cjArea(b))/(P||1); return cjInset(b,Math.min(5,Math.max(1.2,w*.42))); })()))){
       // a hipped roof: slopes from the walls up to a ridge (the outline drawn in), tiles in terracotta or dark slate
       const I=b.__in, n=roof.n, rcH=[[.34,.13,.07],[.40,.17,.09],[.30,.12,.08],[.22,.12,.09],[.26,.26,.27]][Math.floor(((b.v*23.7)%1)*5)];
-      let d=0; for(let i=0;i<b.n;i++) d=Math.max(d,Math.hypot(I.xs[i]-b.xs[i],I.zs[i]-b.zs[i])); const yt=y1+Math.min(7,d*.85);
+      let d=0; for(let i=0;i<b.n;i++) d=Math.max(d,Math.hypot(I.xs[i]-b.xs[i],I.zs[i]-b.zs[i])); const yt=y1+(b.kind===5?Math.min(13,d*1.7):Math.min(7,d*.85));   // a church: a steep nave roof
       for(let i=0;i<b.n;i++){ roof.pos.push(b.xs[i],y1,-b.zs[i]); roof.col.push(rcH[0],rcH[1],rcH[2]); }
       for(let i=0;i<b.n;i++){ roof.pos.push(I.xs[i],yt,-I.zs[i]); roof.col.push(rcH[0]*1.08,rcH[1]*1.08,rcH[2]*1.08); }
       for(let i=0;i<b.n;i++){ const j=(i+1)%b.n, a=n+i, c=n+j, ai=n+b.n+i, ci=n+b.n+j;
@@ -7054,11 +7088,31 @@ function cjScenery(t,grp){
         const h=T.hd[i], d=sg*(r.hw+(r.sw?2.4:1.2)), x=T.x[i]+Math.cos(h)*d, z=T.z[i]-Math.sin(h)*d;
         if(cjOnAnyRoad(x,z,1.0)||cjOnMinor(x,z,.8)) continue;          // another road runs here (a dual carriageway, a slip road, a junction)
         const o={kind:"lamp",x:x,z:z,y:r.sw?.16:0,h:h,d:d,rot:0,sc:1,r:.25,hit:true,knock:true,v:R()}; lamps.push(o); objs.push(o); } } }
+  // cars parked along the side streets (and the quieter main streets), nose to tail with gaps
+  const parked={}, PMOD=["sedan","hatch","wagon","suv","hatch","sedan","coupe","van","hatch","wagon"], PCOL=["#2a3a52","#8a1c1c","#c8ccd2","#1a1b1e","#5c6670","#1f4fa8","#e9e9e6","#9a9a96","#c2a878","#38404a","#606a7a","#d8d0c0","#14284a","#2f5a3a"];
+  const park=(T,i0,i1,off,both,minS,maxS)=>{ for(const sg of both?[1,-1]:[1]){ let s=i0*STEP+R()*6;
+      while(s<i1*STEP){ const i=Math.round(s/STEP); if(i<4||i>T.n-5){ s+=6; continue; }
+        if(R()<.62){ const h=T.hd[i], d=sg*off, x=T.x[i]+Math.cos(h)*d, z=T.z[i]-Math.sin(h)*d, l=cjLU(x,z);
+          if(l!==6 && !cjOnAnyRoad(x,z,.6) && !inBld(x,z,1.2)){ const md=PMOD[Math.floor(R()*PMOD.length)], o={kind:"parked",x:x,z:z,y:0,h:h+(sg<0?Math.PI:0)+(R()-.5)*.04,r:1.15,hit:true,v:R(),col:PCOL[Math.floor(R()*PCOL.length)]};
+            const key=md;   // parked cars stay the light drawn ones: hundreds of full models per street cost tens of millions of triangles
+            (parked[key]=parked[key]||[]).push(o); objs.push(o); } }
+        s+=5.6+R()*1.6; } } };
+  if(t.mruns) for(const [mi,i0,i1] of t.mruns){ const r=OW.minor[mi]; if(r.hw<2.6) continue; park(r.T,i0,i1,r.hw-1.05,true); }
   const fm=CJM.props, mx=x0+CJ_TILE/2, mz=z0+CJ_TILE/2;
+  for(const md in parked){ if(!CJM.car){ CJM.car=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.4,roughness:.4}); CJM.carP=new THREE.MeshStandardMaterial({metalness:.5,roughness:.32}); CJM.carR=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.3,roughness:.5}); }
+    const pl=(o,ob,col)=>{ ob.position.set(o.x,0,-o.z); ob.rotation.set(0,-o.h,0); ob.scale.setScalar(1); col.set(o.col); };
+    if(md.startsWith("g:")){ const gt=md.slice(2), G2=trafficGlbGeo(gt); if(!G2) continue;
+      if(G2.paint) grp.add(cjInst("pg_p_"+gt,()=>G2.paint,CJM.carP,parked[md],mx,mz,pl));
+      if(G2.rest) grp.add(cjInst("pg_r_"+gt,()=>G2.rest,CJM.carR,parked[md],mx,mz,(o,ob,col)=>{ pl(o,ob,col); col.setRGB(1,1,1); }));
+    } else grp.add(cjInst("pb_"+md,()=>cjParkedGeo(md),CJM.car,parked[md],mx,mz,pl)); }
   if(lamps.length) grp.add(cjInst("lamp",()=>kindGeo("lamp",false),fm,lamps,mx,mz,(o,ob,col)=>{ ob.position.set(o.x,o.y,-o.z); ob.rotation.set(0,o.d>0?-o.h:Math.PI-o.h,0); ob.scale.setScalar(1); col.setRGB(1,1,1); }));
   const sp={}; for(const o of trees){ const kk=o.row||treeSpecies(o.kind,o.v,"tarmac"); (sp[kk]=sp[kk]||[]).push(o); }
-  if(bushes.length) grp.add(cjInst("t_bush",()=>kindGeo("bush",false,COARSE),CJM.trees,bushes,mx,mz,(o,ob,col)=>placeTree(o,ob,col,-.05)));
-  for(const k in sp) grp.add(cjInst("t_"+k,()=>kindGeo(k,false,COARSE),CJM.trees,sp[k],mx,mz,(o,ob,col)=>placeTree(o,ob,col,-.05)));
+  const lod=(key,k,list)=>{ const hi=COARSE?null:cjInst("t_"+k,()=>kindGeo(k,false,false),CJM.trees,list,mx,mz,(o,ob,col)=>placeTree(o,ob,col,-.05)),
+      lo=cjInst("tl_"+k,()=>kindGeo(k,false,true),CJM.trees,list,mx,mz,(o,ob,col)=>placeTree(o,ob,col,-.05));
+    if(hi){ grp.add(hi); hi.visible=false; } grp.add(lo); (t.lod=t.lod||[]).push({hi:hi,lo:lo}); };     // near tiles get the full trees, the rest the light ones
+  t.lod=[];
+  if(bushes.length) lod("t_bush","bush",bushes);
+  for(const k in sp) lod("t_"+k,k,sp[k]);
   // traffic lights on the corners of the lit junctions in this tile
   for(const N of OW.J){ if(!N.light) continue; if(N.x<x0||N.x>=x0+CJ_TILE||N.z<z0||N.z>=z0+CJ_TILE) continue;
     for(const o of N.list){ const T=o.r.T; if(T.n<6) continue; const i=o.start?Math.min(T.n-1,Math.ceil((N.rad+3)/STEP)):Math.max(0,T.n-1-Math.ceil((N.rad+3)/STEP));
@@ -7074,6 +7128,23 @@ function cjScenery(t,grp){
    a block); copying the model per tile filled the video memory with hundreds of identical trees */
 const CJGEO={};
 const _cjO=new THREE.Object3D(), _cjC=new THREE.Color();
+/* a parked car in ~200 triangles: a chamfered body, a glass cabin, four wheels (a street holds hundreds of them) */
+const CJ_PGEO={};
+function cjParkedGeo(md){
+  if(CJ_PGEO[md]) return CJ_PGEO[md];
+  const D={sedan:[4.5,1.78,.78,.62,-.15,1.6],hatch:[4.05,1.74,.80,.66,.25,1.5],wagon:[4.6,1.8,.80,.66,.45,1.9],suv:[4.5,1.85,.95,.75,.2,1.7],coupe:[4.3,1.8,.70,.55,-.05,1.5],van:[4.9,1.95,1.0,1.0,.6,2.6]}[md]||[4.4,1.78,.8,.62,0,1.6];
+  const [L,W,hb,hc,cz,cl]=D, parts=[], hw=W/2;
+  const body=new THREE.BoxGeometry(W,hb,L,1,1,1); body.translate(0,.32+hb/2,0);
+  // round the corners of the body a little: pull the top edge in
+  const P=body.attributes.position; for(let i=0;i<P.count;i++){ if(P.getY(i)>.32+hb*.9){ P.setX(i,P.getX(i)*.94); P.setZ(i,P.getZ(i)*.97); } } body.computeVertexNormals();
+  parts.push(colorGeo(body,0xffffff,0));
+  const cab=new THREE.BoxGeometry(W*.86,hc,cl,1,1,1); const C=cab.attributes.position;
+  for(let i=0;i<C.count;i++){ if(C.getY(i)>0){ C.setX(i,C.getX(i)*.86); C.setZ(i,C.getZ(i)*(md==="van"?.95:.72)); } }
+  cab.translate(0,.32+hb+hc/2,cz); cab.computeVertexNormals(); parts.push(colorGeo(cab,0x1b222c,0));
+  const roof=new THREE.BoxGeometry(W*.74,.05,cl*(md==="van"?.95:.7)); roof.translate(0,.32+hb+hc+.02,cz); parts.push(colorGeo(roof,0xffffff,0));
+  for(const z of [-L*.33,L*.32]) for(const sg of [-1,1]){ const c=new THREE.CylinderGeometry(.32,.32,.22,10); c.rotateZ(Math.PI/2); c.translate(sg*(hw-.1),.32,z); parts.push(colorGeo(c,0x151517,0)); }
+  return (CJ_PGEO[md]=mergeGeos(parts));
+}
 function cjInst(key,mkGeo,mat,list,mx,mz,place){
   let g=CJGEO[key]; if(!g){ g=mkGeo().clone(); g.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,0,0),CJ_TILE*.75+30); g.__keep=true; CJGEO[key]=g; }
   const m=new THREE.InstancedMesh(g,mat,list.length); m.position.set(mx,0,-mz);
@@ -7088,11 +7159,31 @@ function cjBuildTile(t){
   for(const k in rb){ const m=new THREE.Mesh(rb[k],k==="pad"||k==="side"?M.road:M[k]); if(k==="brg") m.castShadow=true; m.receiveShadow=true; m.renderOrder={side:.5,pad:1,road:2,gravel:2,pave:2,mark:3,msol:4,mdash:4,walk:0,brg:0}[k]; grp.add(m); }
   if(t.blds.length){ const bg=cjBuildingGeos(t.blds);
     for(const k in bg){ if(!bg[k]) continue; const m=new THREE.Mesh(bg[k],k==="roof"?M.roof:M.fac[k]); m.castShadow=true; m.receiveShadow=true; grp.add(m); } }
+  { const bk=cjBanks(t); if(bk){ const m=new THREE.Mesh(bk,M.brg); m.receiveShadow=true; grp.add(m); } }
   t.objs=cjScenery(t,grp);
   for(const o of t.objs){ const k=Math.floor(o.x/20)+","+Math.floor(o.z/20); let l=G.objGrid.get(k); if(!l) G.objGrid.set(k,l=[]); l.push(o); }
   t.tileEntries=W3.tiles.splice(t0);                      // the instanced scenery's own LOD entries, kept with the tile
   W3.tiles.push(...t.tileEntries);
   S.add(grp); t.grp=grp; t.built=true;
+}
+/* the river banks: stone walls down to the water along the edge of the water (marching squares on the land-use grid,
+   the same edge the ground's cut-out follows), so the Someș runs between embankments 2.5 m below the streets */
+function cjBanks(t){
+  const M=CJ.meta, [tx,tz]=t.k.split(",").map(Number), x0=tx*CJ_TILE, z0=tz*CJ_TILE;
+  const c0=Math.floor((x0-M.X0)/M.CELL-.5), c1=Math.ceil((x0+CJ_TILE-M.X0)/M.CELL-.5), r0=Math.floor((M.Z1-(z0+CJ_TILE))/M.CELL-.5), r1=Math.ceil((M.Z1-z0)/M.CELL-.5);
+  const W=(c,r)=>{ if(c<0||r<0||c>=M.GW||r>=M.GH) return 0; return CJ.LU[r*M.GW+c]===6?1:0; };
+  const P=[], U=[], I=[]; let n=0;
+  const X=c=>M.X0+(c+.5)*M.CELL, Z=r=>M.Z1-(r+.5)*M.CELL;
+  const wall=(ax,az,bx,bz)=>{ const L=Math.hypot(bx-ax,bz-az); if(L<.05) return; P.push(ax,.0,-az, bx,.0,-bz, bx,-3.4,-bz, ax,-3.4,-az); U.push(0,0,L/3,0,L/3,1,0,1); I.push(n,n+1,n+2,n,n+2,n+3); n+=4; };
+  let any=false;
+  for(let r=r0;r<r1;r++) for(let c=c0;c<c1;c++){
+    const a=W(c,r), b=W(c+1,r), d=W(c,r+1), e=W(c+1,r+1), k=a|(b<<1)|(e<<2)|(d<<3); if(k===0||k===15) continue; any=true;
+    const xa=X(c), xb=X(c+1), za=Z(r), zb=Z(r+1), mx=(xa+xb)/2, mz=(za+zb)/2;
+    const T=[mx,za], R=[xb,mz], B=[mx,zb], L=[xa,mz];
+    const segs={1:[[L,T]],2:[[T,R]],3:[[L,R]],4:[[R,B]],5:[[L,T],[R,B]],6:[[T,B]],7:[[L,B]],8:[[B,L]],9:[[B,T]],10:[[T,R],[B,L]],11:[[B,R]],12:[[R,L]],13:[[R,T]],14:[[T,L]]}[k];
+    for(const [p,q] of segs) wall(p[0],p[1],q[0],q[1]); }
+  if(!any) return null;
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(U,2)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
 function cjDropTile(t){
   if(!t.built) return;
@@ -7106,6 +7197,8 @@ function cjDropTile(t){
 /* build what comes into range (a little each frame), drop what is left far behind */
 function cjStream(force){
   if(!OW.tiles||!W3.scene) return;
+  { const c=W3.camera&&W3.camera.position; if(c && (CJ.sf||0)%2===0) for(const t of OW.tiles.values()){ if(!t.built||!t.lod) continue; const near=Math.hypot(t.mx-c.x,t.mz+c.z)<330;
+      if(t.lodNear!==near){ t.lodNear=near; for(const q of t.lod){ if(q.hi){ q.hi.visible=near; q.lo.visible=!near; } } } } }
   CJ.sf=(CJ.sf||0)+1; if(!force && CJ.sf%4) return;
   const cam=W3.camera.position, cx=cam.x, cz=-cam.z, LOAD=COARSE?700:1050, DROP=LOAD+260;
   const need=[];
@@ -7437,6 +7530,10 @@ function cjEventBarriers(e){
       const h=T.hd[ii], nx=Math.cos(h), nz=-Math.sin(h), n=Math.max(2,Math.ceil(r.hw*2/2.3));
       for(let k=0;k<n;k++){ const off=-r.hw+(k+.5)*(2*r.hw/n), x=px+nx*off, z=pz+nz*off;
         list.push({kind:"barrier",x:x,z:z,y:0,h:h,r:1.0,hit:true,knock:true,soft:true,v:Math.random(),bar:1}); } } }
+  // the race route and the stubs of its side streets up to the barriers are closed; the rest of the city keeps its traffic
+  { const RJ=new Set(); OW.J.forEach((N,j)=>{ if(N.deg>=2 && near(N.x,N.z)<14) RJ.add(j); });
+    for(const r of OW.roads){ const T=r.T, m=T.n>>1; r.closed = near(T.x[m],T.z[m])<r.hw+4 || near(T.x[0],T.z[0])<r.hw+4&&near(T.x[T.n-1],T.z[T.n-1])<r.hw+4 || RJ.has(r.ja) || RJ.has(r.jb); }
+    if(e.type!=="police") for(const t of OWS.traffic){ if(t.mode==="chase") continue; t.hidden=true; if(trafficRespawn(t,40,400)) t.hidden=false; } }
   if(!list.length) return;
   const geo=owKindGeo("barrier"), m=new THREE.InstancedMesh(geo,CJM.props||new THREE.MeshLambertMaterial({vertexColors:true}),list.length), o3=new THREE.Object3D(), col=new THREE.Color(1,1,1);
   list.forEach((o,i)=>{ o3.position.set(o.x,0,-o.z); o3.rotation.set(0,-o.h+Math.PI/2,0); o3.scale.setScalar(1); o3.updateMatrix(); m.setMatrixAt(i,o3.matrix); m.setColorAt(i,col); o.__inst=[[m,i]]; });
@@ -7444,7 +7541,7 @@ function cjEventBarriers(e){
   for(const o of list){ const k=Math.floor(o.x/20)+","+Math.floor(o.z/20); let l=G.objGrid.get(k); if(!l) G.objGrid.set(k,l=[]); l.push(o); }
   CJ.bar={mesh:m,list:list};
 }
-function cjClearBarriers(){ const b=CJ.bar; if(!b) return; W3.scene&&W3.scene.remove(b.mesh); b.mesh.dispose();
+function cjClearBarriers(){ if(OW.roads) for(const r of OW.roads) r.closed=false; const b=CJ.bar; if(!b) return; W3.scene&&W3.scene.remove(b.mesh); b.mesh.dispose();
   const s=new Set(b.list); for(const o of b.list){ const k=Math.floor(o.x/20)+","+Math.floor(o.z/20), l=G.objGrid.get(k); if(l) G.objGrid.set(k,l.filter(q=>!s.has(q))); } CJ.bar=null; }
 (function(){
   const se=startEvent; startEvent=function(e){ se(e); try{ cjEventBarriers(e); }catch(err){ console.warn(err); } if(typeof PEDS!=="undefined") for(const p of PEDS.list){ p.r=null; }
@@ -13040,7 +13137,7 @@ function glbTargetLen(type){ const M=CAR_MODELS[type]; if(M&&M.st) return M.st[M
 const GLB_WHEEL0=/wheel|tyre|tire|(^|[^t])rim\b|rims|roata|roti|rueda|rad_|felge|reifen/i,
   // not the steering wheel, and not "trim" (a black window seal called "rubber_trim" was taken for a wheel, cut in
   // four and spun with the wheels: the black loop going up and down over the roof)
-  GLB_WHEEL={test:s=>GLB_WHEEL0.test(s) && !/steer|lenkrad|volan|cockpit_|interior/i.test(s)}, GLB_LAMP=/tail|brake|stop|red.?glass|red.?lens|rear.?(light|lamp)|backlight|taillight|stopuri|stop_/i, GLB_PAINT=/paint|body|carpaint|car_paint|exterior|caroserie|^skin_?\d*$|^skin\b/i;   // SKIN_00: the car paint in models converted from Assetto Corsa
+  GLB_WHEEL={test:s=>GLB_WHEEL0.test(s) && !/steer|lenkrad|volan|cockpit_|interior/i.test(s)}, GLB_LAMP=/tail|brake|stop|red.?glass|red.?lens|rear.?(light|lamp)|backlight|taillight|stopuri|stop_/i, GLB_PAINT=/paint|body|carpaint|car_paint|exterior|caroserie|^skin_?\d*$|^skin\b|pintura|^primary$|carpaint/i;   // SKIN_00: the car paint in models converted from Assetto Corsa
 
 /* a fitted copy of a cached model for one car */
 function glbInstance(type,color){
@@ -13171,7 +13268,7 @@ function glbGlow(car,wrap,hasLamps){
       if(top){ const y=lo.y+(top.y-lo.y)*.66; let best=null; for(const p of prof) if(p && p.z>zmax-S.z*.08 && (!best || Math.abs(p.y-y)<Math.abs(best.y-y))) best=p; hit=best; } }
     if(!hit) continue;
     const m=new THREE.Mesh(new THREE.PlaneGeometry(S.x*.2,S.x*.2),new THREE.MeshBasicMaterial({map:GLB_GLOWTEX,transparent:true,depthWrite:false,
-      blending:THREE.AdditiveBlending,opacity:1,toneMapped:false}));
+      blending:THREE.AdditiveBlending,opacity:1,toneMapped:false,side:THREE.DoubleSide}));
     // hit is in the car's own space; the glow hangs on the body, which may sit higher or be tilted: convert
     const wp=car.root.localToWorld(new THREE.Vector3(hit.x,hit.y,hit.z+.03)); car.body.updateMatrixWorld(true); car.body.worldToLocal(wp);
     m.position.copy(wp); m.renderOrder=3; m.visible=false;
@@ -13242,7 +13339,7 @@ function glbWheels(car,wrap){
     for(const m of inst.lamps) if(!L.includes(m) && m.emissive){ m.emissive.setHex(0); }
     for(const m of glbRedLamps(car,inst.wrap,inst.paints)) if(!L.includes(m)) L.push(m);
     car.__redLamps=L;
-    const glow=glbGlow(car,inst.wrap,L.length>0);
+    const glow=glbGlow(car,inst.wrap,L.length>0); car.__tailGlows=glow; car.__rev=null;
     // one switch for the brake lamps, whatever they turned out to be: the model's lamp materials, red lenses found
     // at the back, and a glow on each rear lamp so braking reads even on models whose lamps are painted in a texture
     let hexNow=0, intNow=1;
@@ -13299,7 +13396,7 @@ function glbList(){
        <button class="btn ghost" data-glb="size" data-t="${c.type}" data-i="${i}">${T_("Mărime")} ${Math.round((m.scale||1)*100)}%</button>
        <button class="btn ghost" data-glb="del" data-t="${c.type}" data-i="${i}">${T_("Șterge")}</button>`:""}
        ${c.custom?`<button class="btn ghost" data-glb="cdel" data-t="${c.type}" data-i="${i}" style="border-color:#a33">${T_("Șterge mașina")}</button>`:""}</p></div>`); });
-  $("glbList").innerHTML=ccForm()+rows.join(""); ccWire();
+  $("glbList").innerHTML=ccForm()+rows.join("")+(typeof BC_LIST!=="undefined"?`<div class="card" style="cursor:default;grid-column:1/-1"><h3>${T_("Modele incluse în joc")}</h3><p style="font-size:.85em;opacity:.85">${BC_LIST.filter(d=>d.credit).map(d=>escapeHTML(d.name)+": "+escapeHTML(d.credit)).join("<br>")}</p></div>`:""); ccWire();
   for(const b of $("glbList").querySelectorAll("[data-glb]")){ if(b.tagName==="SELECT") b.onchange=()=>glbAction("psel",b.dataset.t,+b.dataset.i,+b.value); else b.onclick=()=>glbAction(b.dataset.glb,b.dataset.t,+b.dataset.i); }
 }
 /* every part of the model that has a colour, by name and size: the one chosen is the one the game paints */
@@ -13330,7 +13427,7 @@ async function glbOnFile(){
   if(f.size>80*1048576){ glbStatus(T_("Fișierul e prea mare (peste 80 MB).")); return; }
   glbStatus(T_("Se încarcă modelul…"));
   try{ const buf=await f.arrayBuffer(); const scene=await glbParse(buf);
-    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,paintSet6:true,flipFix:true,flipFix2:true,scale:1};
+    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,paintSet6:true,paintSet7:true,flipFix:true,flipFix2:true,scale:1};
     await glbPut(type,rec); GLB.meta[type]=rec; glbCacheScene(type,scene); setTimeout(()=>glbWarm(type),50);
     W3.menuCar=null; glbList(); glbStatus(T_("Model încărcat. Dacă merge cu spatele, apasă „Întoarce (față/spate)”."));
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
@@ -13485,7 +13582,7 @@ function glbMarkWheels(scene,swap){
     if(bb.min.y-all.min.y<H*.04 && z.y>H*.3 && z.y<H*.62 && Math.abs(along-z.y)<z.y*.25 && across<Wc*.22 && along<Lc*.25) o.userData.wheelish=true; });
 }
 function glbFindPaint(scene){
-  const NOT=/glass|window|windshield|tyre|tire|wheel|rim|chrom|silver|metal_?trim|interior|^int_|_int$|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|underbody|exhaust|mirror_?glass|logo|badge|carbon/i;
+  const NOT=/glass|window|windshield|tyre|tire|wheel|(^|[^a-z])rims?(?![a-z])|chrom|silver|metal_?trim|interior|interno|salon|tela|^int_|_int$|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|underbody|exhaust|mirror_?glass|logo|badge|carbon/i;
   const area=new Map(), exA=new Map(), rest=new Set(), painty=new Set(), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
   scene.updateMatrixWorld(true);
   scene.traverse(o=>{ if(!o.isMesh||!o.geometry) return; const mats=[].concat(o.material), g=o.geometry, P=g.attributes.position, I=g.index;
@@ -13509,6 +13606,7 @@ function glbFindPaint(scene){
         s+=b.sub(a).cross(c.sub(a)).length()/2; }
       area.set(m,(area.get(m)||0)+s); if(meshOut) exA.set(m,(exA.get(m)||0)+s); } });
   for(const [m,s] of exA) if(s>(area.get(m)||0)*.5) rest.add(m);
+  for(const m of area.keys()) if(/carpaint|car_paint|body_?paint|_paint$|^skin_?\d*$|pintura|^primary$/i.test(m.name||"")) rest.delete(m);   // named as the paint: that settles it
   // candidates, biggest first; a material named like paint goes to the front
   // the likely paints first; then every other part, so the right one can always be picked by hand
   const ok=[...area.entries()].filter(e=>!rest.has(e[0])), no=[...area.entries()].filter(e=>rest.has(e[0]));
@@ -13516,7 +13614,7 @@ function glbFindPaint(scene){
   let byName=[...area.keys()].filter(m=>GLB_PAINT.test(m.name||""));
   // game rips mark the body-coloured parts precisely ("carpaint", "..._paint"): then a plain "paint.003" (a painted
   // engine part, a seat frame) is not the body
-  const strong=byName.filter(m=>/carpaint|car_paint|body_?paint|_paint$|^skin_?\d*$/i.test(m.name||""));
+  const strong=byName.filter(m=>/carpaint|car_paint|body_?paint|_paint$|^skin_?\d*$|pintura|^primary$/i.test(m.name||""));   // pintura: Portuguese/Spanish exports; primary: GTA-style cars
   if(strong.length) byName=strong;
   if(byName.length){ painty.clear(); for(const m of byName) painty.add(m); }
   const list=ok.sort((x,y)=>(painty.has(y[0])-painty.has(x[0]))||y[1]-x[1]).map(e=>e[0])
@@ -13556,10 +13654,12 @@ async function glbBoot(){
   try{ const all=await glbAll();
     // the car you have selected first, the rest one at a time with a breath between them so the menu stays responsive
     const order=Object.keys(all).sort((x,y)=>((G.car&&G.car.type===y)?1:0)-((G.car&&G.car.type===x)?1:0));
-    for(const type of order){ const rec=all[type]; if(!rec.paintSet||!rec.paintSet2||!rec.paintSet4||!rec.paintSet5||!rec.paintSet6){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; rec.paintSet3=true; rec.paintSet4=true; rec.paintSet5=true; rec.paintSet6=true; rec.paintIdx=0; rec.paintName=null; glbPut(type,rec); } GLB.meta[type]=rec;
+    for(const type of order){ const rec=all[type]; if(!rec.data){ GLB.saved=GLB.saved||{}; GLB.saved[type]=rec; continue; }   // settings for a built-in model (its file comes from the site)
+      if(!rec.paintSet||!rec.paintSet2||!rec.paintSet4||!rec.paintSet5||!rec.paintSet6||!rec.paintSet7){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; rec.paintSet3=true; rec.paintSet4=true; rec.paintSet5=true; rec.paintSet6=true; rec.paintSet7=true; rec.paintIdx=0; rec.paintName=null; glbPut(type,rec); } GLB.meta[type]=rec;
       try{ glbCacheScene(type,await glbParse(rec.data)); W3.menuCar=null; await new Promise(r=>setTimeout(r,0)); setTimeout(()=>glbWarm(type),50); }catch(e){ console.warn("model",type,e); } }
     if(Object.keys(GLB.cache).length) W3.menuCar=null;
   }catch(e){ console.warn(e); }
+  if(typeof bcLoadAll==="function") bcLoadAll();
 }
 /* ---------- your own cars: a model plus a name and its numbers, added to the car list ----------
    kept in this browser (the numbers in localStorage, the model with the others in IndexedDB) */
@@ -13613,7 +13713,7 @@ function ccWire(){
     try{ const buf=await f.arrayBuffer(), scene=await glbParse(buf);
       const d={id:"cc"+Date.now().toString(36), name:$("ccName").value.trim().slice(0,40), hp:+$("ccHp").value, kg:+$("ccKg").value, kmh:+$("ccKmh").value,
         drive:$("ccDrive").value, engine:$("ccEng").value, body:$("ccBody").value, color:$("ccCol").value};
-      const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,paintSet6:true,flipFix:true,flipFix2:true,scale:1};
+      const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,paintSet6:true,paintSet7:true,flipFix:true,flipFix2:true,scale:1};
       const c=ccRegister(d); CC_LIST.push(d); ccSave();
       await glbPut(d.id,rec); GLB.meta[d.id]=rec; glbCacheScene(d.id,scene); setTimeout(()=>glbWarm(d.id),50);
       G.car=typeof carWithPaint==="function"?carWithPaint(c):c; W3.menuCar=null; glbList();
@@ -13680,6 +13780,91 @@ Object.assign(DICT,{"Sunet motor: încarcă înregistrare":"Engine sound: load a
  "O înregistrare a motorului (mp3, wav, ogg), la turație constantă":"A recording of the engine (mp3, wav, ogg) at steady revs","Mașina folosește din nou sunetul sintetizat.":"The car uses the synthesized sound again.",
  "Se citește înregistrarea…":"Reading the recording…","Înregistrarea e pusă pe mașină. Se aude în cursă, urmând turația și accelerația.":"The recording is on the car. You'll hear it in the race, following revs and throttle.",
  "Nu am putut citi fișierul audio.":"Couldn't read the audio file.","Fișierul audio e prea mare (peste 25 MB).":"The audio file is too big (over 25 MB)."});
+
+/* ---------- cars that come with the game as models: Romanian roads' everyday cars ----------
+   The models are separate files next to the game (apex_cars/*.glb), read when the game starts; until then (or offline,
+   or opened from disk) the drawn body stands in. All CC-BY 4.0, credited in the Models screen. A model you load
+   yourself for one of these cars replaces the built-in one. */
+const BC_LIST=[
+  {id:"logan",  name:"Dacia Logan 1.6 16V", body:"sedan", len:4.29, kmh:183, kg:1090, hp:105, drive:"fwd", engine:"i4", color:"#c8ccd2",
+   desc:"Mașina României: 1.6 16V, 105 CP, tracțiune față. Simplă, robustă, iartă orice.", file:"logan.glb", credit:"„Dacia Logan low poly” — Dan (sketchfab.com/solidmodelsproject), CC-BY 4.0"},
+  {id:"sandero",name:"Dacia Sandero 1.6 MPI", body:"hatch", len:4.02, kmh:170, kg:1050, hp:90, drive:"fwd", engine:"i4", color:"#1f4fa8",
+   desc:"Hatchback de oraș: 1.6 MPI, 90 CP. Scurt și vioi printre blocuri.", file:"sandero.glb", paint:"Color_003", credit:"„Dacia Sandero” — tonielpro520 (sketchfab.com/tonielpro520), CC-BY 4.0"},
+  {id:"focus",  name:"Ford Focus Sedan 1.6", body:"sedan", len:4.53, kmh:198, kg:1280, hp:125, drive:"fwd", engine:"i4", color:"#8a1c1c",
+   desc:"Compacta europeană: 1.6 Ti-VCT, 125 CP, șasiu foarte bun în viraje.", file:"focus.glb", credit:"„Ford Focus Sedan” — BHP3D (sketchfab.com/BHP3D), CC-BY 4.0"},
+  {id:"superb", name:"Škoda Superb 2.0 TSI 4x4", body:"sedan", len:4.86, kmh:250, kg:1615, hp:280, drive:"awd", engine:"i4t", color:"#1a1b1e",
+   desc:"Limuzina care surprinde: 2.0 TSI, 280 CP, tracțiune integrală. Lungă, dar lipită de asfalt.", file:"superb.glb", credit:"„2017 Skoda Superb” — BHP3D (sketchfab.com/BHP3D), CC-BY 4.0"},
+  {id:"zafira", name:"Opel Zafira A 1.8 16V", body:"sedan", len:4.32, kmh:195, kg:1390, hp:125, drive:"fwd", engine:"i4", color:"#5c6670",
+   desc:"Monovolumul familiei: 1.8 16V, 125 CP, șapte locuri. Înalt, dar surprinzător de cuminte în viraje.", file:"zafira.glb", credit:"„2002 Opel Zafira” — tonielpro520 (sketchfab.com/tonielpro520), CC-BY 4.0"},
+  {id:"zafirac", name:"Opel Zafira Tourer 2.0 CDTI", body:"sedan", len:4.66, kmh:208, kg:1650, hp:165, drive:"fwd", engine:"i4t", color:"#14284a",
+   desc:"Monovolum modern: 2.0 CDTI, 165 CP, cuplu mare. Modelul 3D se încarcă din „Modele 3D proprii”.", file:null},
+  {id:"adam", name:"Opel Adam Rocks S 1.4 Turbo", body:"hatch", len:3.75, kmh:210, kg:1180, hp:150, drive:"fwd", engine:"i4t", color:"#d23a2a",
+   desc:"Mic și nervos: 1.4 Turbo, 150 CP, ampatament scurt. Modelul 3D se încarcă din „Modele 3D proprii”.", file:null},
+  {id:"symbol", name:"Renault Symbol 1.4 16V", body:"sedan", len:4.26, kmh:180, kg:1060, hp:98, drive:"fwd", engine:"i4", color:"#e9e9e6",
+   desc:"Sedanul anilor 2000: 1.4 16V, 98 CP. Modelul 3D se încarcă din „Modele 3D proprii” (licența lui nu permite să fie inclus).", file:null}
+];
+/* a drawn stand-in body of the right length: the Galant's saloon (or a hatch) stretched to the car */
+function bcModel(d){
+  const base=CAR_MODELS[d.body==="hatch"?"hatch":"galant"]||CAR_MODELS.galant||CAR_MODELS.gt;
+  const M=JSON.parse(JSON.stringify(base)); if(!M.st) return base;
+  const L0=M.st[M.st.length-1][0]-M.st[0][0], k=d.len/L0;
+  for(const r of M.st) r[0]*=k; if(M.cab) M.cab=M.cab.map(v=>v*k); if(M.wh) for(const w of M.wh) w[0]*=k;
+  return M;
+}
+for(const d of BC_LIST){ CAR_MODELS[d.id]=bcModel(d); const c=ccCar(Object.assign({},d)); delete c.custom; c.desc=d.desc; c.builtin=d.file?1:0;
+  const i=CARS.findIndex(x=>x.id===d.id); if(i>=0) CARS[i]=c; else CARS.push(c); }
+const BC={loaded:{}, race:{}, busy:{}};
+function bcMeta(d,size){ const saved=(GLB.saved&&GLB.saved[d.id])||{};
+  const m=Object.assign({name:d.file+" ("+T_("inclus")+")",size:size,paintName:d.paint||null,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,paintSet6:true,flipFix:true,flipFix2:true,scale:1},saved,{builtin:true}); delete m.data; return m; }
+async function bcFetch(f){ const r=await fetch("apex_cars/"+f); if(!r.ok) throw new Error(f+" "+r.status); return r.arrayBuffer(); }
+/* at start: the light version of each model (traffic, parked cars, and the showroom until the full one is read) */
+async function bcLoadAll(){
+  for(const d of BC_LIST){ if(!d.file) continue;
+    try{ const buf=await bcFetch("t_"+d.file), tt="t_"+d.id; CAR_MODELS[tt]=CAR_MODELS[d.id];
+      GLB.meta[tt]=bcMeta(d,buf.byteLength); glbCacheScene(tt,await glbParse(buf)); BC.loaded[d.id]=true;
+      if(!GLB.meta[d.id]){ GLB.meta[d.id]=bcMeta(d,buf.byteLength); glbCacheScene(d.id,await glbParse(buf)); W3.menuCar=null; }
+      if(typeof trafficModelsChanged==="function") trafficModelsChanged();
+      await new Promise(r=>setTimeout(r,0));
+    }catch(e){ console.warn("built-in car",d.id,e); } }
+}
+/* the full model, read when you pick the car */
+async function bcUpgrade(id){
+  const d=BC_LIST.find(x=>x.id===id); if(!d||!d.file||BC.race[id]||BC.busy[id]) return; const m=GLB.meta[id]; if(m && !m.builtin) return;
+  BC.busy[id]=true;
+  try{ const buf=await bcFetch(d.file); const sc=await glbParse(buf); GLB.meta[id]=bcMeta(d,buf.byteLength); glbCacheScene(id,sc); BC.race[id]=true; W3.menuCar=null; setTimeout(()=>glbWarm(id),50); }
+  catch(e){ console.warn("built-in car",id,e); }
+  BC.busy[id]=false;
+}
+setInterval(()=>{ if(G.car && BC_LIST.some(d=>d.id===G.car.id && d.file)) bcUpgrade(G.car.id); },700);
+/* the models usable as traffic: the built-in everyday cars (their light versions) and your own models on these cars */
+function trafficGlbTypes(){ const out=[]; for(const d of BC_LIST){ const m=GLB.meta[d.id];
+    if(m && !m.builtin && GLB.cache[d.id]) out.push(d.id); else if(GLB.cache["t_"+d.id]) out.push("t_"+d.id); } return out; }
+/* a whole model in two draw calls for traffic and parked cars: the paint (coloured per car) and everything else with
+   its colours baked into the vertices (each car on the street costs two calls, not a hundred) */
+const BC_TGEO={};
+function trafficGlbGeo(type){
+  if(BC_TGEO[type]) return BC_TGEO[type];
+  if(!GLB.cache[type]) return null;
+  const KEY="#ff00fe", car=makeCar(type,KEY); car.root.updateMatrixWorld(true);
+  const inv=new THREE.Matrix4().copy(car.root.matrixWorld).invert(), A={paint:{p:[],n:[],c:[]}, rest:{p:[],n:[],c:[]}}, v=new THREE.Vector3(), nv=new THREE.Vector3(), nm=new THREE.Matrix3(), mw=new THREE.Matrix4();
+  const key=new THREE.Color(KEY);
+  car.root.traverse(o=>{ if(!o.isMesh||!o.geometry||!o.visible) return; let vis=true; for(let q=o;q;q=q.parent) if(q.visible===false){ vis=false; break; } if(!vis) return;
+    const mats=[].concat(o.material); if(mats.every(m=>m && m.blending===THREE.AdditiveBlending)) return;
+    const g=o.geometry, P=g.attributes.position, N=g.attributes.normal, I=g.index; if(!P) return;
+    mw.multiplyMatrices(inv,o.matrixWorld); nm.getNormalMatrix(mw);
+    const groups=g.groups&&g.groups.length?g.groups:[{start:0,count:I?I.count:P.count,materialIndex:0}];
+    for(const gr of groups){ const m=Array.isArray(o.material)?o.material[gr.materialIndex||0]:o.material; if(!m||!m.color) continue;
+      const isPaint=Math.abs(m.color.r-key.r)<.02&&Math.abs(m.color.g-key.g)<.02&&Math.abs(m.color.b-key.b)<.02;
+      const glass=m.transparent && m.opacity<.9;
+      const col=isPaint?null:(glass?new THREE.Color(.04,.05,.06):(typeof glbLook==="function"?glbLook(m):m.color.clone()));
+      const B=isPaint?A.paint:A.rest;
+      for(let k=gr.start;k<gr.start+gr.count;k++){ const i=I?I.getX(k):k; v.fromBufferAttribute(P,i).applyMatrix4(mw); B.p.push(v.x,v.y,v.z);
+        if(N){ nv.fromBufferAttribute(N,i).applyMatrix3(nm).normalize(); B.n.push(nv.x,nv.y,nv.z); } else B.n.push(0,1,0);
+        if(col) B.c.push(col.r,col.g,col.b); } } });
+  const mk=(B,vc)=>{ if(!B.p.length) return null; const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(B.p,3)); g.setAttribute("normal",new THREE.Float32BufferAttribute(B.n,3));
+    if(vc) g.setAttribute("color",new THREE.Float32BufferAttribute(B.c,3)); g.computeBoundingSphere(); g.__keep=true; return g; };
+  return BC_TGEO[type]={paint:mk(A.paint,false), rest:mk(A.rest,true)};
+}
 
 </script>
 </body>
