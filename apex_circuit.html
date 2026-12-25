@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-O · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-P · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -769,7 +769,7 @@ const CARS=[
    desc:"Coupé de turisme din '90: 2.5 atmosferic, 8300 rpm, echilibru perfect. Ușor, precis, trebuie ținut sus în turații."},
   {id:"rc4", name:"RC-4 Evo", type:"rally", color:"#2f7de0",
    top:.90, accel:1.00, grip:1.16, hand:1.12, kmh:205, drive:"awd",
-   m:1300, P:225e3, a:1.24, b:1.30, h:.50, mu:1.02, loose:1.18, cs:1.10,
+   m:1400, P:210e3, a:1.24, b:1.30, h:.50, mu:1.02, loose:1.18, cs:1.10,
    desc:"Tracțiune integrală. Cea mai bună alegere pe pietriș, zăpadă și noroi."},
   {id:"duel", name:"Duel GT-500", type:"gt", color:"#8a2be2",
    top:1.04, accel:.86, grip:.86, hand:.82, kmh:265, drive:"rwd",
@@ -785,7 +785,7 @@ const CARS=[
    desc:"V6 biturbo de 510 CP, direcție foarte directă. Cel mai precis sedan de pe listă."},
   {id:"galant", name:"Mitsubishi Galant VR-4", type:"galant", color:"#b01020",
    top:.88, accel:.90, grip:1.08, hand:1.00, kmh:230, drive:"awd", turbo:1,
-   m:1400, P:180e3, a:1.25, b:1.35, h:.52, mu:1.00, loose:1.14, cs:1.0,
+   m:1420, P:150e3, a:1.25, b:1.35, h:.52, mu:1.00, loose:1.14, cs:1.0,
    desc:"Legenda de raliu a anilor '90: 2.0 turbo, tracțiune integrală. Iertător pe orice suprafață."},
   {id:"dacia", name:"Dacia 1310 Raliu", type:"dacia", color:"#eeece4",
    top:.74, accel:.72, grip:.96, hand:1.06, kmh:178, drive:"fwd",
@@ -805,10 +805,10 @@ const GRAV=9.81;
 const MAXSPEED=70;                     // m/s reference for sound
 const GEARTOP=[.24,.38,.52,.67,.83,1.00];
 const ASSIST=[.10,.04,0];              // grip help by difficulty (Legend is raw)
-const SURF={tarmac:1.32,coast:1.32,night:1.28,mountain:1.32,desert:1.02,forest:.98,snow:.70,mud:.82};
+const SURF={tarmac:1.06,coast:1.06,night:1.03,mountain:1.06,desert:.82,forest:.79,snow:.56,mud:.66};   // real road-tyre grip: ~1.05 g on dry asphalt (it was 1.3+, cars braked and cornered like race cars)
 const RALLYPAD=220;      // rally stages finish this far before the road ends, so there is room to stop
 const OWH={lock:1.6,rlim:1.15,gain:1,grip:1.05,catchK:1,rlim2:1.05,yawK:12,latK:.85,slipK:9};   // open-world handling
-const OFFMU={grass:1.0,sand:.88,snow:.66};
+const OFFMU={grass:.66,sand:.58,snow:.5};
 const RUNOFF={cluj:16,riviera:7,eiger:6,neon:2.6,dakar:22,pine:16,snow:20,mud:16,lago:20,hakone:8,costa:9,transfag:6,outback:22,ardennes:14};
 
 /* ============================================================
@@ -925,13 +925,13 @@ function stepCar(B,C,inp,dt,T,theme){
   const fr=au/vTop;
   let g=B.gear||0;
   if(B.shiftT>0) B.shiftT-=dt;
-  if(g<5 && fr>GEARTOP[g]*.985){ g++; B.shiftT=.11*(C.shift||1); }
+  if(g<5 && fr>GEARTOP[g]*.985){ g++; B.shiftT=.22*(C.shift||1); }
   else if(g>0 && fr<GEARTOP[g-1]*.86){ g--; }
   B.gear=g;
   const lo=g?GEARTOP[g-1]*.86:0;
   B.rpm=clamp((fr-lo)/(GEARTOP[g]-lo),0,1);
   const rpmReal=.30+.70*clamp(fr/GEARTOP[g],0,1);
-  let P=C.P*powerCurve(rpmReal)*(1-clamp(G.damage-.4,0,.6)*.35);
+  let P=C.P*.86*powerCurve(rpmReal)*(1-clamp(G.damage-.4,0,.6)*.35);   // at the wheels: ~14% lost in the gearbox and diff
   if(C.turbo){
     const bt = inp.thr>0 ? clamp(.25+rpmReal*.6+fr*.6,0,1) : 0;
     B.boost=lerp(B.boost,bt,clamp(dt*(bt>B.boost?2.4:1.6),0,1));
@@ -4138,7 +4138,7 @@ const OWT={id:"ow", name:"Apex City", theme:"city", rally:false, laps:1, hw:6};
 THEMES.city={sky:["#2a6fc0","#9fd2f5","#cfe9ff"], fog:"#c9d6e0",
   light:{road:"#5a5a5a",grass:"#4f8a3c",rumble:"#e8e8e8",lane:"#efefef"},
   dark:{road:"#555",grass:"#46803a",rumble:"#c0392b",lane:"#555"}, scen:[], grip:1, off:"grass"};
-SURF.city=1.32;
+SURF.city=1.06;
 
 /* ---------- the road network ---------- */
 const GRID=[-600,-400,-200,0,200,400,600];
@@ -5090,7 +5090,7 @@ function windowTexture(){
 }
 /* facade textures: 8x8 window bays per texture, one bay = one window of one floor */
 function facadeTexture(style){
-  const R=rng({classic:3,block:5,office:7,brick:9,stone:11,modern:13,tile:15}[style]);
+  const R=rng({classic:3,block:5,office:7,brick:9,stone:11,modern:13,tile:15,panel:17}[style]||19);
   return canvasTex(512,512,(g,w,h)=>{
     const C=64;
     const noise=(base,n,a)=>{ g.fillStyle=base; g.fillRect(0,0,w,h); for(let i=0;i<n;i++){ g.fillStyle=`rgba(${R()<.5?0:255},${R()<.5?0:255},${R()<.5?0:255},${a*R()})`; g.fillRect(R()*w,R()*h,1+R()*3,1+R()*3); } };
@@ -5108,6 +5108,32 @@ function facadeTexture(style){
         if(R()<.35){ g.fillStyle=["#3e6a4a","#6a4a30","#4a5a6a"][fx%3]; g.fillRect(x+8,y+10,7,42); g.fillRect(x+49,y+10,7,42);
           g.fillStyle="rgba(0,0,0,.25)"; for(let k=0;k<8;k++){ g.fillRect(x+8,y+13+k*5,7,1); g.fillRect(x+49,y+13+k*5,7,1); } }
         g.fillStyle="rgba(0,0,0,.12)"; g.fillRect(x+16,y+5,32,3); }
+    } else if(style==="panel"){
+      // a Romanian block of flats from the '70s-'80s: prefab panels (thermal-insulated, pale), white PVC windows,
+      // glazed loggias each closed in by its owner (white, brown or aluminium frames), AC units, grime under the sills
+      noise("#e4dfd4",9000,.05);
+      for(let i=0;i<=8;i++){ g.fillStyle="rgba(70,66,60,.16)"; g.fillRect(0,i*C-1,w,2); }                       // floor joints
+      for(let i=0;i<=8;i+=2){ g.fillStyle="rgba(70,66,60,.10)"; g.fillRect(i*C-1,0,2,h); }                      // panel joints
+      const LOG=[1,2,5,6];
+      for(let fy=0;fy<8;fy++) for(let fx=0;fx<8;fx++){ const x=fx*C, y=fy*C, lg=LOG.includes(fx);
+        if(lg){ // loggia: a slab, a parapet and whatever the owner closed it in with
+          const fr=["#f4f4f2","#f4f4f2","#e9e9e6","#6b4a33","#9aa0a4","#f4f4f2"][Math.floor(R()*6)], open=R()<.22;
+          g.fillStyle="rgba(40,38,36,.5)"; g.fillRect(x,y+4,C,48);                                               // the recess
+          if(open){ glass(x+10,y+8,26,30,R()<.05); g.fillStyle="#cfc8ba"; g.fillRect(x+40,y+8,18,30); }
+          else { g.fillStyle=fr; g.fillRect(x+1,y+5,C-2,30); for(let k=0;k<4;k++){ const gx=x+3+k*15; const gr=g.createLinearGradient(gx,y+7,gx+12,y+33); gr.addColorStop(0,"#7d8e9c"); gr.addColorStop(1,"#3a4652"); g.fillStyle=gr; g.fillRect(gx,y+7,12,26);
+              if(R()<.35){ g.fillStyle=["rgba(236,232,220,.7)","rgba(214,200,170,.6)","rgba(255,255,255,.55)"][Math.floor(R()*3)]; g.fillRect(gx,y+7,12,26*R()); } } }
+          const pc=["#d9d3c6","#cfc8b8","#c7c0b0","#d2c6ae"][Math.floor(R()*4)]; g.fillStyle=pc; g.fillRect(x,y+35,C,19);   // parapet
+          g.fillStyle="rgba(0,0,0,.08)"; for(let k=0;k<3;k++) g.fillRect(x,y+38+k*5,C,1);
+          g.fillStyle="rgba(0,0,0,.25)"; g.fillRect(x,y+54,C,3);
+          if(R()<.18){ g.fillStyle="#e8e8e6"; g.fillRect(x+4+R()*40,y+40,14,9); g.fillStyle="rgba(0,0,0,.3)"; g.fillRect(x+6,y+42,10,1); }   // an AC unit
+          if(R()<.08){ g.fillStyle="#d8d8d8"; g.beginPath(); g.ellipse(x+50,y+20,6,7,0,0,7); g.fill(); }                                    // a dish
+        } else { // a plain window: white frame, two panes, sill, a streak of grime below
+          g.fillStyle="#f6f6f4"; g.fillRect(x+12,y+12,40,32); glass(x+15,y+15,16,26,R()<.05); glass(x+33,y+15,16,26,R()<.05);
+          if(R()<.4){ g.fillStyle="rgba(240,236,226,.75)"; g.fillRect(x+15,y+15,34,8+R()*14); }                    // blinds half down
+          g.fillStyle="rgba(0,0,0,.25)"; g.fillRect(x+10,y+44,44,3);
+          const gr=g.createLinearGradient(0,y+47,0,y+64); gr.addColorStop(0,"rgba(60,55,45,.16)"); gr.addColorStop(1,"rgba(60,55,45,0)"); g.fillStyle=gr; g.fillRect(x+14,y+47,36,17);
+          if(R()<.1){ g.fillStyle="#e8e8e6"; g.fillRect(x+40,y+46,14,9); } }
+      }
     } else if(style==="block"){
       noise("#dcd7cc",5000,.06);
       g.strokeStyle="rgba(60,60,60,.25)"; g.lineWidth=1.5; for(let i=0;i<=8;i++){ g.beginPath(); g.moveTo(0,i*C); g.lineTo(w,i*C); g.stroke(); g.beginPath(); g.moveTo(i*C,0); g.lineTo(i*C,h); g.stroke(); }
@@ -5174,6 +5200,7 @@ const FACADE={classic:{cw:3.2,fh:3.8,tints:[[.86,.80,.70],[.78,.72,.64],[.70,.66
   brick:{cw:3.4,fh:3.8,tints:[[.9,.86,.84],[.72,.66,.64],[.82,.74,.66],[.62,.6,.6],[1,.92,.86]]},
   stone:{cw:3.4,fh:4.0,tints:[[1,1,1],[.95,.92,.86],[.88,.84,.78],[1,.95,.88]]},
   modern:{cw:3.6,fh:3.4,tints:[[1,1,1],[.95,.95,.94],[.9,.9,.92]]},
+  panel:{cw:3.0,fh:2.8,tints:[[1,1,1],[1,.96,.86],[.94,.96,.9],[.98,.92,.86],[.92,.92,.92],[1,.93,.78],[.9,.94,.96]]},
   tile:{cw:3.0,fh:2.9,tints:[[1,1,1],[.96,.96,.92],[.92,.95,.98]]},
   glass:{cw:6.4,fh:3.4,tints:[[.70,.85,1.0],[.62,.92,.95],[.95,.85,.70],[.80,.82,.90]]}};
 /* a style and a believable height for each city building */
@@ -6494,7 +6521,7 @@ function owRoads(){
   CJ.E.forEach((e,i)=>{ const hw=e.hwq||CJ_HW[e.c];     // the width the street really has between its buildings
     const T=cjCenterline(e.pts,hw);
     R.push({id:"c"+i, cls:e.c, hw:hw, ow:e.ow, name:e.name, ja:e.ja, jb:e.jb, T:T, street:e.c<=6?1:0, gravel:e.c===8?1:0, ped:e.c===7?1:0,
-      traf:e.c<=5, rb:e.rb, lanes:e.lanes, pts:null}); });
+      traf:e.c<=5, rb:e.rb, lanes:e.lanes, bridge:e.bridge, pts:null}); });
   for(const r of R){ const T=r.T, m=T.n>>1, l=cjLU(T.x[m],T.z[m]); r.sw=(l===1||l===2||l===8)?1:0; }
   return R;
 }
@@ -6762,6 +6789,7 @@ function cjMaterials(){
   CJM.gravel=new THREE.MeshStandardMaterial({map:GV.map,normalMap:GV.normalMap,roughnessMap:GV.roughnessMap,roughness:.95,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   CJM.pave=new THREE.MeshStandardMaterial({map:PV.map,normalMap:PV.normalMap,roughness:.9,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   CJM.walk=new THREE.MeshStandardMaterial({map:PV.map,normalMap:PV.normalMap,roughness:.9});
+  CJM.brg=new THREE.MeshStandardMaterial({color:0xa8a49a,map:PV.map,roughness:.9,side:THREE.DoubleSide});
   CJM.mark=markingsMaterial("wear");
   // painted lines as real strips (Romanian style: white, dashed 3 m / 6 m, double solid between two lanes each way)
   const lineTex=(dash)=>canvasTex(16,256,(g,w,h)=>{ g.clearRect(0,0,w,h); g.fillStyle="#efefe9"; g.fillRect(0,0,w,dash?h/3:h);
@@ -6773,8 +6801,8 @@ function cjMaterials(){
   for(const k of ["road","gravel","pave","mark","msol","mdash"]){ const m=CJM[k]; m.depthWrite=false; m.polygonOffset=true; m.polygonOffsetFactor=-2; m.polygonOffsetUnits=-4; }
   const fm=(st,o)=>{ const m=new THREE.MeshStandardMaterial(Object.assign({map:st==="glass"?glassTexture():facadeTexture(st),vertexColors:true,roughness:.8},o||{}));
     m.map.anisotropy=W3.renderer?Math.min(8,W3.renderer.capabilities.getMaxAnisotropy()):1; m.normalMap=normalFromHeight(m.map.image,st==="brick"?2.2:st==="stone"?2:st==="glass"?.6:1.4); return m; };
-  CJM.fac={classic:fm("classic"), block:fm("block",{roughness:.85}), office:fm("office",{roughness:.6,metalness:0}), brick:fm("brick",{roughness:.9}),
-    stone:fm("stone",{roughness:.85}), modern:fm("modern",{roughness:.6,metalness:0}), tile:fm("tile",{roughness:.5}), glass:fm("glass",{roughness:.25,metalness:.1,envMapIntensity:2.2})};
+  CJM.fac={classic:fm("classic"), block:fm("panel",{roughness:.9}), panel:fm("panel",{roughness:.9}), office:fm("office",{roughness:.6,metalness:0}), brick:fm("brick",{roughness:.9}),
+    stone:fm("stone",{roughness:.85}), modern:fm("modern",{roughness:.6,metalness:0}), tile:fm("panel",{roughness:.9}), glass:fm("glass",{roughness:.25,metalness:.1,envMapIntensity:2.2})};
   CJM.roof=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92,side:THREE.DoubleSide});
   CJM.trees=treeMaterial(); CJM.props=new THREE.MeshLambertMaterial({vertexColors:true});
   CJM.ok=true; return CJM;
@@ -6812,7 +6840,7 @@ function cjGround(S){
   pl.rotation.x=-Math.PI/2; pl.position.set(M.X0+w/2,-.02,-(M.Z0+h/2)); pl.receiveShadow=true; S.add(pl);
   // water a little below, so the Someș and the lakes read as water
   const wm=new THREE.MeshStandardMaterial({color:0x2f5f74,roughness:.12,metalness:.3,transparent:true,opacity:.9});
-  const water=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wm); water.rotation.x=-Math.PI/2; water.position.set(M.X0+w/2,-.6,-(M.Z0+h/2)); S.add(water);
+  const water=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wm); water.rotation.x=-Math.PI/2; water.position.set(M.X0+w/2,-2.3,-(M.Z0+h/2)); S.add(water);   // well below the banks and the bridges
   mat.alphaTest=.5;    // the water cells are transparent in the ground texture itself
 }
 /* a building style from what the map says it is, and where it stands */
@@ -6884,11 +6912,12 @@ function cjBuildingGeos(list){
   const by={}, roof={pos:[],col:[],idx:[],n:0};
   const RC=[[.075,.072,.07],[.11,.105,.10],[.055,.06,.065],[.20,.065,.04],[.25,.09,.05]];
   for(const b of list){ cjStyle(b);
-    const F=FACADE[b.style]||FACADE.classic, G_=by[b.style]||(by[b.style]={pos:[],uv:[],col:[],idx:[],n:0});
+    const F=(b.style==="block"||b.style==="tile")?FACADE.panel:(FACADE[b.style]||FACADE.classic), G_=by[b.style]||(by[b.style]={pos:[],uv:[],col:[],idx:[],n:0});
     const tint=b.tint||F.tints[Math.floor(((b.v*7.13)%1)*F.tints.length)], y0=-.3, y1=b.ht, fl=Math.max(1,Math.round(y1/F.fh));
     for(let i=0;i<b.n;i++){ const j=(i+1)%b.n, ax=b.xs[i], az=b.zs[i], bx=b.xs[j], bz=b.zs[j], L=Math.hypot(bx-ax,bz-az); if(L<.2) continue;
       const u1=Math.max(1,Math.round(L/F.cw))/8, v1=fl/8, n=G_.n;
-      G_.pos.push(ax,y0,-az, bx,y0,-bz, bx,y1,-bz, ax,y1,-az); G_.uv.push(0,0,u1,0,u1,v1,0,v1);
+      const yw=(!b.pitch&&!b.hip&&b.ht>5)?y1+.8:y1;     // a flat roof sits behind a parapet
+      G_.pos.push(ax,y0,-az, bx,y0,-bz, bx,yw,-bz, ax,yw,-az); G_.uv.push(0,0,u1,0,u1,v1*yw/y1,0,v1*yw/y1);
       for(let k=0;k<4;k++) G_.col.push(tint[0],tint[1],tint[2]);
       G_.idx.push(n,n+1,n+2,n,n+2,n+3); G_.n+=4; }     // counter-clockwise outline + the flipped z: this order faces outward
     // the roof: flat, or a gable on a small house
@@ -6945,7 +6974,7 @@ function cjBuildingGeos(list){
 }
 /* road surfaces, markings and sidewalks for the stretches of road in a tile, merged by material */
 function cjRibbons(runs,jn,mruns){
-  const A={pad:{p:[],u:[],i:[],n:0}, road:{p:[],u:[],i:[],n:0}, gravel:{p:[],u:[],i:[],n:0}, pave:{p:[],u:[],i:[],n:0}, mark:{p:[],u:[],i:[],n:0}, walk:{p:[],u:[],i:[],n:0}, side:{p:[],u:[],i:[],n:0}, msol:{p:[],u:[],i:[],n:0}, mdash:{p:[],u:[],i:[],n:0}};
+  const A={pad:{p:[],u:[],i:[],n:0}, road:{p:[],u:[],i:[],n:0}, gravel:{p:[],u:[],i:[],n:0}, pave:{p:[],u:[],i:[],n:0}, mark:{p:[],u:[],i:[],n:0}, walk:{p:[],u:[],i:[],n:0}, side:{p:[],u:[],i:[],n:0}, brg:{p:[],u:[],i:[],n:0}, msol:{p:[],u:[],i:[],n:0}, mdash:{p:[],u:[],i:[],n:0}};
   const strip=(B,T,i0,i1,d0,d1,y0,y1,u0,u1,vLen)=>{ if(i1<=i0) return; const base=B.n;
     for(let i=i0;i<=i1;i++){ const h=T.hd[i], nx=Math.cos(h), nz=-Math.sin(h), s=i*STEP;
       B.p.push(T.x[i]+nx*d0,y0,-(T.z[i]+nz*d0), T.x[i]+nx*d1,y1,-(T.z[i]+nz*d1)); B.u.push(u0,s/vLen,u1,s/vLen);
@@ -6973,6 +7002,15 @@ function cjRibbons(runs,jn,mruns){
         if(ok && a<0) a=i;
         if(!ok && a>=0){ const b=i-1; if(b>a){ if(sg<0){ strip(A.walk,T,a,b,-r.hw-3,-r.hw,.16,.16,0,1,8); strip(A.walk,T,a,b,-r.hw,-r.hw,0,.16,0,.05,8); }
             else { strip(A.walk,T,a,b,r.hw,r.hw+3,.16,.16,1,0,8); strip(A.walk,T,a,b,r.hw,r.hw,.16,0,0,.05,8); } } a=-1; } } } }
+  // bridges: wherever a road runs over water it gets a deck with sides, an underside and parapets (the river runs 2 m below)
+  for(const [ri,i0,i1] of runs){ const r=OW.roads[ri], T=r.T, lift=.03; let a=-1;
+    for(let i=i0;i<=i1+1;i++){ const w=i<=i1 && (cjLU(T.x[i],T.z[i])===6 || (r.bridge && cjLU(T.x[Math.max(0,i-3)],T.z[Math.max(0,i-3)])===6) || (r.bridge && cjLU(T.x[Math.min(T.n-1,i+3)],T.z[Math.min(T.n-1,i+3)])===6));
+      if(w && a<0) a=i;
+      if(!w && a>=0){ const p0=Math.max(i0,a-2), p1=Math.min(i1,i+1), e=r.hw+.6;
+        if(p1>p0){ strip(A.brg,T,p0,p1,-e,-e,lift,-1.7,0,.3,6); strip(A.brg,T,p0,p1,e,e,lift,-1.7,0,.3,6);       // deck sides
+          strip(A.brg,T,p0,p1,-e,e,-1.7,-1.7,0,1,6);                                                                  // underside
+          for(const sg of [-1,1]){ const d=sg*(r.hw+.45); strip(A.brg,T,p0,p1,d-.15,d-.15,lift,1.05,0,.2,6); strip(A.brg,T,p0,p1,d+.15,d+.15,lift,1.05,0,.2,6); strip(A.brg,T,p0,p1,d-.15,d+.15,1.05,1.05,0,.05,6); } }
+        a=-1; } } }
   // side streets: plain asphalt a little under the main roads (these are drawn over them where they meet)
   if(mruns) for(const [mi,i0,i1] of mruns){ const r=OW.minor[mi]; strip(A.side,r.T,i0,i1,-r.hw,r.hw,.012,.012,0,1,24); }
   // junctions: a patch of asphalt under the meeting roads fills the corners their square ends leave open
@@ -7047,7 +7085,7 @@ function cjInst(key,mkGeo,mat,list,mx,mz,place){
 function cjBuildTile(t){
   const S=W3.scene, grp=new THREE.Group(), M=cjMaterials(), t0=W3.tiles.length;
   const rb=cjRibbons(t.runs,t.junc,t.mruns);
-  for(const k in rb){ const m=new THREE.Mesh(rb[k],k==="pad"||k==="side"?M.road:M[k]); m.receiveShadow=true; m.renderOrder={side:.5,pad:1,road:2,gravel:2,pave:2,mark:3,msol:4,mdash:4,walk:0}[k]; grp.add(m); }
+  for(const k in rb){ const m=new THREE.Mesh(rb[k],k==="pad"||k==="side"?M.road:M[k]); if(k==="brg") m.castShadow=true; m.receiveShadow=true; m.renderOrder={side:.5,pad:1,road:2,gravel:2,pave:2,mark:3,msol:4,mdash:4,walk:0,brg:0}[k]; grp.add(m); }
   if(t.blds.length){ const bg=cjBuildingGeos(t.blds);
     for(const k in bg){ if(!bg[k]) continue; const m=new THREE.Mesh(bg[k],k==="roof"?M.roof:M.fac[k]); m.castShadow=true; m.receiveShadow=true; grp.add(m); } }
   t.objs=cjScenery(t,grp);
