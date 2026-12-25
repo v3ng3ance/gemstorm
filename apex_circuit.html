@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-T · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-U · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -4722,7 +4722,7 @@ function eventProgress(dt,inp){
   B.s=tt.s; B.idx=tt.i; B.d=tt.d; G.position=tt.s;
   if(G.finished) return;
   // too far off the route: reset onto it
-  if(Math.abs(tt.d)>30 && e.type!=="police") B.stuckT+=dt*2;
+  if(Math.abs(tt.d)>70 && e.type!=="police") B.stuckT+=dt;          // only far off the route (a short cut through a park is yours to take)
   if(e.type==="drift") driftScore(dt);
   if(e.type==="police"){ if(OWS.heat===0 && G.started){ finishEvent(true); } return; }
   G.prog+=ds;
@@ -4792,7 +4792,7 @@ function endEvent(){
 const VEH_LEN={dacia:2.2,sport:2.2,mustang:2.4,giulia:2.25,galant:2.3,hatch:2.05,sedan:2.4,wagon:2.4,coupe:2.2,rally:2.15,gt:2.2,super:2.2,taxi:2.15,suv:2.4,van:2.6,pickup:2.7,bus:5.6,truck:3.9};   // half lengths
 function spawnTraffic(){
   OWS.traffic=[]; OWS.trafInit=0;
-  const R=rng(9), n=COARSE?70:160;
+  const R=rng(9), n=COARSE?55:105;
   const roads=OW.roads.filter(r=>r.id!=="portlink");
   // everyday cars only (they are drawn with the real models); no box-shaped vans, buses or lorries
   const MIX=["sedan","hatch","wagon","suv","sedan","hatch","coupe","taxi","sedan","wagon","suv","hatch","sedan","hatch","suv","coupe","sedan","wagon","taxi","hatch","sedan","suv"];
@@ -6581,7 +6581,8 @@ function owRoads(){
 function owBuildings(){ return []; }
 function owRoadEnds(){ return []; }
 function owNatural(){ return 0; }
-function owH(x,z){ if(!(CJ.ready && cjLU(x,z)===6)) return 0; const q=onrCore(x,z,14); return (q&&q.dist<q.hw+1)?0:-3.0; }   // water, except under the bridges
+function owH(x,z){ if(!(CJ.ready && cjLU(x,z)===6)) return 0; const C=CJ.meta.CELL; for(const [a,b] of [[C,0],[-C,0],[0,C],[0,-C]]) if(cjLU(x+a,z+b)!==6) return 0;     // a pool or the edge of the bank: solid ground
+  const q=onrCore(x,z,14); return (q&&q.dist<q.hw+1)?0:-3.0; }   // water, except under the bridges
 function cityElev(){ return 0; }
 function buildOWData(){
   if(OW.ready) return;
@@ -6713,8 +6714,11 @@ function cjBldNear(x,z,out){ const gx=Math.floor(x/40), gz=Math.floor(z/40); for
 /* ---------- ground ---------- */
 function cjPaved(l){ return l===1||l===2||l===8; }
 function owSurfY(x,z,hy){
-  const g=owH(x,z); if(!OW.raisedAny) return g;
-  const q=onrCore(x,z,14,hy===undefined?0:hy); if(q && q.dist<q.hw+.25 && q.y>.05) return q.y+.04;     // up on a ramp or an overpass
+  const g=owH(x,z), h=hy===undefined?0:hy;
+  const q=onrCore(x,z,14,h);
+  // on the asphalt the tyres stand on its surface (it is laid 3-5 cm over the ground); a deck high above or below the
+  // car (an overpass seen from the street under it) is not under the tyres
+  if(q && q.dist<q.hw+.25 && Math.abs(q.y-h)<2.5) return q.y+.046;
   return g;
 }
 function owGround(B){
@@ -6798,7 +6802,7 @@ function trafficRespawn(t,dmin,dmax){
     if(!q||!q.r.traf||q.r.closed) continue; const r=q.r, T=r.T; if(T.len<30) continue;
     const s=clamp(q.i*STEP,8,T.len-8);
     if(Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<dmin*.8) continue;
-    if(OWS.traffic.some(u=>u!==t&&u.r===r&&Math.abs(u.s-s)<14)) continue;
+    if(OWS.traffic.some(u=>u!==t&&u.r===r&&Math.abs(u.s-s)<35)) continue;      // spread out, not bunched
     t.r=r; t.s=s; t.dir=r.ow?1:(Math.random()<.5?1:-1); t.lane=(!r.ow&&r.hw>5.5&&Math.random()<.5)?1:0; t.lf=t.lane; t.v=t.vt*.8; t.stop=0; t.turn=null; t.jDone=null;
     placeOnRoad(t); return true; }
   return false;
@@ -7383,10 +7387,10 @@ ENV.cluj={sky:[0x3f78c0,0xc4dcf0], fog:0xbccbd8, fogN:300, fogF:1350, sun:[.42,.
    roads, white ground and trees in the snow, and how dark the shadows are ---------- */
 const CJWX=[
   {id:"clear", name:"Senin"},
-  {id:"cloudy",name:"Înnorat", sky:[0x76808c,0xaeb6be], fog:0xa4acb4, fogN:220, fogF:1100, sunI:1.0, sunC:0xe8ecf2, hemi:[0xc4ccd6,0x5a5e58,1.05], exp:.98, shadowOp:.13, grip:1},
-  {id:"rain",  name:"Ploaie",  sky:[0x58616c,0x87909a], fog:0x838c95, fogN:40,  fogF:420,  sunI:.5,  sunC:0xd8dee6, hemi:[0xa8b2be,0x464a46,1.0],  exp:.92, shadowOp:.07, grip:.82, rain:1},
-  {id:"fog",   name:"Ceață",   sky:[0xb6bdc3,0xcdd2d6], fog:0xc3c8cc, fogN:1,   fogF:125,  sunI:.55, sunC:0xeef0f2, hemi:[0xd0d6dc,0x6a6e6a,1.0],  exp:1.0, shadowOp:.04, grip:.95},
-  {id:"snow",  name:"Ninsoare",sky:[0x939da8,0xd0d6dc], fog:0xc8ced4, fogN:30,  fogF:360,  sunI:.7,  sunC:0xf0f4fa, hemi:[0xdde4ec,0x9aa0a6,1.1],  exp:1.0, shadowOp:.12, grip:.55, snow:1}];
+  {id:"cloudy",name:"Înnorat", sky:[0x6f8aa8,0xbac6d2], fog:0xb0bac4, fogN:260, fogF:1300, sunI:1.7, sunC:0xf0f2f6, hemi:[0xc8d2de,0x55603f,.85], exp:1.0, shadowOp:.28, grip:1},
+  {id:"rain",  name:"Ploaie",  sky:[0x66717e,0x9aa4ae], fog:0x98a2ac, fogN:160, fogF:900,  sunI:1.1, sunC:0xe4e8ee, hemi:[0xb4bec8,0x4e5450,.95], exp:.98, shadowOp:.16, grip:.85, rain:1},
+  {id:"fog",   name:"Ceață",   sky:[0xa9b8c6,0xcfd6dc], fog:0xc4cbd1, fogN:60,  fogF:480,  sunI:1.2, sunC:0xf2f4f6, hemi:[0xccd4dc,0x5e6658,.9],  exp:1.0, shadowOp:.18, grip:.97},
+  {id:"snow",  name:"Ninsoare",sky:[0x8a9bb0,0xd4dbe2], fog:0xc9d0d8, fogN:150, fogF:850,  sunI:1.4, sunC:0xf2f5fa, hemi:[0xdde4ec,0x8a9096,.95], exp:1.0, shadowOp:.22, grip:.7, snow:1}];
 let CJW=(()=>{ const r=Math.random(); return r<.42?0:r<.64?1:r<.80?2:r<.90?3:4; })();
 function cjWeatherEnv(){
   const W=CJWX[CJW]||CJWX[0], E=Object.assign({},ENV.cluj,{fogF:COARSE?880:1350,fogN:COARSE?220:320,shadowOp:.5,rain:0,snow:0},W);
