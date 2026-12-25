@@ -64,6 +64,8 @@ h1 .b{color:var(--amber)}
 #carDrag{position:absolute!important;inset:0;z-index:0!important;cursor:grab;touch-action:none}
 #carDrag:active{cursor:grabbing}
 #carInfo{max-width:min(440px,44vw);pointer-events:auto}
+#carInfo.swR{animation:swR .45s cubic-bezier(.2,.8,.2,1)}#carInfo.swL{animation:swL .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes swR{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}@keyframes swL{from{opacity:0;transform:translateX(-40px)}to{opacity:1;transform:none}}
 #carInfo .nm{font-size:clamp(24px,4.2vw,46px);font-weight:800;letter-spacing:.06em;text-transform:uppercase;line-height:1}
 #carInfo .ds{color:var(--dim);font-size:14px;margin:8px 0 12px;letter-spacing:0;text-transform:none}
 #carInfo .spec{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0;font-size:12px;color:var(--dim);letter-spacing:.12em;text-transform:uppercase}
@@ -3640,7 +3642,7 @@ function updateTiles(cam){
 
 /* the menu: the selected car parked on the grid, the camera circling it */
 /* ---------- the showroom: the chosen car turning on a lit platform, as in the car select of a racing game ---------- */
-const SHOW={yaw:2.4, vel:0, drag:false, zoom:1, scene:null, car:null, key:""};
+const SHOW={yaw:2.4, vel:0, drag:false, zoom:1, scene:null, car:null, key:"", dir:0, old:null, oldYaw:0, tr:1};
 function buildShowroom(){
   const S=new THREE.Scene(), r=W3.renderer;
   S.background=new THREE.Color(0x070b12); S.fog=new THREE.Fog(0x070b12,14,34);
@@ -3670,16 +3672,32 @@ function renderShowroom(dt){
   const S=SHOW.scene;
   const mk=W3.menuCar+"|show";
   if(SHOW.key!==mk || !SHOW.car){
-    if(SHOW.pivot) S.remove(SHOW.pivot);
+    // picking the next/previous car: the one on show drives off to the side and the new one slides in from the other
+    if(SHOW.old){ S.remove(SHOW.old); SHOW.old=null; }
+    if(SHOW.pivot){ if(SHOW.dir&&SHOW.key){ SHOW.old=SHOW.pivot; SHOW.oldYaw=SHOW.yaw; SHOW.tr=0; SHOW.odir=SHOW.dir; } else S.remove(SHOW.pivot); }
+    SHOW.dir=0;
     SHOW.car=makeCar(G.car.type,G.car.color); SHOW.car.root.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
     poseCar(SHOW.car,0,0,0,0,0,0,0,0,0,0,0);
-    // turn it about the middle of what is drawn, so it stays centred on the platform
+    // turn it about the middle of what is drawn, so it stays centred on the platform, and stand the tyres on top of
+    // the turntable (its top is at .06; the car was posed for the road at 0, the wheels sank into the disc)
+    SHOW.car.root.updateMatrixWorld(true);
     const bb=new THREE.Box3().setFromObject(SHOW.car.root), c=bb.getCenter(new THREE.Vector3());
     SHOW.car.root.position.x-=c.x; SHOW.car.root.position.z-=c.z;
+    let lo=Infinity; const wb=new THREE.Box3();
+    SHOW.car.root.traverse(o=>{ if(!o.isMesh||!o.visible) return; let w=false; for(let q=o;q&&q!==SHOW.car.root;q=q.parent) if(/wheel|tyre|tire/i.test(q.name||"")||(q.userData&&q.userData.wheel)) { w=true; break; } if(w){ wb.setFromObject(o); lo=Math.min(lo,wb.min.y); } });
+    if(!isFinite(lo)) lo=bb.min.y;
+    SHOW.car.root.position.y+=.062-lo;
     SHOW.pivot=new THREE.Group(); SHOW.pivot.add(SHOW.car.root); S.add(SHOW.pivot); SHOW.key=mk; }
   // the platform turns by itself, a drag spins it and it slows back down to the steady turn
   if(!SHOW.drag){ SHOW.vel*=Math.exp(-dt*2.5); SHOW.yaw+=SHOW.vel+dt*.22; }
   SHOW.pivot.rotation.y=SHOW.yaw;
+  // the swap: along the camera's own right, so it reads as left/right on screen; eased out, a little dip and a spin
+  const cr=new THREE.Vector3(Math.cos(.55),0,-Math.sin(.55)), far=11;
+  if(SHOW.tr<1){ SHOW.tr=Math.min(1,SHOW.tr+dt/.55); const t=SHOW.tr, e=1-Math.pow(1-t,3), d=SHOW.odir;
+    SHOW.pivot.position.copy(cr).multiplyScalar(d*far*(1-e)); SHOW.pivot.rotation.y=SHOW.yaw-d*.9*(1-e);
+    if(SHOW.old){ const ei=t*t; SHOW.old.position.copy(cr).multiplyScalar(-d*far*ei); SHOW.old.rotation.y=SHOW.oldYaw+d*.9*ei; if(t>=1){ S.remove(SHOW.old); SHOW.old=null; } }
+    SHOW.ring.scale.setScalar(1+.04*Math.sin(t*Math.PI)); }
+  else { SHOW.pivot.position.set(0,0,0); SHOW.ring.scale.setScalar(1); }
   SHOW.ring.material.color.setHSL(.52,1,.45+.1*Math.sin(W3.clock*2));
   const cam=W3.camera, L=(G.car.a+G.car.b)||2.6, d=(9.2+L*.9)*SHOW.zoom;
   cam.position.set(Math.sin(.55)*d, 2.3, Math.cos(.55)*d); cam.lookAt(0,.45,0);
@@ -6935,7 +6953,8 @@ function renderTrackList(){
 $("lapMinus").onclick=()=>{ G.laps=clamp(G.laps-1,1,10); $("lapCount").textContent=G.laps; };
 $("lapPlus").onclick =()=>{ G.laps=clamp(G.laps+1,1,10); $("lapCount").textContent=G.laps; };
 /* step through the cars with the arrows on screen or on the keyboard */
-function carStep(d){ const i=CARS.findIndex(c=>c.id===G.car.id), n=CARS.length; G.car=carWithPaint(CARS[((i+d)%n+n)%n]); renderCarList(); }
+function carStep(d){ const i=CARS.findIndex(c=>c.id===G.car.id), n=CARS.length; SHOW.dir=d; G.car=carWithPaint(CARS[((i+d)%n+n)%n]); renderCarList(); carInfoAnim(d); }
+function carInfoAnim(d){ const el=$("carInfo"); if(!el) return; el.classList.remove("swL","swR"); void el.offsetWidth; el.classList.add(d<0?"swL":"swR"); }
 $("carPrev").onclick=()=>carStep(-1); $("carNext").onclick=()=>carStep(1);
 addEventListener("keydown",e=>{ if(!$("scCar").classList.contains("on")) return; if(e.key==="ArrowLeft"){ carStep(-1); e.preventDefault(); } if(e.key==="ArrowRight"){ carStep(1); e.preventDefault(); } });
 /* drag to turn the car on its platform */
@@ -6977,7 +6996,7 @@ function renderCarList(){
       G.car=carWithPaint(CARS.find(c=>c.id===G.car.id)); renderCarList(); }; });
     const selEl=$("carList").querySelector(".card.sel"); if(selEl&&selEl.scrollIntoView) try{ selEl.scrollIntoView({block:"nearest",inline:"center"}); }catch(_){} }
   $("carList").querySelectorAll("[data-car]").forEach(el=>{
-    el.onclick=()=>{ G.car=carWithPaint(CARS.find(c=>c.id===el.dataset.car)); renderCarList(); };
+    el.onclick=()=>{ if(el.dataset.car===G.car.id) return; const d=CARS.findIndex(c=>c.id===el.dataset.car)>CARS.findIndex(c=>c.id===G.car.id)?1:-1; SHOW.dir=d; G.car=carWithPaint(CARS.find(c=>c.id===el.dataset.car)); renderCarList(); carInfoAnim(d); };
   });
   $("carList").querySelectorAll("[data-paint]").forEach(b=>{
     b.onclick=(e)=>{ e.stopPropagation(); RPAINT[G.car.id]=b.dataset.paint; try{ localStorage.setItem("apex_paint",JSON.stringify(RPAINT)); }catch(_){}
@@ -11776,7 +11795,10 @@ function glbParse(buf){ return new Promise((res,rej)=>{ try{ new GLTFLoader().pa
 
 /* the length of the game's own car of this type, so the model is scaled to the same size */
 function glbTargetLen(type){ const M=CAR_MODELS[type]; if(M&&M.st) return M.st[M.st.length-1][0]-M.st[0][0]; return 4.4; }
-const GLB_WHEEL=/wheel|tyre|tire|rim\b|rims|roata|roti|rueda|rad_|felge|reifen/i, GLB_LAMP=/tail|brake|stop|rear.?(light|lamp)|backlight|taillight|stopuri|stop_/i, GLB_PAINT=/paint|body|carpaint|car_paint|exterior|caroserie/i;
+const GLB_WHEEL0=/wheel|tyre|tire|(^|[^t])rim\b|rims|roata|roti|rueda|rad_|felge|reifen/i,
+  // not the steering wheel, and not "trim" (a black window seal called "rubber_trim" was taken for a wheel, cut in
+  // four and spun with the wheels: the black loop going up and down over the roof)
+  GLB_WHEEL={test:s=>GLB_WHEEL0.test(s) && !/steer|lenkrad|volan|cockpit_|interior/i.test(s)}, GLB_LAMP=/tail|brake|stop|rear.?(light|lamp)|backlight|taillight|stopuri|stop_/i, GLB_PAINT=/paint|body|carpaint|car_paint|exterior|caroserie/i;
 
 /* a fitted copy of a cached model for one car */
 function glbInstance(type,color){
@@ -12084,7 +12106,7 @@ function glbWarm(type){
 function glbSplitWheels(scene){
   scene.updateMatrixWorld(true);
   const all=new THREE.Box3().setFromObject(scene), S=all.getSize(new THREE.Vector3()), C=all.getCenter(new THREE.Vector3()), L=Math.max(S.x,S.z), swap=S.x>S.z;
-  const todo=[]; scene.traverse(o=>{ if(o.isMesh && GLB_WHEEL.test((o.name||"")+" "+[].concat(o.material).map(m=>m&&m.name||"").join(" "))){ const z=new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); if(Math.max(z.x,z.z)>L*.5) todo.push(o); } });
+  const todo=[]; scene.traverse(o=>{ if(o.isMesh && GLB_WHEEL.test((o.name||"")+" "+[].concat(o.material).map(m=>m&&m.name||"").join(" "))){ const z=new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); const bb=new THREE.Box3().setFromObject(o); if(Math.max(z.x,z.z)>L*.5 && z.y<S.y*.6 && bb.min.y-all.min.y<S.y*.08) todo.push(o); } });   // a set of four wheels in one mesh sits low; anything reaching up to the roof is not one
   for(const o of todo){ const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone(), P=g.attributes.position, inv=new THREE.Matrix4().copy(o.matrixWorld).invert();
     const keys=[[-1,-1,"RL"],[-1,1,"FL"],[1,-1,"RR"],[1,1,"FR"]], parts=keys.map(()=>[]), v=new THREE.Vector3();
     for(let t=0;t<P.count;t+=3){ v.set(0,0,0); for(let k=0;k<3;k++){ const w=new THREE.Vector3().fromBufferAttribute(P,t+k).applyMatrix4(o.matrixWorld); v.add(w); } v.multiplyScalar(1/3);
