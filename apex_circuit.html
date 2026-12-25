@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-L · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-M · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -12873,7 +12873,7 @@ function glbTargetLen(type){ const M=CAR_MODELS[type]; if(M&&M.st) return M.st[M
 const GLB_WHEEL0=/wheel|tyre|tire|(^|[^t])rim\b|rims|roata|roti|rueda|rad_|felge|reifen/i,
   // not the steering wheel, and not "trim" (a black window seal called "rubber_trim" was taken for a wheel, cut in
   // four and spun with the wheels: the black loop going up and down over the roof)
-  GLB_WHEEL={test:s=>GLB_WHEEL0.test(s) && !/steer|lenkrad|volan|cockpit_|interior/i.test(s)}, GLB_LAMP=/tail|brake|stop|red.?glass|red.?lens|rear.?(light|lamp)|backlight|taillight|stopuri|stop_/i, GLB_PAINT=/paint|body|carpaint|car_paint|exterior|caroserie/i;
+  GLB_WHEEL={test:s=>GLB_WHEEL0.test(s) && !/steer|lenkrad|volan|cockpit_|interior/i.test(s)}, GLB_LAMP=/tail|brake|stop|red.?glass|red.?lens|rear.?(light|lamp)|backlight|taillight|stopuri|stop_/i, GLB_PAINT=/paint|body|carpaint|car_paint|exterior|caroserie|^skin_?\d*$|^skin\b/i;   // SKIN_00: the car paint in models converted from Assetto Corsa
 
 /* a fitted copy of a cached model for one car */
 function glbInstance(type,color){
@@ -13163,7 +13163,7 @@ async function glbOnFile(){
   if(f.size>80*1048576){ glbStatus(T_("Fișierul e prea mare (peste 80 MB).")); return; }
   glbStatus(T_("Se încarcă modelul…"));
   try{ const buf=await f.arrayBuffer(); const scene=await glbParse(buf);
-    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,flipFix:true,flipFix2:true,scale:1};
+    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,paintSet6:true,flipFix:true,flipFix2:true,scale:1};
     await glbPut(type,rec); GLB.meta[type]=rec; glbCacheScene(type,scene); setTimeout(()=>glbWarm(type),50);
     W3.menuCar=null; glbList(); glbStatus(T_("Model încărcat. Dacă merge cu spatele, apasă „Întoarce (față/spate)”."));
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
@@ -13318,7 +13318,7 @@ function glbMarkWheels(scene,swap){
     if(bb.min.y-all.min.y<H*.04 && z.y>H*.3 && z.y<H*.62 && Math.abs(along-z.y)<z.y*.25 && across<Wc*.22 && along<Lc*.25) o.userData.wheelish=true; });
 }
 function glbFindPaint(scene){
-  const NOT=/glass|window|windshield|tyre|tire|wheel|rim|chrom|silver|metal_?trim|interior|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|underbody|exhaust|mirror_?glass|logo|badge|carbon/i;
+  const NOT=/glass|window|windshield|tyre|tire|wheel|rim|chrom|silver|metal_?trim|interior|^int_|_int$|seat|dash|light|lamp|plate|rubber|black|grill|grille|brake|disc|caliper|engine|underbody|exhaust|mirror_?glass|logo|badge|carbon/i;
   const area=new Map(), exA=new Map(), rest=new Set(), painty=new Set(), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
   scene.updateMatrixWorld(true);
   scene.traverse(o=>{ if(!o.isMesh||!o.geometry) return; const mats=[].concat(o.material), g=o.geometry, P=g.attributes.position, I=g.index;
@@ -13349,7 +13349,7 @@ function glbFindPaint(scene){
   let byName=[...area.keys()].filter(m=>GLB_PAINT.test(m.name||""));
   // game rips mark the body-coloured parts precisely ("carpaint", "..._paint"): then a plain "paint.003" (a painted
   // engine part, a seat frame) is not the body
-  const strong=byName.filter(m=>/carpaint|car_paint|body_?paint|_paint$/i.test(m.name||""));
+  const strong=byName.filter(m=>/carpaint|car_paint|body_?paint|_paint$|^skin_?\d*$/i.test(m.name||""));
   if(strong.length) byName=strong;
   if(byName.length){ painty.clear(); for(const m of byName) painty.add(m); }
   const list=ok.sort((x,y)=>(painty.has(y[0])-painty.has(x[0]))||y[1]-x[1]).map(e=>e[0])
@@ -13389,7 +13389,7 @@ async function glbBoot(){
   try{ const all=await glbAll();
     // the car you have selected first, the rest one at a time with a breath between them so the menu stays responsive
     const order=Object.keys(all).sort((x,y)=>((G.car&&G.car.type===y)?1:0)-((G.car&&G.car.type===x)?1:0));
-    for(const type of order){ const rec=all[type]; if(!rec.paintSet||!rec.paintSet2||!rec.paintSet4||!rec.paintSet5){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; rec.paintSet3=true; rec.paintSet4=true; rec.paintSet5=true; rec.paintIdx=0; rec.paintName=null; glbPut(type,rec); } GLB.meta[type]=rec;
+    for(const type of order){ const rec=all[type]; if(!rec.paintSet||!rec.paintSet2||!rec.paintSet4||!rec.paintSet5||!rec.paintSet6){ rec.paint=true; rec.paintSet=true; rec.paintSet2=true; rec.paintSet3=true; rec.paintSet4=true; rec.paintSet5=true; rec.paintSet6=true; rec.paintIdx=0; rec.paintName=null; glbPut(type,rec); } GLB.meta[type]=rec;
       try{ glbCacheScene(type,await glbParse(rec.data)); W3.menuCar=null; await new Promise(r=>setTimeout(r,0)); setTimeout(()=>glbWarm(type),50); }catch(e){ console.warn("model",type,e); } }
     if(Object.keys(GLB.cache).length) W3.menuCar=null;
   }catch(e){ console.warn(e); }
@@ -13446,7 +13446,7 @@ function ccWire(){
     try{ const buf=await f.arrayBuffer(), scene=await glbParse(buf);
       const d={id:"cc"+Date.now().toString(36), name:$("ccName").value.trim().slice(0,40), hp:+$("ccHp").value, kg:+$("ccKg").value, kmh:+$("ccKmh").value,
         drive:$("ccDrive").value, engine:$("ccEng").value, body:$("ccBody").value, color:$("ccCol").value};
-      const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,flipFix:true,flipFix2:true,scale:1};
+      const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,paintSet5:true,paintSet6:true,flipFix:true,flipFix2:true,scale:1};
       const c=ccRegister(d); CC_LIST.push(d); ccSave();
       await glbPut(d.id,rec); GLB.meta[d.id]=rec; glbCacheScene(d.id,scene); setTimeout(()=>glbWarm(d.id),50);
       G.car=typeof carWithPaint==="function"?carWithPaint(c):c; W3.menuCar=null; glbList();
