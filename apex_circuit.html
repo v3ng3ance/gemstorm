@@ -3625,13 +3625,14 @@ function envProbe(B){
     const tm=r.toneMapping; r.toneMapping=THREE.NoToneMapping;
     const env=S.environment; S.environment=W3.skyEnv;
     const cur=r.getRenderTarget(), gm=W3.cubeRT.texture.generateMipmaps; W3.cubeRT.texture.generateMipmaps=false;
-    r.setRenderTarget(W3.cubeRT,f); r.render(S,W3.cubeCam.children[f]);
-    W3.cubeRT.texture.generateMipmaps=gm; r.setRenderTarget(cur);
-    S.environment=env; r.toneMapping=tm; r.shadowMap.autoUpdate=au; hid.forEach(o=>o.visible=true);
+    try{ r.setRenderTarget(W3.cubeRT,f); r.render(S,W3.cubeCam.children[f]); }
+    catch(e){ window.__noProbe=true; }                  // whatever goes wrong here, the screen comes first
+    finally{ W3.cubeRT.texture.generateMipmaps=gm; r.setRenderTarget(cur);
+      S.environment=env; r.toneMapping=tm; r.shadowMap.autoUpdate=au; hid.forEach(o=>o.visible=true); }
     W3.probeFace++; return;
   }
-  const rt=W3.pmrem.fromCubemap(W3.cubeRT.texture);
-  if(W3.probeRT) W3.probeRT.dispose(); W3.probeRT=rt; S.environment=rt.texture;
+  const rt=W3.pmrem.fromCubemap(W3.cubeRT.texture,W3.probeRT||null);   // into the same target every time: no allocating and freeing GPU memory every few seconds
+  W3.probeRT=rt; S.environment=rt.texture;
   W3.probeFace=-1; W3.probeT=now;
 }
 
@@ -6728,6 +6729,9 @@ function loop(now){
   if(dt>0 && dt<.25){ const a=FRAMEDT; a.push(dt); if(a.length>5) a.shift(); let s=0; for(const v of a) s+=v; const avg=s/a.length;
     dt=Math.abs(dt-avg)<avg*.6 ? avg : dt; }
   dt=Math.min(dt,G.ow?1/12:1/20);                // the open world keeps real time even on a slow device
+  // the quality steps (a smaller canvas, cheaper shadows) are taken before this frame is drawn: resizing the canvas
+  // clears it, and done after the drawing it showed one black frame each time (the flicker)
+  adapt(dt);
   ctx.clearRect(0,0,CW,CH);
   if(G.mode==="race" && !G.loading && G.ow){
     updateOW(dt);
@@ -6744,7 +6748,6 @@ function loop(now){
   } else if(G.mode==="menu"){
     renderMenu(dt);
   }
-  adapt(dt);
   audioUpdate();
 }
 
@@ -11835,7 +11838,7 @@ async function glbOnFile(){
   if(f.size>80*1048576){ glbStatus(T_("Fișierul e prea mare (peste 80 MB).")); return; }
   glbStatus(T_("Se încarcă modelul…"));
   try{ const buf=await f.arrayBuffer(); const scene=await glbParse(buf);
-    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,flipFix:true,scale:1};
+    const rec={name:f.name,size:f.size,data:buf,rot:0,rotBase:0,paint:true,paintSet:true,paintSet2:true,paintSet3:true,paintSet4:true,flipFix:true,flipFix2:true,scale:1};
     await glbPut(type,rec); GLB.meta[type]=rec; glbCacheScene(type,scene);
     W3.menuCar=null; glbList(); glbStatus(T_("Model încărcat. Dacă merge cu spatele, apasă „Întoarce (față/spate)”."));
   }catch(e){ console.error(e); glbStatus(T_("Nu am putut citi fișierul. E un .glb valid, fără compresie Draco?")); }
@@ -11890,6 +11893,9 @@ function glbCacheScene(type,scene){
   // a model saved before the roof rule: if you had turned it round by hand to undo the old guess and the new
   // rule now guesses differently, your turn is undone too, so the car stays the way you set it
   const rec=GLB.meta[type];
+  // second pass: the first fix read old saves the wrong way round. Start clean, once: every saved model faces the
+  // way the game now works out by itself; "Întoarce" is there if one is still wrong
+  if(rec && !rec.flipFix2){ rec.rot=0; rec.rotBase=0; rec.flipFix=true; rec.flipFix2=true; try{ glbPut(type,rec); }catch(e){} }
   if(rec && !rec.flipFix){ const fp0=votes0!==0?votes0>0:true, flipOld=swap?!fp0:fp0, base=rec.rotBase===undefined?2:rec.rotBase;
     if(flipOld!==flip && ((rec.rot||0)-base+4)%4===2) rec.rot=((rec.rot||0)+2)%4;
     rec.flipFix=true; try{ glbPut(type,rec); }catch(e){} }
