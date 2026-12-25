@@ -1995,11 +1995,37 @@ function carGeometry(type){
     if(c1-c0>1.7) B(wz*1.6,.40,.45,0,fl+.30,c0+.42,0x2a2c30);                                // rear bench
     interior=mergeGeos(parts);
   }
+  if(M.face==="dacia"){
+    // the brightwork and black trim of a 1310: a chrome line under the side windows and a drip rail over them, black
+    // sills between the wheels, and chrome along the top of both bumpers
+    const n=K.length, zF=K[n-1][0], zR=K[0][0], seg=24;
+    for(const sx of [-1,1]){
+      for(let i=0;i<seg;i++){ const z0=lerp(K[1][0],K[n-2][0],i/seg), z1=lerp(K[1][0],K[n-2][0],(i+1)/seg);
+        const y0=cspline(K,z0,3)-.012, y1=cspline(K,z1,3)-.012, x0=sx*(cspline(K,z0,1)+.007), x1=sx*(cspline(K,z1,1)+.007);
+        chrome.poly([[x0,y0-.012,z0],[x1,y1-.012,z1],[x1,y1+.012,z1],[x0,y0+.012,z0]],[0,y0,z0]); }
+      if(M.cab){ const c0=M.cab[0], c1=M.cab[1];
+        for(let i=0;i<12;i++){ const z0=lerp(c0+.25,c1-.2,i/12), z1=lerp(c0+.25,c1-.2,(i+1)/12), yr0=cspline(K,z0,4)-.035, yr1=cspline(K,z1,4)-.035, xr0=sx*(cspline(K,z0,5)+.01), xr1=sx*(cspline(K,z1,5)+.01);
+          chrome.poly([[xr0,yr0-.01,z0],[xr1,yr1-.01,z1],[xr1,yr1+.01,z1],[xr0,yr0+.01,z0]],[0,yr0-.3,z0]); } }   // drip rail
+      const sa=M.wh[0][0]+.36, sb=M.wh[1][0]-.36;
+      for(let i=0;i<8;i++){ const z0=lerp(sa,sb,i/8), z1=lerp(sa,sb,(i+1)/8), yb0=cspline(K,z0,2), yb1=cspline(K,z1,2), x0=sx*(cspline(K,z0,1)+.005), x1=sx*(cspline(K,z1,1)+.005);
+        trim.poly([[x0,yb0+.01,z0],[x1,yb1+.01,z1],[x1,yb1+.09,z1],[x0,yb0+.09,z0]],[0,yb0+.05,z0]); }      // black sill
+    }
+    for(const [z,dz] of [[zF+.012,1],[zR-.012,-1]]){ const yb=cspline(K,z,2)+.17, hw=cspline(K,z,1)*.97;
+      chrome.poly(dz>0?[[-hw,yb,z],[hw,yb,z],[hw,yb+.022,z],[-hw,yb+.022,z]]:[[hw,yb,z],[-hw,yb,z],[-hw,yb+.022,z],[hw,yb+.022,z]],[0,yb,z-dz*1]); }
+  }
   if(M.boxy && M.face==="dacia"){ const za=M.wh[0][0]+.42, zb=M.wh[1][0]-.40, ys=cspline(K,0,2)+.12;
-    for(const sx of [-1,1]){ const x=sx*(cspline(K,0,1)+.006); trim.poly([[x,ys,za],[x,ys,zb],[x,ys+.045,zb],[x,ys+.045,za]],[sx*5,ys,0]); } }   // black rubbing strip along the doors
+    for(const sx of [-1,1]){ const x=sx*(cspline(K,0,1)+.006); trim.poly([[x,ys,za],[x,ys,zb],[x,ys+.045,zb],[x,ys+.045,za]],[0,ys,(za+zb)/2]); } }   // black rubbing strip along the doors
   const G2={body:body.geo(!M.boxy), glass:glass.geo(true), under:under.geo(false), stripe:stripe.geo(true),
     cap:capBuf.geo(false), lights:lights.geoUV(14), trim:trim.geo(false), plate:plate.geo(false),
     chrome:chrome.geo(false), head:head.geoUV(14), wing:wingB.geo(false), grille:grille.p.length?grille.geoUV(9):null, interior:interior, M:M};
+  // a little ambient occlusion baked into the paint: the lower body, the sills and the faces turned to the ground
+  // sit in shade, the shoulders and roof catch the sky. One flat colour all over read as a toy
+  for(const k of ["body","cap"]){ const gg=G2[k]; if(!gg||!gg.attributes.position) continue;
+    const P=gg.attributes.position, N=gg.attributes.normal, col=new Float32Array(P.count*3);
+    let ylo=1e9, yhi=-1e9; for(let i=0;i<P.count;i++){ const y=P.getY(i); if(y<ylo) ylo=y; if(y>yhi) yhi=y; }
+    for(let i=0;i<P.count;i++){ const t=clamp((P.getY(i)-ylo)/Math.max(.01,yhi-ylo),0,1), ny=N?N.getY(i):0;
+      const s=clamp(.5+.5*Math.pow(t,.6)+(ny<0?ny*.22:ny*.05),.38,1.02); col[i*3]=col[i*3+1]=col[i*3+2]=s; }
+    gg.setAttribute("color",new THREE.BufferAttribute(col,3)); }
   if(M.helmet){ const h=M.helmet; const sg=new THREE.SphereGeometry(h[3],16,12); sg.scale(1,.9,1.15); sg.translate(h[0],h[1],-h[2]); G2.helmet=sg; }
   return (CARGEO[type]=G2);
 }
@@ -2079,7 +2105,7 @@ function paintMat(hex){
 function makeCar(type,color){
   const g=carGeometry(type), M=g.M, mats=carMats();
   const root=new THREE.Group(), body=new THREE.Group(); root.add(body);
-  const paint=paintMat(color);
+  const paint=paintMat(color); if(g.body&&g.body.attributes.color){ paint.vertexColors=true; paint.needsUpdate=true; }
   const lum=new THREE.Color(color); const L=lum.r*.3+lum.g*.59+lum.b*.11;
   const stripeMat=new THREE.MeshPhysicalMaterial({color:L>.6?0x1a1a1e:0xf2f2ee,metalness:.3,roughness:.35,clearcoat:1,clearcoatRoughness:.08});
   const wingMat=new THREE.MeshStandardMaterial({color:lum.clone().multiplyScalar(.55),roughness:.4,metalness:.3});
