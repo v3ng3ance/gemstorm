@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-U · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 25.12-V · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -4494,7 +4494,8 @@ function startCareer(){
   G.ow=true; G.raceType="career"; G.track=OWT; G.season=null;
   G.car=careerCar(CAR_SAVE.cur);
   G.T=null; G.cars=[]; G.started=true; G.finished=false; G.damage=0;
-  G.P=newBodyAt(G.car,OW.garage.x,OW.garage.z,OW.garage.h);
+  { const qe=G.quickCluj&&OW.events?OW.events.find(q=>q.id===G.quickCluj):null, sp=qe||OW.garage;    // a quick race starts at its own start, not at the garage first
+    G.P=newBodyAt(G.car,sp.x,sp.z,sp.h); }
   OWS.event=null; OWS.heat=0; OWS.nitro=G.car.nitroCap; OWS.gps=null;
   G.mode="race"; showScreen(null);
   $("hud").classList.remove("hidden"); ["pauseBtn","camBtn","mapBtn","garBtn"].forEach(b=>$(b).classList.remove("hidden"));
@@ -4683,6 +4684,7 @@ function startEvent(e){
   const f=frameAt(T,s0);
   const B=G.P;
   Object.assign(B,{x:f.x+f.nx*ps.lat,z:f.z+f.nz*ps.lat,yaw:f.h,u:0,w:0,r:0,steer:0,s:s0,idx:f.i,d:ps.lat});
+  B._ly=f.y||0; B.y=f.y||0; B.ry=undefined;      // the car stands at the route's own height (under a bridge, not on it)
   G.position=s0; G.prog=e.closed?ps.tot:s0;
   G.lap=0; G.lapTime=0; G.raceTime=0; G.lastLap=null; G.lapTimes=[]; G.best=null;
   G.finished=false; G.started=false; G.countdown=3.99; G.results=null; G.damage=0;
@@ -5868,6 +5870,7 @@ function buildTrafficMeshes(){
           const bar=new THREE.Group(); bar.position.set(0,top+.06,0.1);
           const red=new THREE.Mesh(new THREE.BoxGeometry(.5,.12,.22),new THREE.MeshBasicMaterial({color:0xff2020})), blue=new THREE.Mesh(new THREE.BoxGeometry(.5,.12,.22),new THREE.MeshBasicMaterial({color:0x2040ff}));
           red.position.x=-.3; blue.position.x=.3; bar.add(red,blue); grp.add(bar); t.bar=[red,blue]; }
+        grp.userData.gt=gt; grp.userData.col=t.police?"#f4f4f4":(t.color||"#f4f4f4"); grp.userData.lo=grp.children.filter(c=>c.isMesh);
         t.glb=gt; W3.scene.add(grp); return grp; } }
     const m=new THREE.Mesh(lowCarGeo(type),new THREE.MeshStandardMaterial({vertexColors:true,color:new THREE.Color(t.color||"#f4f4f4"),metalness:.4,roughness:.38}));
     m.castShadow=true;
@@ -5939,7 +5942,7 @@ function updateDebris(dt){
     if(d.t>4){ W3.scene.remove(m); m.material.dispose(); DEBRIS.splice(i,1); } }
 }
 function renderOW(dt){
-  updateDebris(dt);
+  updateDebris(dt); W3.hiBudget=2;
   if(!W3.ok||!W3.scene) return;
   // traffic and police
   if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m) return;
@@ -5947,6 +5950,10 @@ function renderOW(dt){
     if(t.ry===undefined||t.ry!==t.ry||Math.hypot(t.x-(t.px||t.x),t.z-(t.pz||t.z))>4) t.ry=t.yaw;              // smooth heading (snap after a respawn)
     let dy=t.yaw-t.ry; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; t.ry+=dy*Math.min(1,dt*12); t.px=t.x; t.pz=t.z;
     m.rotation.set(0,-t.ry,0);
+    // close to you the car is the full textured model; further away the light merged one
+    { const ud=m.userData; if(ud&&ud.gt&&G.P){ const near=m.visible && Math.hypot(t.x-G.P.x,t.z-G.P.z)<55;
+        if(near && !ud.hi && (W3.hiBudget=(W3.hiBudget||0)-1)>=0){ const car=makeCar(ud.gt,ud.col); ud.hi=car.root; if(car.blob) car.blob.visible=false; m.add(car.root); }
+        if(ud.hi){ ud.hi.visible=near; for(const c of ud.lo) c.visible=!near; } } }
     if(t.bar){ const on=OWS.heat>0 && t.mode==="chase"; const ph=(W3.clock*6|0)%2;
       t.bar[0].visible=!on||ph===0; t.bar[1].visible=!on||ph===1; } });
   // markers pulse; hidden during events
@@ -6620,6 +6627,8 @@ function buildOWData(){
   const gx=M.garage[0], gz=M.garage[1], q=owNearestRoad(gx,gz,200);
   const fh=q?Math.atan2(q.r.T.x[q.i]-gx,q.r.T.z[q.i]-gz):0;
   OW.garage={x:gx, z:gz, h:fh, y:0, bx:gx-Math.sin(fh)*20, bz:gz-Math.cos(fh)*20};
+  // you start on the street in front of it, in the right-hand lane, facing along the road
+  if(q){ const T=q.r.T, i=q.i, h=T.hd[i], off=q.r.ow?0:q.r.hw*.45; OW.garage.x=T.x[i]+Math.cos(h)*off; OW.garage.z=T.z[i]-Math.sin(h)*off; OW.garage.h=h; }
   { const c=Math.cos(fh), s=Math.sin(fh), hw=9, hl=13, P=[[-hw,-hl],[hw,-hl],[hw,hl],[-hw,hl]].map(p=>[OW.garage.bx+p[0]*c+p[1]*s, OW.garage.bz-p[0]*s+p[1]*c]);
     const xs=new Float32Array(P.map(p=>p[0])), zs=new Float32Array(P.map(p=>p[1]));
     const b={i:-1, xs:xs, zs:zs, n:4, x0:Math.min(...xs), x1:Math.max(...xs), z0:Math.min(...zs), z1:Math.max(...zs), cx:OW.garage.bx, cz:OW.garage.bz, kind:99, h:9, v:.5, hidden:1};
@@ -6653,6 +6662,20 @@ function cjElevate(){
         if(!N||N.deg!==2) return j; const o=N.list.find(q=>q.r!==r); if(!o||!o.r.bridge||done.has(o.r)||over(o.r)) return j;
         done.add(o.r); const it={r:o.r,fwd:atEnd?o.start:!o.start}; atEnd?chain.push(it):chain.unshift(it); } };
     const jEnd=ext(true), jStart=ext(false);
+    // only lifted when something really passes under it (another street crossing it); a bridge over a creek the map
+    // has no water for stays level with the road
+    if(!OW._mx){ OW._mx=new Map(); OW._ml=[]; for(const e of CJ.ME||[]){ const P=e.pts; for(let k=0;k+3<P.length;k+=2){ const ax=P[k],az=P[k+1],bx=P[k+2],bz=P[k+3], L=Math.hypot(bx-ax,bz-az), n=Math.max(1,Math.ceil(L/4)), h=Math.atan2(bx-ax,bz-az);
+          for(let q=0;q<=n;q++){ const x=ax+(bx-ax)*q/n, z=az+(bz-az)*q/n, key=(Math.floor(x/24)+1000)*4096+(Math.floor(z/24)+1000); let l=OW._mx.get(key); if(!l) OW._mx.set(key,l=[]); l.push(x,z,h,e.hw); } } } }
+    { const inChain=new Set(chain.map(q=>q.r)); let crosses=false;
+      for(const q of chain){ const T=q.r.T; for(let i=0;i<T.n&&!crosses;i+=2){ const gx=Math.floor(T.x[i]/24), gz=Math.floor(T.z[i]/24);
+          for(let u=-1;u<=1&&!crosses;u++) for(let w=-1;w<=1&&!crosses;w++){ const l=OW._mx.get((gx+u+1000)*4096+(gz+w+1000)); if(!l) continue;
+            for(let k=0;k<l.length;k+=4) if(Math.hypot(l[k]-T.x[i],l[k+1]-T.z[i])<l[k+3]+2 && Math.abs(Math.cos(l[k+2]-T.hd[i]))<.75){ crosses=true; break; } } } }
+      for(const q of chain){ const T=q.r.T; for(let i=0;i<T.n&&!crosses;i+=2){ const gx=Math.floor(T.x[i]/24), gz=Math.floor(T.z[i]/24);
+          for(const [H,L] of [[OW.hash,OW.roads],[OW.mhash,OW.minor]]){ if(!H) continue;
+            for(let u=-1;u<=1&&!crosses;u++) for(let w=-1;w<=1&&!crosses;w++){ const l=H.get((gx+u+1000)*4096+(gz+w+1000)); if(!l) continue;
+              for(let k=0;k<l.length;k+=2){ const o=L[l[k]]; if(inChain.has(o)) continue; const j=l[k+1], OT=o.T; if(Math.hypot(OT.x[j]-T.x[i],OT.z[j]-T.z[i])>o.hw+2) continue;
+                if(Math.abs(Math.cos(OT.hd[j]-T.hd[i]))<.75){ crosses=true; break; } } } } } }
+      if(!crosses) continue; }
     // the approaches: the streets that carry on straight from each end, while the junctions are simple
     const approach=(j,awayFrom)=>{ const out=[]; let len=0, prev=awayFrom;
       for(let k=0;k<4&&len<RAMP;k++){ const N=OW.J[j]; if(!N||N.deg!==2) break; const o=N.list.find(q=>q.r!==prev); if(!o||o.r.bridge) break;
@@ -6676,12 +6699,15 @@ function cjElevate(){
   for(const e of OW.events||[]){ }
 }
 function cjRouteY(pts){
+  // each point takes the height of the road it runs along; where two decks overlap (an overpass over the route) the
+  // one that carries on from the previous point's height wins, so the route never jumps up onto a bridge above it
+  let prev=0;
   for(let i=0;i<pts.length;i++){ const a=pts[Math.max(0,i-1)], b=pts[Math.min(pts.length-1,i+1)], h=Math.atan2(b[0]-a[0],b[1]-a[1]);
-    const gx=Math.floor(pts[i][0]/24), gz=Math.floor(pts[i][1]/24); let best=null, bd=1e9;
+    const gx=Math.floor(pts[i][0]/24), gz=Math.floor(pts[i][1]/24); let best=null, bs=1e9;
     for(let u=-1;u<=1;u++) for(let w=-1;w<=1;w++){ const l=OW.hash.get((gx+u+1000)*4096+(gz+w+1000)); if(!l) continue;
       for(let k=0;k<l.length;k+=2){ const r=OW.roads[l[k]], j=l[k+1], T=r.T, d=Math.hypot(T.x[j]-pts[i][0],T.z[j]-pts[i][1]); if(d>r.hw+3) continue;
-        if(Math.abs(Math.cos(T.hd[j]-h))<.85) continue; if(d<bd){ bd=d; best=T.y[j]; } } }
-    pts[i][2]=best||0; }
+        if(Math.abs(Math.cos(T.hd[j]-h))<.85) continue; const sc=d+Math.abs(T.y[j]-prev)*6; if(sc<bs){ bs=sc; best=T.y[j]; } } }
+    const y=best===null?prev*.9:best; pts[i][2]=Math.abs(y-prev)>2.5?prev:y; prev=pts[i][2]; }
   return pts;
 }
 function cjOnMinor(x,z,m){
@@ -7200,9 +7226,9 @@ function cjScenery(t,grp){
   const parked={}, PMOD=["sedan","hatch","wagon","suv","hatch","sedan","coupe","van","hatch","wagon"], PCOL=["#2a3a52","#8a1c1c","#c8ccd2","#1a1b1e","#5c6670","#1f4fa8","#e9e9e6","#9a9a96","#c2a878","#38404a","#606a7a","#d8d0c0","#14284a","#2f5a3a"];
   const park=(T,i0,i1,off,both,minS,maxS)=>{ for(const sg of both?[1,-1]:[1]){ let s=i0*STEP+R()*6;
       while(s<i1*STEP){ const i=Math.round(s/STEP); if(i<4||i>T.n-5){ s+=6; continue; }
-        if(R()<.45){ const h=T.hd[i], d=sg*off, x=T.x[i]+Math.cos(h)*d, z=T.z[i]-Math.sin(h)*d, l=cjLU(x,z);
+        if(R()<.28){ const h=T.hd[i], d=sg*off, x=T.x[i]+Math.cos(h)*d, z=T.z[i]-Math.sin(h)*d, l=cjLU(x,z);
           if(l!==6 && !cjOnAnyRoad(x,z,.6) && !inBld(x,z,1.2)){ const md=PMOD[Math.floor(R()*PMOD.length)], o={kind:"parked",x:x,z:z,y:0,h:h+(sg<0?Math.PI:0)+(R()-.5)*.04,r:1.15,hit:true,v:R(),col:PCOL[Math.floor(R()*PCOL.length)]};
-            const PT=typeof parkedGlbTypes==="function"?parkedGlbTypes():[]; if(!PT.length){ s+=6; continue; } const key="g:"+PT[Math.floor(R()*PT.length)];   // your everyday cars, in their light versions
+            const PT=typeof parkedGlbTypes==="function"?parkedGlbTypes():[]; if(!PT.length){ s+=6; continue; } const lg=PT.find(x=>/logan/.test(x)), key="g:"+(lg&&R()<.45?lg:PT[Math.floor(R()*PT.length)]);   // your everyday cars, in their light versions
             (parked[key]=parked[key]||[]).push(o); objs.push(o); } }
         s+=5.6+R()*1.6; } } };
   if(t.mruns) for(const [mi,i0,i1] of t.mruns){ const r=OW.minor[mi]; if(r.hw<2.6) continue; park(r.T,i0,i1,r.hw-1.05,true); }
@@ -7216,11 +7242,12 @@ function cjScenery(t,grp){
     } else grp.add(cjInst("pb_"+md,()=>cjParkedGeo(md),CJM.car,parked[md],mx,mz,pl)); }
   if(lamps.length) grp.add(cjInst("lamp",()=>kindGeo("lamp",false),fm,lamps,mx,mz,(o,ob,col)=>{ ob.position.set(o.x,o.y,-o.z); ob.rotation.set(0,o.d>0?-o.h:Math.PI-o.h,0); ob.scale.setScalar(1); col.setRGB(1,1,1); }));
   const sp={}; for(const o of trees){ const kk=o.row||treeSpecies(o.kind,o.v,"tarmac"); (sp[kk]=sp[kk]||[]).push(o); }
+  // near tiles: the full trees in four shapes each; far tiles: one light model per species (a single draw call each)
   const lod=(key,k,list)=>{ const vv=k==="bush"?3:4, byV=[]; for(const o of list){ const n=Math.floor(((o.v*31.7)%1)*vv); (byV[n]=byV[n]||[]).push(o); }
-    byV.forEach((L,n)=>{ if(!L) return; lod1(k,n,L); }); };
-  const lod1=(k,n,list)=>{ const hi=COARSE?null:cjInst("t_"+k+n,()=>cjTreeVariant(k,n,false),CJM.trees,list,mx,mz,cjPlaceTree),
-      lo=cjInst("tl_"+k+n,()=>cjTreeVariant(k,n,true),CJM.trees,list,mx,mz,cjPlaceTree);
-    if(hi){ grp.add(hi); hi.visible=false; } grp.add(lo); (t.lod=t.lod||[]).push({hi:hi,lo:lo}); };     // near tiles get the full trees, the rest the light ones
+    const lo=cjInst("tl_"+k,()=>cjTreeVariant(k,0,true),CJM.trees,list,mx,mz,cjPlaceTree); grp.add(lo);
+    if(COARSE){ t.lod.push({hi:null,lo:lo}); return; }
+    const his=[]; byV.forEach((L,n)=>{ if(!L) return; const hi=cjInst("t_"+k+n,()=>cjTreeVariant(k,n,false),CJM.trees,L,mx,mz,cjPlaceTree); hi.visible=false; grp.add(hi); his.push(hi); });
+    t.lod.push({his:his,lo:lo}); };
   if(bushes.length) lod("t_bush","bush",bushes);
   // grass tufts and wild flowers on the lawns, the parks and the verges (near you only: thousands of them)
   if(!COARSE && !(W3.E&&W3.E.snow)){ const tufts=[], nT=Math.round(CJ_TILE*CJ_TILE/9);
@@ -7291,7 +7318,7 @@ function cjShadowGeo(list){
     const lo=[], up=[]; for(const p of pts){ while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0) lo.pop(); lo.push(p); }
     for(let i=pts.length-1;i>=0;i--){ const p=pts[i]; while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0) up.pop(); up.push(p); }
     const H=lo.slice(0,-1).concat(up.slice(0,-1)); if(H.length<3) continue; any=true;
-    for(let i=1;i<H.length-1;i++) P.push(H[0][0],.035,-H[0][1], H[i+1][0],.035,-H[i+1][1], H[i][0],.035,-H[i][1]); }
+    for(let i=1;i<H.length-1;i++) P.push(H[0][0],.18,-H[0][1], H[i+1][0],.18,-H[i+1][1], H[i][0],.18,-H[i][1]); }     // just over the pavements (16 cm), so it covers them too
   if(!any) return null; const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); return g;
 }
 function cjParkedGeo(md){
@@ -7324,7 +7351,7 @@ function cjBuildTile(t){
   if(t.blds.length){ const bg=cjBuildingGeos(t.blds);
     for(const k in bg){ if(!bg[k]) continue; const m=new THREE.Mesh(bg[k],k==="roof"?M.roof:M.fac[k]); m.castShadow=false; m.receiveShadow=true; grp.add(m); }
     // their shadows, laid on the ground for the whole city (the sun's shadow map only reaches 60 m round the car)
-    const sg=cjShadowGeo(t.blds); if(sg){ if(!CJM.shadow) CJM.shadow=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:0x0a0c14,transparent:true,opacity:(W3.E&&W3.E.shadowOp!==undefined)?W3.E.shadowOp:.5,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-8});
+    const sg=cjShadowGeo(t.blds); if(sg){ if(!CJM.shadow) CJM.shadow=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:0x0a0c14,transparent:true,opacity:(W3.E&&W3.E.shadowOp!==undefined)?W3.E.shadowOp:.55,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-8});
       const m=new THREE.Mesh(sg,CJM.shadow); m.renderOrder=3.5; grp.add(m); } }
   { const bk=cjBanks(t); if(bk){ const m=new THREE.Mesh(bk,M.brg); m.receiveShadow=true; grp.add(m); } }
   t.objs=cjScenery(t,grp);
@@ -7364,8 +7391,8 @@ function cjDropTile(t){
 /* build what comes into range (a little each frame), drop what is left far behind */
 function cjStream(force){
   if(!OW.tiles||!W3.scene) return;
-  { const c=W3.camera&&W3.camera.position; if(c && (CJ.sf||0)%2===0) for(const t of OW.tiles.values()){ if(!t.built||!t.lod) continue; const near=Math.hypot(t.mx-c.x,t.mz+c.z)<330;
-      if(t.lodNear!==near){ t.lodNear=near; for(const q of t.lod){ if(q.hi) q.hi.visible=near; if(q.lo) q.lo.visible=!near||!q.hi; } } } }
+  { const c=W3.camera&&W3.camera.position; if(c && (CJ.sf||0)%2===0) for(const t of OW.tiles.values()){ if(!t.built||!t.lod) continue; const near=Math.hypot(t.mx-c.x,t.mz+c.z)<300;
+      if(t.lodNear!==near){ t.lodNear=near; for(const q of t.lod){ if(q.his){ for(const h of q.his) h.visible=near; if(q.lo) q.lo.visible=!near; } else { if(q.hi) q.hi.visible=near; if(q.lo) q.lo.visible=!near||!q.hi; } } } } }
   CJ.sf=(CJ.sf||0)+1; if(!force && CJ.sf%4) return;
   const cam=W3.camera.position, cx=cam.x, cz=-cam.z, LOAD=COARSE?700:1050, DROP=LOAD+260;
   const need=[];
@@ -7379,7 +7406,7 @@ function cjStream(force){
       const n2=Math.max(256,W3.tlamps.list.length*2), im2=new THREE.InstancedMesh(new THREE.SphereGeometry(.12,8,6),im.material,n2); im2.frustumCulled=false; im2.instanceMatrix.setUsage(THREE.DynamicDrawUsage); W3.scene.add(im2); W3.tlamps.im=im2; }
     W3.tlamps.im.count=W3.tlamps.list.length; }
 }
-ENV.cluj={sky:[0x3f78c0,0xc4dcf0], fog:0xbccbd8, fogN:300, fogF:1350, sun:[.42,.95,.38], sunC:0xfff1dc, sunI:2.7,
+ENV.cluj={sky:[0x3f78c0,0xc4dcf0], fog:0xbccbd8, fogN:300, fogF:1350, sun:[.52,.66,.46], sunC:0xfff1dc, sunI:2.7,
   hemi:[0xc8dcf2,0x4a5238,.62], exp:1.0, ground:[0x5e7a3e,0x50703a,0x6a7a4a], rock:0x8a8478, far:[0x4e6450,0x8aa490],
   grade:{tint:[1,1,1.01], sat:1.04, con:1.06}};
 /* ---------- the weather over Cluj: clear, overcast, rain, fog or snow; picked at random when you arrive (more often
@@ -7391,10 +7418,10 @@ const CJWX=[
   {id:"rain",  name:"Ploaie",  sky:[0x66717e,0x9aa4ae], fog:0x98a2ac, fogN:160, fogF:900,  sunI:1.1, sunC:0xe4e8ee, hemi:[0xb4bec8,0x4e5450,.95], exp:.98, shadowOp:.16, grip:.85, rain:1},
   {id:"fog",   name:"Ceață",   sky:[0xa9b8c6,0xcfd6dc], fog:0xc4cbd1, fogN:60,  fogF:480,  sunI:1.2, sunC:0xf2f4f6, hemi:[0xccd4dc,0x5e6658,.9],  exp:1.0, shadowOp:.18, grip:.97},
   {id:"snow",  name:"Ninsoare",sky:[0x8a9bb0,0xd4dbe2], fog:0xc9d0d8, fogN:150, fogF:850,  sunI:1.4, sunC:0xf2f5fa, hemi:[0xdde4ec,0x8a9096,.95], exp:1.0, shadowOp:.22, grip:.7, snow:1}];
-let CJW=(()=>{ const r=Math.random(); return r<.42?0:r<.64?1:r<.80?2:r<.90?3:4; })();
+let CJW=(()=>{ const r=Math.random(); return r<.70?0:r<.88?1:r<.96?2:4; })();     // mostly fair; fog only when you pick it
 function cjWeatherEnv(){
-  const W=CJWX[CJW]||CJWX[0], E=Object.assign({},ENV.cluj,{fogF:COARSE?880:1350,fogN:COARSE?220:320,shadowOp:.5,rain:0,snow:0},W);
-  if(W.fogF) E.fogF=Math.min(W.fogF,COARSE?880:1350);
+  const W=CJWX[CJW]||CJWX[0], E=Object.assign({},ENV.cluj,{fogF:COARSE?950:1450,fogN:COARSE?450:750,shadowOp:.55,rain:0,snow:0},W);
+  if(W.fogF) E.fogF=Math.min(W.fogF,COARSE?950:1450);
   if(W.sunI) E.sunI=W.sunI;
   SURF.city=1.06*(W.grip||1);
   return E;
@@ -8407,7 +8434,7 @@ function adapt(dt){
     if(POST.on && COARSE){ POST.on=false; }
     else if(W3.pixelRatio>.75){ W3.pixelRatio=Math.max(.7,W3.pixelRatio-.2); W3.renderer.setPixelRatio(W3.pixelRatio); resizeGL(); }
     else if(W3.sun && W3.sun.shadow.mapSize.x>1024){ const s=W3.sun.shadow; s.mapSize.set(s.mapSize.x/2,s.mapSize.y/2); if(s.map){ s.map.dispose(); s.map=null; } }   // cheaper shadows, never none
-    else if(G.ow && W3.E && W3.E.fogF>900){ W3.E.fogF*=.78; if(W3.scene.fog) W3.scene.fog.far=W3.E.fogF; }   // the city: see less far
+    else if(G.ow && W3.E && W3.E.fogF>1150){ W3.E.fogF*=.78; if(W3.scene.fog) W3.scene.fog.far=W3.E.fogF; }   // the city: see less far
   }
 }
 const FRAMEDT=[];
@@ -13996,7 +14023,7 @@ const BC_LIST=[
   {id:"sandero",name:"Dacia Sandero 1.6 MPI", body:"hatch", len:4.02, kmh:170, kg:1050, hp:90, drive:"fwd", engine:"i4", color:"#1f4fa8",
    desc:"Hatchback de oraș: 1.6 MPI, 90 CP. Scurt și vioi printre blocuri.", file:"sandero.glb", paint:"Color_003", credit:"„Dacia Sandero” — tonielpro520 (sketchfab.com/tonielpro520), CC-BY 4.0"},
   {id:"focus",  name:"Ford Focus Sedan 1.6", body:"sedan", len:4.53, kmh:198, kg:1280, hp:125, drive:"fwd", engine:"i4", color:"#8a1c1c",
-   desc:"Compacta europeană: 1.6 Ti-VCT, 125 CP, șasiu foarte bun în viraje.", file:"focus.glb", credit:"„Ford Focus Sedan” — BHP3D (sketchfab.com/BHP3D), CC-BY 4.0"},
+   desc:"Compacta europeană: 1.6 Ti-VCT, 125 CP. Modelul 3D se încarcă din „Modele 3D proprii” (cel inclus era prea greu pentru trafic).", file:null},
   {id:"superb", name:"Škoda Superb 2.0 TSI 4x4", body:"sedan", len:4.86, kmh:250, kg:1615, hp:280, drive:"awd", engine:"i4t", color:"#1a1b1e",
    desc:"Limuzina care surprinde: 2.0 TSI, 280 CP, tracțiune integrală. Lungă, dar lipită de asfalt.", file:"superb.glb", credit:"„2017 Skoda Superb” — BHP3D (sketchfab.com/BHP3D), CC-BY 4.0"},
   {id:"zafira", name:"Opel Zafira A 1.8 16V", body:"sedan", len:4.32, kmh:195, kg:1390, hp:125, drive:"fwd", engine:"i4", color:"#5c6670",
