@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-J · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-K · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -7844,7 +7844,7 @@ function camBlockOW(B,fx,fz,cd){
 /* ---------- the race route made plain: the side streets of every junction on it are closed with barriers, the
    pedestrians stay home, and the radar shows the route and the rivals ---------- */
 function cjRouteNear(e){
-  const pts=e.pts, H=new Map(), k=(x,z)=>Math.floor(x/20)+","+Math.floor(z/20);
+  const pts=e.closed&&e.pts.length>2?e.pts.concat([e.pts[0]]):e.pts, H=new Map()   /* a circuit closes back to its start: that last stretch is route too */, k=(x,z)=>Math.floor(x/20)+","+Math.floor(z/20);
   for(let i=0;i<pts.length-1;i++){ const a=pts[i], b=pts[i+1], L=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.ceil(L/4));
     for(let j=0;j<=n;j++){ const x=a[0]+(b[0]-a[0])*j/n, z=a[1]+(b[1]-a[1])*j/n, kk=k(x,z); let l=H.get(kk); if(!l) H.set(kk,l=[]); l.push(x,z); } }
   return (x,z)=>{ let best=1e9; const gx=Math.floor(x/20), gz=Math.floor(z/20);
@@ -7859,6 +7859,7 @@ function cjEventBarriers(e){
       const px=T.x[ii], pz=T.z[ii]; if(near(px,pz)<r.hw+4) continue;          // the route goes this way
       const h=T.hd[ii], nx=Math.cos(h), nz=-Math.sin(h), n=Math.max(2,Math.ceil(r.hw*2/2.3));
       for(let k=0;k<n;k++){ const off=-r.hw+(k+.5)*(2*r.hw/n), x=px+nx*off, z=pz+nz*off;
+        if(near(x,z)<8.5) continue;                                         // never a barrier on the race line itself
         list.push({kind:"barrier",x:x,z:z,y:0,h:h,r:1.0,hit:true,knock:true,soft:true,v:Math.random(),bar:1}); } } }
   // the race route and the stubs of its side streets up to the barriers are closed; the rest of the city keeps its traffic
   { const RJ=new Set(); OW.J.forEach((N,j)=>{ if(N.deg>=2 && near(N.x,N.z)<14) RJ.add(j); });
