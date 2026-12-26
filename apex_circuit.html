@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-H · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-I · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -4861,8 +4861,11 @@ function startTurn(t,nr,ns,nd,nl,uturn){
   const hx=Math.sin(t.yaw), hz=Math.cos(t.yaw); let C;
   if(uturn){ const k=11; C={x:(E.x+X.x)/2+hx*k, z:(E.z+X.z)/2+hz*k}; }
   else { const d=Math.max(2,(X.x-E.x)*hx+(X.z-E.z)*hz); C={x:E.x+hx*d, z:E.z+hz*d}; }
-  const len=Math.hypot(C.x-E.x,C.z-E.z)+Math.hypot(X.x-C.x,X.z-C.z);
-  t.turn={E,C,X,len:Math.max(len*.92,4),u:0,nr,ns,nd,nl,y0:t.y,y1:f.y};
+  // a cubic curve that leaves along the old street and arrives along the new one (no snap of the heading at the end)
+  const xh=f.h+(nd<0?Math.PI:0), D=Math.hypot(X.x-E.x,X.z-E.z), k3=Math.max(2,D*.45);
+  const C1=uturn?{x:E.x+hx*k3*1.6,z:E.z+hz*k3*1.6}:{x:E.x+hx*k3,z:E.z+hz*k3}, C2=uturn?{x:X.x-Math.sin(xh)*k3*1.6,z:X.z-Math.cos(xh)*k3*1.6}:{x:X.x-Math.sin(xh)*k3,z:X.z-Math.cos(xh)*k3};
+  const len=Math.hypot(C1.x-E.x,C1.z-E.z)+Math.hypot(C2.x-C1.x,C2.z-C1.z)+Math.hypot(X.x-C2.x,X.z-C2.z);
+  t.turn={E,C,X,C1,C2,len:Math.max(len*.85,4),u:0,nr,ns,nd,nl,y0:t.y,y1:f.y};
 }
 /* every traffic car has the same fields from birth, in the same order: the engine then reads and writes them
    directly instead of through slow generic lookups that box each number (that boxing was ~350 KB of garbage
@@ -5962,7 +5965,7 @@ function renderOW(dt){
   if(!W3.ok||!W3.scene) return;
   // traffic and police
   if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m) return;
-    m.visible=!t.hidden && (!G.P || Math.hypot(t.x-G.P.x,t.z-G.P.z)<500); m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
+    m.visible=!t.hidden && (!G.P || Math.hypot(t.x-G.P.x,t.z-G.P.z)<1150); m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
     if(t.ry===undefined||t.ry!==t.ry||Math.hypot(t.x-(t.px||t.x),t.z-(t.pz||t.z))>4) t.ry=t.yaw;              // smooth heading (snap after a respawn)
     let dy=t.yaw-t.ry; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; t.ry+=dy*Math.min(1,dt*12); t.px=t.x; t.pz=t.z;
     m.rotation.set(0,-t.ry,0);
@@ -6859,11 +6862,16 @@ function cjPushOut(t,m){ CJSEEN.clear(); cjBldNear(t.x,t.z,CJSEEN);
 })();
 
 /* ---------- traffic on the real streets ---------- */
-function laneOff(r,lane){ if(r.ow) return r.hw*(lane?.45:.0)-(r.hw>4?0:.0); return r.street ? r.hw*(lane?.74:.27) : Math.min(r.hw*.5,2.4); }
+/* the middle of a lane, from the centre line, to the right of the direction of travel (Romania drives on the right):
+   lane 0 is the right-hand lane, lane 1 the one to its left, the same lanes the painted lines mark */
+function laneOff(r,lane){
+  if(r.ow){ const n=Math.max(1,r.lanes||Math.round(2*r.hw/3.4)), i=Math.max(0,n-1-(lane|0)); return -r.hw+(i+.5)*2*r.hw/n; }
+  const k=Math.max(1,r.lanes?Math.floor(r.lanes/2):(r.hw>=6.5?2:1)), i=Math.max(0,k-1-(lane|0)); return (i+.5)*r.hw/k;
+}
 function trafficJunctions(){ }
 function cjAxis(r,atStart){ const T=r.T, i=atStart?Math.min(2,T.n-1):Math.max(0,T.n-3); const h=T.hd[i]; return Math.abs(Math.cos(h))>Math.abs(Math.sin(h)); }
 /* could the player see this spot? in front of the camera, nearer than the traffic is drawn */
-function cjInView(x,z){ const c=W3.camera; if(!c) return false; const dx=x-c.position.x, dz=-z-c.position.z, d=Math.hypot(dx,dz); if(d>500) return false; if(d<25) return true;
+function cjInView(x,z){ const c=W3.camera; if(!c) return false; const dx=x-c.position.x, dz=-z-c.position.z, d=Math.hypot(dx,dz); if(d>1150) return false; if(d<25) return true;
   const f=new THREE.Vector3(); c.getWorldDirection(f); return (dx*f.x+dz*f.z)/d>.35; }
 function trafficRespawn(t,dmin,dmax,hidden){
   const B=G.P;
@@ -6911,16 +6919,17 @@ function updateTraffic(dt0){
   // a car only leaves when it is far, and comes back out of sight (behind you, or far ahead in the haze), never popping
   // up on the street in front of you
   for(const t of OWS.traffic){ if(budget<=0) break; if(t.mode==="chase"||t.hidden||t.free) continue;
-    if(!t.r || Math.hypot(t.x-B.x,t.z-B.z)>470){ if(trafficRespawn(t,180,440,true)) budget--; } }
+    if(!t.r){ if(trafficRespawn(t,180,440,true)) budget--; continue; }
+    const dd=Math.hypot(t.x-B.x,t.z-B.z); if(dd>520 && (dd>1150 || !cjInView(t.x,t.z))){ if(trafficRespawn(t,180,440,true)) budget--; } }     // only leaves where you can't watch it go
   let ti=0;
   for(const t of OWS.traffic){
     ti++;
     if(t.free){ const F=t.free; F.t+=dt0; t.x+=F.vx*dt0; t.z+=F.vz*dt0; t.yaw+=F.vr*dt0; t.ry=t.yaw; const k=Math.exp(-dt0*1.6); F.vx*=k; F.vz*=k; F.vr*=Math.exp(-dt0*2.5);
-      cjPushOut(t,1.0); t.y=owGroundY(t.x,t.z);
+      { const ox=t.x, oz=t.z; cjPushOut(t,1.0); if(Math.hypot(t.x-ox,t.z-oz)>1.5){ t.x=ox-F.vx*dt0; t.z=oz-F.vz*dt0; F.vx=F.vz=0; F.vr*=.3; } } t.y=owGroundY(t.x,t.z);     // stopped by a wall, not thrown through it
       if(F.t>3 && !cjInView(t.x,t.z)){ t.free=null; if(!trafficRespawn(t,180,440,true)) t.hidden=true; }     // towed away once you've looked away
       continue; }
     if(t.mode==="chase"||t.hidden||!t.r) continue;
-    { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>420*420 && !t.police; if(far){ if((OWS.tfN+ti)&1) continue; dt=dt0*2; } else dt=dt0; }
+    { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>800*800 && !t.police; if(far){ if((OWS.tfN+ti)&1) continue; dt=dt0*2; } else dt=dt0; }     // half-rate only where nobody can see it stutter
     if(t.lane===undefined||t.lane>1) t.lane=0;
     const T=t.r.T;
     let tgt=t.vt*(t.r.cls>=4?.75:1);
@@ -6939,9 +6948,9 @@ function updateTraffic(dt0){
     if(t.turn){
       const q=t.turn; tgt=Math.min(tgt,q.uturn?5:7);
       t.v=t.v<tgt?Math.min(tgt,t.v+3*dt):Math.max(tgt,t.v-7*dt);
-      q.u=Math.min(1,q.u+t.v*dt/q.len); const u=q.u, a=(1-u)*(1-u), b2=2*(1-u)*u, c=u*u;
-      t.x=a*q.E.x+b2*q.C.x+c*q.X.x; t.z=a*q.E.z+b2*q.C.z+c*q.X.z; t.y=0;
-      const tx=2*(1-u)*(q.C.x-q.E.x)+2*u*(q.X.x-q.C.x), tz=2*(1-u)*(q.C.z-q.E.z)+2*u*(q.X.z-q.C.z);
+      q.u=Math.min(1,q.u+t.v*dt/q.len); const u=q.u, w=1-u, P0=q.E, P1=q.C1||q.C, P2=q.C2||q.C, P3=q.X;
+      t.x=w*w*w*P0.x+3*w*w*u*P1.x+3*w*u*u*P2.x+u*u*u*P3.x; t.z=w*w*w*P0.z+3*w*w*u*P1.z+3*w*u*u*P2.z+u*u*u*P3.z; t.y=(q.y0||0)*w+(q.y1||0)*u;
+      const tx=3*w*w*(P1.x-P0.x)+6*w*u*(P2.x-P1.x)+3*u*u*(P3.x-P2.x), tz=3*w*w*(P1.z-P0.z)+6*w*u*(P2.z-P1.z)+3*u*u*(P3.z-P2.z);
       if(tx*tx+tz*tz>1e-6) t.yaw=Math.atan2(tx,tz);
       if(u>=1){ t.r=q.nr; t.s=q.ns; t.dir=q.nd; t.lane=q.nl; t.lf=q.nl; t.turn=null; t.jDone=null; placeOnRoad(t); }
       continue;
@@ -6974,7 +6983,7 @@ function updateTraffic(dt0){
           // t is behind u if u lies ahead along t's heading
           const uAhead=dx*Math.sin(t.yaw)+dz*Math.cos(t.yaw)>0, tAhead=-dx*Math.sin(u.yaw)-dz*Math.cos(u.yaw)>0;
           // crossing paths: one of them goes first, not both waiting for ever
-          if(uAhead && (!tAhead || L.indexOf(t)>L.indexOf(u))){ t.v=0; t.stop=Math.max(t.stop||0,.6); if(t.r&&!t.turn){ t.s-=t.dir*(need-d)*.5; placeOnRoad(t); } } } } } }
+          if(uAhead && (!tAhead || L.indexOf(t)>L.indexOf(u))){ t.v=Math.min(t.v,(u.v||0)*.5); t.stop=Math.max(t.stop||0,.4); } } } } }     // it waits; no jerking back along its lane
 }
 function pedRespawn(p,dmin,dmax){
   const B=G.P; if(!B||!OW.roads) return false;
