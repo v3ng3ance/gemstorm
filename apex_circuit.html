@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-M · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-N · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -4575,10 +4575,13 @@ function updateOW(dt){
   if((OWS.t*2|0)!==((OWS.t-dt)*2|0)) restoreProps();
 }
 function resetToRoad(B){
-  let x=B.x, z=B.z, h=B.yaw;
-  if(OWS.event){ const f=frameAt(G.T,B.s); x=f.x; z=f.z; h=f.h; }
-  else { const q=owNearestRoad(B.x,B.z,400); if(q){ const T=q.r.T; x=T.x[q.i]+Math.cos(T.hd[q.i])*q.r.hw*.4; z=T.z[q.i]-Math.sin(T.hd[q.i])*q.r.hw*.4; h=T.hd[q.i]; } }
-  Object.assign(B,{x:x,z:z,yaw:h,u:4,w:0,r:0,steer:0,stuckT:0}); msg(""); W3.camPos=null;
+  let x=B.x, z=B.z, h=B.yaw, y=null;
+  if(OWS.event){ const f=frameAt(G.T,B.s); x=f.x; z=f.z; h=f.h; y=f.y;
+    // the right-hand side of the street, at the route's own height (on the bridge if the route goes over it, not under)
+    const q=owNearestRoad(x,z,30,y); if(q && !q.r.ow){ const o=Math.min(3.5,q.r.hw*.45); x+=Math.cos(h)*o; z-=Math.sin(h)*o; } }
+  else { const q=owNearestRoad(B.x,B.z,400,B._ly); if(q){ const T=q.r.T; x=T.x[q.i]+Math.cos(T.hd[q.i])*q.r.hw*.4; z=T.z[q.i]-Math.sin(T.hd[q.i])*q.r.hw*.4; h=T.hd[q.i]; y=T.y[q.i]; } }
+  Object.assign(B,{x:x,z:z,yaw:h,u:4,w:0,r:0,steer:0,stuckT:0});
+  if(y!==null){ B.y=B._ly=y; B.ry=undefined; B.vy=0; B.air=0; } msg(""); W3.camPos=null;
 }
 /* buildings, world edges, scenery */
 function collideOW(B,dt){
@@ -7910,7 +7913,7 @@ function cjNavTurns(T){
   const n=T.n, W=10, out=[]; const dh=i=>{ const a=T.hd[Math.min(n-1,i+W)], b=T.hd[Math.max(0,i-W)]; let d=a-b; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI; return d; };
   let i=W; while(i<n-W){ const d=dh(i); if(Math.abs(d)>.52){ let best=i, bv=Math.abs(d), j=i; while(j<n-W && Math.abs(dh(j))>.35){ if(Math.abs(dh(j))>bv){ bv=Math.abs(dh(j)); best=j; } j++; }
       let tot=dh(best); for(let k=i;k<j;k+=W*2) {} out.push({i:best, s:best*STEP, sgn:Math.sign(dh(best)), ang:Math.abs(T.hd[Math.min(n-1,j)]-T.hd[Math.max(0,i-W)])}); i=j+W; } else i++; }
-  for(const t of out){ let a=t.ang; while(a>Math.PI) a=Math.abs(a-2*Math.PI); t.ang=a; t.right=t.sgn<0; }   // the heading grows turning left
+  for(const t of out){ let a=t.ang; while(a>Math.PI) a=Math.abs(a-2*Math.PI); t.ang=a; t.right=t.sgn>0; }   // the heading grows turning right
   return out.filter(t=>t.ang>.45);
 }
 function cjNavBuild(e){
@@ -7930,7 +7933,7 @@ function cjNavBuild(e){
   const rg=new THREE.PlaneGeometry(2.4,5.0); rg.rotateX(-Math.PI/2);
   const rm=new THREE.MeshBasicMaterial({map:cjNavTex("road"), transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-8, fog:true});
   const RI=new THREE.InstancedMesh(rg,rm,idx.length);
-  idx.forEach((i,k)=>{ const kk=Math.round(i/5), off=OWF[kk]?0:-Math.min(4,HW[kk]*.5), Lx=Math.cos(T.hd[i]), Lz=-Math.sin(T.hd[i]);   // the right-hand half: your side of the street
+  idx.forEach((i,k)=>{ const kk=Math.round(i/5), off=OWF[kk]?0:Math.min(4,HW[kk]*.5), Lx=Math.cos(T.hd[i]), Lz=-Math.sin(T.hd[i]);   // the right-hand half: your side of the street
     o3.position.set(T.x[i]+Lx*off,T.y[i]+.08,-(T.z[i]+Lz*off)); o3.rotation.set(0,-T.hd[i],0); o3.scale.set(1,1,1); o3.updateMatrix(); RI.setMatrixAt(k,o3.matrix); });
   RI.frustumCulled=false; RI.renderOrder=2; W3.scene.add(RI); CJNAV.meshes.push(RI);
   // chevron boards on the outside of each turn, facing whoever comes into it
