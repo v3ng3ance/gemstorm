@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-L · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-M · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -7916,15 +7916,22 @@ function cjNavTurns(T){
 function cjNavBuild(e){
   cjNavClear(); const T=G.T||e.T; if(!T||!W3.scene) return;
   const turns=cjNavTurns(T); CJNAV.turns=turns;
-  const o3=new THREE.Object3D(), hwAt=i=>{ const q=owNearestRoad(T.x[i],T.z[i],30); return q?q.r.hw:6; };
+  /* how wide the route is, every 10 m: the widest street on it near that point (the nearest street can be a narrow
+     service road running alongside a boulevard, and then a car in its outer lane read as "off the route") */
+  const HW=CJNAV.hw=new Float32Array(Math.ceil(T.n/5)+1), OWF=CJNAV.ow=new Uint8Array(HW.length);
+  for(let k=0;k<HW.length;k++){ const i=Math.min(T.n-1,k*5), Lx=Math.cos(T.hd[i]), Lz=-Math.sin(T.hd[i]); let best=0, ow=0;
+    for(const o of [0,-5,5,-10,10]){ const q=owNearestRoad(T.x[i]+Lx*o,T.z[i]+Lz*o,25); if(q && q.r.hw>best && (q.r.onRoute||o===0)){ best=q.r.hw; ow=q.r.ow?1:0; } }
+    HW[k]=best||7; OWF[k]=ow; }
+  const o3=new THREE.Object3D(), hwAt=i=>HW[Math.round(i/5)]||7;
   // arrows on the road: every 45 m, and every 7 m from 60 m before a turn to 20 m past it
   const at=new Set(); for(let s=30;s<T.len-10;s+=45) at.add(Math.round(s/STEP));
   for(const t of turns) for(let s=t.s-60;s<=t.s+20;s+=7) if(s>5&&s<T.len-5) at.add(Math.round(s/STEP));
   const idx=[...at].sort((a,b)=>a-b);
-  const rg=new THREE.PlaneGeometry(1.5,3.0); rg.rotateX(-Math.PI/2);
+  const rg=new THREE.PlaneGeometry(2.4,5.0); rg.rotateX(-Math.PI/2);
   const rm=new THREE.MeshBasicMaterial({map:cjNavTex("road"), transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-8, fog:true});
   const RI=new THREE.InstancedMesh(rg,rm,idx.length);
-  idx.forEach((i,k)=>{ o3.position.set(T.x[i],T.y[i]+.08,-T.z[i]); o3.rotation.set(0,-T.hd[i],0); o3.scale.set(1,1,1); o3.updateMatrix(); RI.setMatrixAt(k,o3.matrix); });
+  idx.forEach((i,k)=>{ const kk=Math.round(i/5), off=OWF[kk]?0:-Math.min(4,HW[kk]*.5), Lx=Math.cos(T.hd[i]), Lz=-Math.sin(T.hd[i]);   // the right-hand half: your side of the street
+    o3.position.set(T.x[i]+Lx*off,T.y[i]+.08,-(T.z[i]+Lz*off)); o3.rotation.set(0,-T.hd[i],0); o3.scale.set(1,1,1); o3.updateMatrix(); RI.setMatrixAt(k,o3.matrix); });
   RI.frustumCulled=false; RI.renderOrder=2; W3.scene.add(RI); CJNAV.meshes.push(RI);
   // chevron boards on the outside of each turn, facing whoever comes into it
   const bl=[]; for(const t of turns){ const nb=t.ang>1.2?5:t.ang>.8?4:3;
@@ -7945,13 +7952,13 @@ function cjNavHud(dt){
     el.style.cssText="position:fixed;left:50%;top:13%;transform:translateX(-50%);z-index:30;pointer-events:none;font:700 22px/1.2 system-ui,sans-serif;color:#fff;text-align:center;white-space:nowrap;text-shadow:0 2px 6px #000;display:none";
     document.body.appendChild(el); }
   if(!ev||!G.T||G.finished||ev.type==="police"||!G.started){ el.style.display="none"; return; }
-  const B=G.P, TR=G.T, i=B.idx||0, q=owNearestRoad(TR.x[i],TR.z[i],30), hw=q?q.r.hw:6, off=Math.abs(B.d||0);
+  const B=G.P, TR=G.T, i=B.idx||0, hw=(CJNAV.hw&&CJNAV.hw[Math.round(i/5)])||8, off=Math.abs(B.d||0);
   let dh=TR.hd[i]-B.yaw; while(dh>Math.PI) dh-=2*Math.PI; while(dh<-Math.PI) dh+=2*Math.PI;
   const wrong=Math.abs(dh)>2.1 && G.speed>4;
-  if(off>hw+5) CJNAV.offT+=dt; else CJNAV.offT=Math.max(0,CJNAV.offT-dt*2);
+  if(off>hw+6) CJNAV.offT+=dt; else CJNAV.offT=Math.max(0,CJNAV.offT-dt*2);
   let h="";
-  if(off>hw+5){ const left=Math.max(0,6-CJNAV.offT); h='<div style="background:rgba(190,20,20,.85);padding:6px 16px;border-radius:6px">⚠ '+T("AI IEȘIT DE PE TRASEU")+(off>hw+12?' · '+T("revenire în")+' '+left.toFixed(0)+'s':'')+'</div>';
-    if(off>hw+12 && CJNAV.offT>6 && B.resetT<=0){ CJNAV.offT=0; B.resetT=.8; msg(T("RESET")); } }
+  if(off>hw+6){ const left=Math.max(0,6-CJNAV.offT); h='<div style="background:rgba(190,20,20,.85);padding:6px 16px;border-radius:6px">⚠ '+T("AI IEȘIT DE PE TRASEU")+(off>hw+15?' · '+T("revenire în")+' '+left.toFixed(0)+'s':'')+'</div>';
+    if(off>hw+15 && CJNAV.offT>6 && B.resetT<=0){ CJNAV.offT=0; B.resetT=.8; msg(T("RESET")); } }
   else if(wrong) h='<div style="background:rgba(190,20,20,.85);padding:6px 16px;border-radius:6px">⟲ '+T("SENS GREȘIT")+'</div>';
   else { const s=B.s||0; let nx=null; for(const t of CJNAV.turns){ if(t.s>s-4){ nx=t; break; } }
     if(!nx && TR.closed && CJNAV.turns.length) nx=Object.assign({},CJNAV.turns[0],{s:CJNAV.turns[0].s+TR.len});
