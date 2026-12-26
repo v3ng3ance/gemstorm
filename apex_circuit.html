@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-B · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-C · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -6600,7 +6600,7 @@ function owBuildings(){ return []; }
 function owRoadEnds(){ return []; }
 function owNatural(){ return 0; }
 function owH(x,z){ if(!(CJ.ready && cjLU(x,z)===6)) return 0; const C=CJ.meta.CELL; for(const [a,b] of [[C,0],[-C,0],[0,C],[0,-C]]) if(cjLU(x+a,z+b)!==6) return 0;     // a pool or the edge of the bank: solid ground
-  const q=onrCore(x,z,14); return (q&&q.dist<q.hw+1)?0:-4.6; }   // water, except under the bridges
+  const q=onrCore(x,z,14); return (q&&q.dist<q.hw+1)?0:-5.6; }   // water, except under the bridges
 function cityElev(){ return 0; }
 function buildOWData(){
   if(OW.ready) return;
@@ -6633,6 +6633,9 @@ function buildOWData(){
   { const T=[]; for(const b of OW.cb.filter(b=>b.kind===5).sort((p,q)=>Math.abs(cjArea(q))-Math.abs(cjArea(p)))){ const A=Math.abs(cjArea(b)); if(A<380) break;
       if(T.some(t=>Math.hypot(t.cx-b.cx,t.cz-b.cz)<150)) continue; b.tower=true; T.push(b); } }
   OW.events=M.events.map(e=>{ const pts=cjRouteY(e.pts.map(q=>[q[0],q[1],0])); const T=buildCenterline({pts:pts, rally:!e.closed, hw:6});
+    // the heights again on the finished centre line, every 2 m, so the rivals ride on the decks and ramps, not through them
+    { const sp=[]; for(let i=0;i<T.n;i++) sp.push([T.x[i],T.z[i],0]); cjRouteY(sp,true); for(let i=0;i<T.n;i++) T.y[i]=sp[i][2];
+      for(let i=0;i<T.n;i++){ const a=Math.max(0,i-1), b=Math.min(T.n-1,i+1); if(T.grade) T.grade[i]=(T.y[b]-T.y[a])/((b-a||1)*STEP); } }
     const f=frameAt(T,e.closed?0:8); return Object.assign({},e,{route:()=>pts, T:T, x:f.x, z:f.z, y:f.y, h:f.h}); });
   // the garage: on the parking the map picked, facing the nearest street
   const gx=M.garage[0], gz=M.garage[1], q=owNearestRoad(gx,gz,200);
@@ -6664,7 +6667,7 @@ function buildOWData(){
    ramps that run on into the streets before and after it (as far as the next real junction, 90 m at most); bridges
    over the Someș stay level with the banks, the river runs 3 m below */
 function cjElevate(){
-  const H=8, RAMP=110, over=r=>{ const T=r.T; let w=0; for(let i=0;i<T.n;i+=2) if(cjLU(T.x[i],T.z[i])===6) w++; return w>0; };
+  const H=10, RAMP=140, over=r=>{ const T=r.T; let w=0; for(let i=0;i<T.n;i+=2) if(cjLU(T.x[i],T.z[i])===6) w++; return w>0; };
   const done=new Set();
   for(const r0 of OW.roads){ if(!r0.bridge||done.has(r0)||over(r0)) continue;
     // the chain of bridge pieces joined end to end (junctions where only two roads meet)
@@ -6704,7 +6707,7 @@ function cjElevate(){
     for(const q of all){ const T=q.r.T; for(let i=0;i<T.n;i++){ const sa=q.fwd?i*STEP:(T.n-1-i)*STEP; T.y[i]=Math.max(T.y[i],yAt(q.s0+Math.min(sa,T.len))); } q.r.raised=true; }
   }
   // the bridges over the Someș: a gentle hump over the river (the arches under it)
-  for(const r of OW.roads){ if(!r.bridge||r.raised||!over(r)) continue; const T=r.T, L=T.len, Hb=Math.min(2.4,L*.035); if(Hb<.3) continue;
+  for(const r of OW.roads){ if(!r.bridge||r.raised||!over(r)) continue; const T=r.T, L=T.len, Hb=Math.min(3.6,L*.05); if(Hb<.3) continue;
     for(let i=0;i<T.n;i++){ const t=i*STEP/Math.max(1,L); T.y[i]=Math.max(T.y[i],Hb*Math.pow(Math.sin(Math.PI*t),.8)); } r.raised=true; r.hump=true; }
   for(const r of OW.roads){ if(!r.raised) continue; const T=r.T; for(let i=0;i<T.n;i++){ const a=Math.max(0,i-1), b=Math.min(T.n-1,i+1); T.grade[i]=(T.y[b]-T.y[a])/((b-a||1)*STEP); } }
   OW.raisedAny=OW.roads.some(r=>r.raised);
@@ -6712,7 +6715,7 @@ function cjElevate(){
   // the race routes follow the roads up and over: each point takes the height of the road it runs along
   for(const e of OW.events||[]){ }
 }
-function cjRouteY(pts){
+function cjRouteY(pts,dense){
   // each point takes the height of the road it runs along; where two decks overlap (an overpass over the route) the
   // one that carries on from the previous point's height wins, so the route never jumps up onto a bridge above it
   let prev=0;
@@ -6721,7 +6724,8 @@ function cjRouteY(pts){
     for(let u=-1;u<=1;u++) for(let w=-1;w<=1;w++){ const l=OW.hash.get((gx+u+1000)*4096+(gz+w+1000)); if(!l) continue;
       for(let k=0;k<l.length;k+=2){ const r=OW.roads[l[k]], j=l[k+1], T=r.T, d=Math.hypot(T.x[j]-pts[i][0],T.z[j]-pts[i][1]); if(d>r.hw+3) continue;
         if(Math.abs(Math.cos(T.hd[j]-h))<.85) continue; const sc=d+Math.abs(T.y[j]-prev)*6; if(sc<bs){ bs=sc; best=T.y[j]; } } }
-    const y=best===null?prev*.9:best; pts[i][2]=Math.abs(y-prev)>2.5?prev:y; prev=pts[i][2]; }
+    const step=i?Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]):0, lim=.5+step*.2;     // a ramp climbs at most ~20%
+    const y=best===null?prev*.9:best; pts[i][2]=Math.abs(y-prev)>lim?prev+Math.sign(y-prev)*lim:y; prev=pts[i][2]; }
   return pts;
 }
 function cjOnMinor(x,z,m){
@@ -6875,7 +6879,7 @@ function updateTraffic(dt0){
     ti++;
     if(t.free){ const F=t.free; F.t+=dt0; t.x+=F.vx*dt0; t.z+=F.vz*dt0; t.yaw+=F.vr*dt0; t.ry=t.yaw; const k=Math.exp(-dt0*1.6); F.vx*=k; F.vz*=k; F.vr*=Math.exp(-dt0*2.5);
       cjPushOut(t,1.0); t.y=owGroundY(t.x,t.z);
-      if(F.t>5 && Math.hypot(t.x-B.x,t.z-B.z)>40){ t.free=null; if(!trafficRespawn(t,150,350)) t.hidden=true; }     // towed away when you've left
+      if((F.t>3 && Math.hypot(t.x-B.x,t.z-B.z)>22) || F.t>9){ t.free=null; if(!trafficRespawn(t,180,440,true)) t.hidden=true; }     // towed away soon after
       continue; }
     if(t.mode==="chase"||t.hidden||!t.r) continue;
     { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>420*420 && !t.police; if(far){ if((OWS.tfN+ti)&1) continue; dt=dt0*2; } else dt=dt0; }
@@ -6929,7 +6933,9 @@ function updateTraffic(dt0){
       for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){ const c=cell.get((gx+a+5000)*10000+gz+b+5000); if(!c) continue;
         for(const u of c){ if(u===t) continue; const dx=u.x-t.x, dz=u.z-t.z, d=Math.hypot(dx,dz), need=((t.L||2.1)+(u.L||2.1))*.5+.6; if(d>=need) continue;
           // t is behind u if u lies ahead along t's heading
-          if(dx*Math.sin(t.yaw)+dz*Math.cos(t.yaw)>0){ t.v=0; t.stop=Math.max(t.stop||0,.6); if(t.r&&!t.turn){ t.s-=t.dir*(need-d)*.5; placeOnRoad(t); } } } } } }
+          const uAhead=dx*Math.sin(t.yaw)+dz*Math.cos(t.yaw)>0, tAhead=-dx*Math.sin(u.yaw)-dz*Math.cos(u.yaw)>0;
+          // crossing paths: one of them goes first, not both waiting for ever
+          if(uAhead && (!tAhead || L.indexOf(t)>L.indexOf(u))){ t.v=0; t.stop=Math.max(t.stop||0,.6); if(t.r&&!t.turn){ t.s-=t.dir*(need-d)*.5; placeOnRoad(t); } } } } } }
 }
 function pedRespawn(p,dmin,dmax){
   const B=G.P; if(!B||!OW.roads) return false;
@@ -7004,7 +7010,7 @@ function cjGround(S){
   pl.rotation.x=-Math.PI/2; pl.position.set(M.X0+w/2,-.02,-(M.Z0+h/2)); pl.receiveShadow=true; S.add(pl);
   // water a little below, so the Someș and the lakes read as water
   const wm=new THREE.MeshStandardMaterial({color:0x34504f,roughness:.08,metalness:.45,transparent:true,opacity:.94});   // the Someș: green-grey, not pool blue
-  const water=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wm); water.rotation.x=-Math.PI/2; water.position.set(M.X0+w/2,-4.6,-(M.Z0+h/2)); S.add(water);   // well below the banks and the bridges
+  const water=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wm); water.rotation.x=-Math.PI/2; water.position.set(M.X0+w/2,-5.6,-(M.Z0+h/2)); S.add(water);   // well below the banks and the bridges
   mat.alphaTest=.5;    // the water cells are transparent in the ground texture itself
 }
 /* a building style from what the map says it is, and where it stands */
@@ -7182,7 +7188,7 @@ function cjRibbons(runs,jn,mruns){
         if(p1>p0){
           // stone arches: the span cut in equal arches (about 20 m each), spandrel walls down to the arch curve on both
           // faces, the arch's underside across the width, and piers down into the river between the arches
-          const L=(p1-p0)*STEP, na=Math.max(1,Math.round(L/22)), span=L/na, B=A.brg, WB=-5.0, rise=4.3, pierW=1.8;
+          const L=(p1-p0)*STEP, na=Math.max(1,Math.round(L/22)), span=L/na, B=A.brg, WB=-6.0, rise=5.2, pierW=2.0;
           const yb=i=>{ const sl=(i-p0)*STEP, u=(sl%span)/span, k=Math.min(u,1-u)*span; if(k<pierW/2 && na>1 || sl<pierW/2 || L-sl<pierW/2) return WB;
               const v=(sl%span-pierW/2)/(span-pierW), t=Math.max(0,Math.min(1,v)); return WB+rise*Math.pow(Math.sin(Math.PI*t),.55)+.4; };
           for(let i=p0;i<p1;i++){ const j=i+1, ya=yb(i), yb2=yb(j);
@@ -7400,7 +7406,7 @@ function cjBanks(t){
   const W=(c,r)=>{ if(c<0||r<0||c>=M.GW||r>=M.GH) return 0; return CJ.LU[r*M.GW+c]===6?1:0; };
   const P=[], U=[], I=[]; let n=0;
   const X=c=>M.X0+(c+.5)*M.CELL, Z=r=>M.Z1-(r+.5)*M.CELL;
-  const wall=(ax,az,bx,bz)=>{ const L=Math.hypot(bx-ax,bz-az); if(L<.05) return; P.push(ax,.0,-az, bx,.0,-bz, bx,-5.0,-bz, ax,-5.0,-az); U.push(0,0,L/3,0,L/3,1,0,1); I.push(n,n+1,n+2,n,n+2,n+3); n+=4; };
+  const wall=(ax,az,bx,bz)=>{ const L=Math.hypot(bx-ax,bz-az); if(L<.05) return; P.push(ax,.0,-az, bx,.0,-bz, bx,-6.0,-bz, ax,-6.0,-az); U.push(0,0,L/3,0,L/3,1,0,1); I.push(n,n+1,n+2,n,n+2,n+3); n+=4; };
   let any=false;
   for(let r=r0;r<r1;r++) for(let c=c0;c<c1;c++){
     const a=W(c,r), b=W(c+1,r), d=W(c,r+1), e=W(c+1,r+1), k=a|(b<<1)|(e<<2)|(d<<3); if(k===0||k===15) continue; any=true;
