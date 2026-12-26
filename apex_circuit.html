@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-G · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-H · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -6957,7 +6957,8 @@ function updateTraffic(dt0){
         if(nx){ const nr=nx.r, nd=nx.start?1:-1, ns=nx.start?Math.min(room+2,nr.T.len*.4):Math.max(nr.T.len-room-2,nr.T.len*.6);
           const nl=(!nr.ow&&nr.hw>5.5&&Math.random()<.5)?1:0; startTurn(t,nr,ns,nd,nl,false); continue; }
         if(Math.hypot(t.x-B.x,t.z-B.z)>160 && !t.police && trafficRespawn(t,150,380)) continue;
-        if(!t.r.ow){ const ns2=clamp(t.s-t.dir*4,4,T.len-4); startTurn(t,t.r,ns2,-t.dir,0,true); t.turn.uturn=true; continue; }
+        if(!cjInView(t.x,t.z) && trafficRespawn(t,180,440,true)) continue;      // a dead end: it goes elsewhere out of sight, never a U-turn on the spot in front of you
+        if(!t.r.ow && T.len>30){ const ns2=clamp(t.s-t.dir*14,4,T.len-4); startTurn(t,t.r,ns2,-t.dir,0,true); t.turn.uturn=true; continue; }
         if(trafficRespawn(t,60,380)) continue; t.v=0; tgt=0; }
     }
     t.v=t.v<tgt?Math.min(tgt,t.v+3*dt):Math.max(tgt,t.v-7*dt);
@@ -7425,9 +7426,13 @@ function cjBuildTile(t){
   const rb=cjRibbons(t.runs,t.junc,t.mruns);
   for(const k in rb){ const m=new THREE.Mesh(rb[k],k==="pad"||k==="side"?M.road:M[k]); if(k==="brg") m.castShadow=true; m.receiveShadow=true; m.renderOrder={side:.5,pad:1,road:2,gravel:2,pave:2,mark:3,msol:4,mdash:4,walk:0,brg:0}[k]; grp.add(m); }
   if(t.blds.length){ const bg=cjBuildingGeos(t.blds);
-    for(const k in bg){ if(!bg[k]) continue; const m=new THREE.Mesh(bg[k],k==="roof"?M.roof:M.fac[k]); m.castShadow=false; m.receiveShadow=true; grp.add(m); }
+    for(const k in bg){ if(!bg[k]) continue; const m=new THREE.Mesh(bg[k],k==="roof"?M.roof:M.fac[k]); m.castShadow=true; m.receiveShadow=true; grp.add(m); }
     // their shadows, laid on the ground for the whole city (the sun's shadow map only reaches 60 m round the car)
-    const sg=cjShadowGeo(t.blds); if(sg){ if(!CJM.shadow) CJM.shadow=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:0x0a0c14,transparent:true,opacity:(W3.E&&W3.E.shadowOp!==undefined)?W3.E.shadowOp:.55,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-8});
+    const sg=cjShadowGeo(t.blds); if(sg){ if(!CJM.shadow){ CJM.shadow=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:0x0a0c14,transparent:true,opacity:(W3.E&&W3.E.shadowOp!==undefined)?W3.E.shadowOp:.55,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-8});
+        // near you the sun's real shadows take over: the laid-on ones fade in only beyond their reach
+        CJM.shadow.onBeforeCompile=sh=>{ sh.uniforms.uNear={value:CJ.shR||90}; CJM.shadow.userData.sh=sh;
+          sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vWp;").replace("#include <project_vertex>","#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.0)).xyz;");
+          sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vWp; uniform float uNear;").replace("vec4 diffuseColor = vec4( diffuse, opacity );","float dn=distance(vWp.xz,cameraPosition.xz); vec4 diffuseColor = vec4( diffuse, opacity*smoothstep(uNear*.8,uNear,dn) );"); }; }
       const m=new THREE.Mesh(sg,CJM.shadow); m.renderOrder=3.5; grp.add(m); } }
   { const bk=cjBanks(t); if(bk){ const m=new THREE.Mesh(bk,M.brg); m.receiveShadow=true; grp.add(m); } }
   t.objs=cjScenery(t,grp);
@@ -7541,7 +7546,7 @@ function buildOWScene(){
   S.add(new THREE.HemisphereLight(E.hemi[0],E.hemi[1],E.hemi[2]));
   const sun=new THREE.DirectionalLight(E.sunC,E.sunI); sun.castShadow=true;
   const sm=gfxShadow(); sun.shadow.mapSize.set(sm,sm); window.__noProbe=GFX==="low"; if(typeof POST!=="undefined") POST.on=GFX!=="low"||!COARSE&&GFX==="auto";
-  const sc=COARSE?30:66; Object.assign(sun.shadow.camera,{left:-sc,right:sc,top:sc,bottom:-sc,near:1,far:500});
+  const sc=COARSE?40:110; Object.assign(sun.shadow.camera,{left:-sc,right:sc,top:sc,bottom:-sc,near:1,far:700}); CJ.shR=sc*.85;     // the buildings cast real shadows round you (on cars, walls, each other)
   sun.shadow.bias=-.0004; sun.shadow.normalBias=.03; S.add(sun); S.add(sun.target); W3.sun=sun; W3.sunDir=new THREE.Vector3(...E.sun).normalize();
   W3.H=owH;
   cjGround(S);
