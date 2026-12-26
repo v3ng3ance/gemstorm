@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-I · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-J · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -6625,6 +6625,7 @@ function buildOWData(){
   // no lights near a roundabout either (the junctions where its entry and exit lanes split off)
   { const R=OW.J.filter(N=>N.rb); for(const N of OW.J) if(N.light && R.some(q=>Math.hypot(q.x-N.x,q.z-N.z)<75)) N.light=false; }
   for(const r of OW.roads){ r.pe0=Math.min(r.T.len/2-1,OW.J[r.ja].rad+7); r.pe1=Math.max(r.T.len/2+1,r.T.len-OW.J[r.jb].rad-7); }
+  cjStreetConsistency();
   cjElevate();
   // buildings: polygons, in a 40 m grid
   OW.buildings=[]; OW.bgrid=new Map(); OW.cb=[]; OW.cgrid=new Map();
@@ -6671,6 +6672,20 @@ function buildOWData(){
 /* overpasses: a road the map marks as a bridge, and not over water, is lifted 6.5 m over whatever it crosses, with
    ramps that run on into the streets before and after it (as far as the next real junction, 90 m at most); bridges
    over the Someș stay level with the banks, the river runs 3 m below */
+/* one street, one look: the map splits a street into many pieces, each with its own width and lane count, so the
+   paint flipped from a dashed line to a double solid one and back every block. Pieces of the same street (same
+   name, same one-way-ness) take the street's usual width (within a metre of their own, the buildings were set back
+   for it) and the street's usual number of lanes, weighted by length */
+function cjStreetConsistency(){
+  const G_=new Map();
+  for(const r of OW.roads){ if(!r.name||r.gravel||r.ped) continue; const k=r.name+"|"+(r.ow?1:0); let g=G_.get(k); if(!g) G_.set(k,g=[]); g.push(r); }
+  for(const g of G_.values()){ if(g.length<2) continue;
+    const ws=g.map(r=>[r.hw,r.T.len]).sort((a,b)=>a[0]-b[0]); let tot=0; for(const w of ws) tot+=w[1]; let acc=0, med=ws[0][0]; for(const w of ws){ acc+=w[1]; if(acc>=tot/2){ med=w[0]; break; } }
+    const votes=new Map();
+    for(const r of g){ const n=r.ow?Math.max(1,r.lanes||Math.round(2*r.hw/3.4)):Math.max(1,r.lanes?Math.floor(r.lanes/2):(r.hw>=6.5?2:1)); votes.set(n,(votes.get(n)||0)+r.T.len); }
+    let best=1, bv=-1; for(const [n,v] of votes) if(v>bv){ bv=v; best=n; }
+    for(const r of g){ r.hw=clamp(med,r.hw-1,r.hw+1); if(r.ow) r.mkN=best; else r.mkK=best; } }
+}
 function cjElevate(){
   const H=10, RAMP=140, over=r=>{ const T=r.T; let w=0; for(let i=0;i<T.n;i+=2) if(cjLU(T.x[i],T.z[i])===6) w++; return w>0; };
   const done=new Set();
@@ -6865,8 +6880,8 @@ function cjPushOut(t,m){ CJSEEN.clear(); cjBldNear(t.x,t.z,CJSEEN);
 /* the middle of a lane, from the centre line, to the right of the direction of travel (Romania drives on the right):
    lane 0 is the right-hand lane, lane 1 the one to its left, the same lanes the painted lines mark */
 function laneOff(r,lane){
-  if(r.ow){ const n=Math.max(1,r.lanes||Math.round(2*r.hw/3.4)), i=Math.max(0,n-1-(lane|0)); return -r.hw+(i+.5)*2*r.hw/n; }
-  const k=Math.max(1,r.lanes?Math.floor(r.lanes/2):(r.hw>=6.5?2:1)), i=Math.max(0,k-1-(lane|0)); return (i+.5)*r.hw/k;
+  if(r.ow){ const n=r.mkN||Math.max(1,r.lanes||Math.round(2*r.hw/3.4)), i=Math.max(0,n-1-(lane|0)); return -r.hw+(i+.5)*2*r.hw/n; }
+  const k=r.mkK||Math.max(1,r.lanes?Math.floor(r.lanes/2):(r.hw>=6.5?2:1)), i=Math.max(0,k-1-(lane|0)); return (i+.5)*r.hw/k;
 }
 function trafficJunctions(){ }
 function cjAxis(r,atStart){ const T=r.T, i=atStart?Math.min(2,T.n-1):Math.max(0,T.n-3); const h=T.hd[i]; return Math.abs(Math.cos(h))>Math.abs(Math.sin(h)); }
@@ -7214,8 +7229,8 @@ function cjRibbons(runs,jn,mruns){
     if(!r.gravel && !r.ped && r.hw>=2.8 && j1>j0){ const y=lift+.006, lw=.075, L=(d,mat)=>strip(mat,T,j0,j1,d-lw,d+lw,y,y,0,1,mat===A.mdash?9:4);
       strip(A.mark,T,j0,j1,-r.hw,r.hw,lift+.004,lift+.004,0,1,24);      // wear, patches, cracks (the lane paint of the texture is off: see below)
       if(r.hw>=3.4){ L(-r.hw+.4,A.msol); L(r.hw-.4,A.msol); }
-      if(r.ow){ const n=Math.max(1,r.lanes||Math.round(2*r.hw/3.4)); for(let j=1;j<n;j++) L(-r.hw+2*r.hw*j/n,A.mdash); }
-      else { const k=Math.max(1,r.lanes?Math.floor(r.lanes/2):(r.hw>=6.5?2:1));
+      if(r.ow){ const n=r.mkN||Math.max(1,r.lanes||Math.round(2*r.hw/3.4)); for(let j=1;j<n;j++) L(-r.hw+2*r.hw*j/n,A.mdash); }
+      else { const k=r.mkK||Math.max(1,r.lanes?Math.floor(r.lanes/2):(r.hw>=6.5?2:1));
         if(k>=2){ L(-.14,A.msol); L(.14,A.msol); } else L(0,A.mdash);
         for(let j=1;j<k;j++){ L(r.hw*j/k,A.mdash); L(-r.hw*j/k,A.mdash); } } }
     if(r.sw && j1>j0) for(const sg of [-1,1]){
