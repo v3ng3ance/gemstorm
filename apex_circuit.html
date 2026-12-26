@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-C · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-D · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -5960,7 +5960,7 @@ function renderOW(dt){
   if(!W3.ok||!W3.scene) return;
   // traffic and police
   if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m) return;
-    m.visible=!t.hidden && (!G.P || Math.hypot(t.x-G.P.x,t.z-G.P.z)<520); m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
+    m.visible=!t.hidden && (!G.P || Math.hypot(t.x-G.P.x,t.z-G.P.z)<500); m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
     if(t.ry===undefined||t.ry!==t.ry||Math.hypot(t.x-(t.px||t.x),t.z-(t.pz||t.z))>4) t.ry=t.yaw;              // smooth heading (snap after a respawn)
     let dy=t.yaw-t.ry; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; t.ry+=dy*Math.min(1,dt*12); t.px=t.x; t.pz=t.z;
     m.rotation.set(0,-t.ry,0);
@@ -6840,6 +6840,9 @@ function cjPushOut(t,m){ CJSEEN.clear(); cjBldNear(t.x,t.z,CJSEEN);
 function laneOff(r,lane){ if(r.ow) return r.hw*(lane?.45:.0)-(r.hw>4?0:.0); return r.street ? r.hw*(lane?.74:.27) : Math.min(r.hw*.5,2.4); }
 function trafficJunctions(){ }
 function cjAxis(r,atStart){ const T=r.T, i=atStart?Math.min(2,T.n-1):Math.max(0,T.n-3); const h=T.hd[i]; return Math.abs(Math.cos(h))>Math.abs(Math.sin(h)); }
+/* could the player see this spot? in front of the camera, nearer than the traffic is drawn */
+function cjInView(x,z){ const c=W3.camera; if(!c) return false; const dx=x-c.position.x, dz=-z-c.position.z, d=Math.hypot(dx,dz); if(d>500) return false; if(d<25) return true;
+  const f=new THREE.Vector3(); c.getWorldDirection(f); return (dx*f.x+dz*f.z)/d>.35; }
 function trafficRespawn(t,dmin,dmax,hidden){
   const B=G.P;
   for(let k=0;k<24;k++){ let a=Math.random()*Math.PI*2; const d=dmin+Math.random()*(dmax-dmin);
@@ -6850,6 +6853,7 @@ function trafficRespawn(t,dmin,dmax,hidden){
     const s=clamp(q.i*STEP,8,T.len-8);
     if(Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<dmin*.8) continue;
     if(OWS.traffic.some(u=>u!==t&&u.r===r&&Math.abs(u.s-s)<35)) continue;      // spread out, not bunched
+    if(hidden && cjInView(T.x[q.i],T.z[q.i])) continue;                          // never where you can see it appear
     t.r=r; t.s=s; t.dir=r.ow?1:(Math.random()<.5?1:-1); t.lane=(!r.ow&&r.hw>5.5&&Math.random()<.5)?1:0; t.lf=t.lane; t.v=t.vt*.8; t.stop=0; t.turn=null; t.jDone=null;
     placeOnRoad(t); return true; }
   return false;
@@ -6866,8 +6870,20 @@ function cjNextRoad(t){
   if(!opts.length) return null;
   let s=0; for(const p of opts) s+=p.w; let r=Math.random()*s; for(const p of opts){ r-=p.w; if(r<=0) return p.o; } return opts[0].o;
 }
+/* the rivals hit the traffic too: the car is knocked aside, the rival loses speed and is pushed off its line */
+function cjRivalTraffic(){
+  if(!OWS.event||!G.cars) return;
+  for(const c of G.cars){ if(c.done||c.x===undefined) continue; const sh=Math.sin(c.yaw||0), ch=Math.cos(c.yaw||0);
+    for(const t of OWS.traffic){ if(t.hidden) continue; const dx=t.x-c.x, dz=t.z-c.z; if(Math.abs(dx)>5||Math.abs(dz)>5) continue;
+      const d=Math.hypot(dx,dz); if(d>2.9||d<1e-3) continue; const nx=dx/d, nz=dz/d, pen=2.9-d;
+      if(!t.free){ t.free={vx:Math.sin(t.yaw)*(t.v||0),vz:Math.cos(t.yaw)*(t.v||0),vr:0,t:0,y:t.yaw}; t.v=0; }
+      const cv=c.v||0, rel=Math.max(0,(sh*nx+ch*nz)*cv);
+      t.free.vx+=nx*(rel*.55+1.5); t.free.vz+=nz*(rel*.55+1.5); t.free.vr+=(Math.random()-.5)*Math.min(3,rel*.2); t.free.t=0;
+      t.x+=nx*pen*.6; t.z+=nz*pen*.6;
+      c.v=Math.max(0,cv-rel*.45); const lat=-(nx*ch-nz*sh); c.d=(c.d||0)+(lat>0?.6:-.6)*Math.min(1,pen); } }
+}
 function updateTraffic(dt0){
-  const B=G.P; OWS.tfN=(OWS.tfN||0)+1; let dt=dt0;
+  const B=G.P; OWS.tfN=(OWS.tfN||0)+1; let dt=dt0; cjRivalTraffic();
   if(!OWS.trafInit){ OWS.trafInit=1; for(const t of OWS.traffic) if(!t.police) trafficRespawn(t,30,300); else { if(!trafficRespawn(t,60,300)) t.hidden=false; t.lane=0; t.turn=null; } }
   let budget=3;
   // a car only leaves when it is far, and comes back out of sight (behind you, or far ahead in the haze), never popping
@@ -6879,7 +6895,7 @@ function updateTraffic(dt0){
     ti++;
     if(t.free){ const F=t.free; F.t+=dt0; t.x+=F.vx*dt0; t.z+=F.vz*dt0; t.yaw+=F.vr*dt0; t.ry=t.yaw; const k=Math.exp(-dt0*1.6); F.vx*=k; F.vz*=k; F.vr*=Math.exp(-dt0*2.5);
       cjPushOut(t,1.0); t.y=owGroundY(t.x,t.z);
-      if((F.t>3 && Math.hypot(t.x-B.x,t.z-B.z)>22) || F.t>9){ t.free=null; if(!trafficRespawn(t,180,440,true)) t.hidden=true; }     // towed away soon after
+      if(F.t>3 && !cjInView(t.x,t.z)){ t.free=null; if(!trafficRespawn(t,180,440,true)) t.hidden=true; }     // towed away once you've looked away
       continue; }
     if(t.mode==="chase"||t.hidden||!t.r) continue;
     { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>420*420 && !t.police; if(far){ if((OWS.tfN+ti)&1) continue; dt=dt0*2; } else dt=dt0; }
