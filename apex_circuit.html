@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-E · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-F · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -883,7 +883,7 @@ function stepCar(B,C,inp,dt,T,theme){
   if(G.ow) mu*=OWH.grip;                                       // the city mode is tuned more arcade
   mu *= 1-clamp(G.damage-.5,0,.5)*.25;
   B.surfMu=mu; B.gradeL=gradeL;
-  if(B.air>.08) mu*=B.air>.2?.04:.12;                          // wheels off the ground: almost no grip until it lands (none to speak of in a real fall)
+  if(B.air>.12) mu*=B.air>.3?.05:.25;                          // wheels off the ground: almost no grip until it lands (none to speak of in a real fall)
   const loadT=clamp(1+au*au*kv/GRAV,.15,1.7);
   B.load=lerp(B.load,loadT,clamp(dt*20,0,1));
   const down = C.aero ? 1.35*m*GRAV*Math.pow(au/vTop,2) : 0;          // downforce, N
@@ -1614,7 +1614,7 @@ function suspUpdate(B,dt){
     vy=Math.min(vy,Math.max(vg,0)+1.2);               // springs never fire the car upwards
     ry+=vy*dt;
     // only when the ground falls away further than the wheels can drop (12 cm) has the car really left it
-    if(ry-gy>.12 && (Math.abs(B.u||0)>8 || ry-gy>.45)) B.air=dt; else if(ry-gy>.12) ry=gy+.12;     // a slow roll off an edge still falls
+    if(ry-gy>.3 && (Math.abs(B.u||0)>8 || ry-gy>.5)) B.air=dt; else if(ry-gy>.12) ry=gy+.12+Math.min(.18,(ry-gy-.12)*.5);     // the wheels hang down 30 cm before the car really leaves the ground; a slow roll off an edge still falls
   }
   B.ry=ry; B.vy=vy;
   // a little extra body heave on the springs (landings), with bump stops
@@ -6702,14 +6702,15 @@ function cjElevate(){
     const b0=chain[0].s0===undefined?0:all.find(q=>!q.app).s0, last=[...all].reverse().find(q=>!q.app), b1=last.s0+last.r.T.len;
     const lenB=b1-b0, a0=b0, a1=tot-b1;
     // full height over the span; where the approaches are short the ramp also uses the ends of the span
-    const r0l=Math.min(RAMP,Math.max(a0,0)+lenB*.35), r1l=Math.min(RAMP,Math.max(a1,0)+lenB*.35), Hh=Math.min(H,(lenB+a0+a1)*.045);
+    const r0l=Math.min(RAMP,Math.max(a0,0)+lenB*.35), r1l=Math.min(RAMP,Math.max(a1,0)+lenB*.35), Hh=Math.min(H,(lenB+a0+a1)*.045,r0l*r0l*.0013,r1l*r1l*.0013);     // a ramp no sharper over its crest than a car takes at 90 km/h on its wheels
     const sm=t=>{ t=clamp(t,0,1); return t*t*(3-2*t); };
     const yAt=s=>Hh*Math.min(sm(s/Math.max(1,r0l)),sm((tot-s)/Math.max(1,r1l)));
     for(const q of all){ const T=q.r.T; for(let i=0;i<T.n;i++){ const sa=q.fwd?i*STEP:(T.n-1-i)*STEP; T.y[i]=Math.max(T.y[i],yAt(q.s0+Math.min(sa,T.len))); } q.r.raised=true; }
   }
   // the bridges over the Someș: a gentle hump over the river (the arches under it)
-  for(const r of OW.roads){ if(!r.bridge||r.raised||!over(r)) continue; const T=r.T, L=T.len, Hb=Math.min(3.6,L*.05); if(Hb<.3) continue;
-    for(let i=0;i<T.n;i++){ const t=i*STEP/Math.max(1,L); T.y[i]=Math.max(T.y[i],Hb*Math.pow(Math.sin(Math.PI*t),.8)); } r.raised=true; r.hump=true; }
+  // (smooth at both ends and gentle over the top: taken at 110 km/h the car stays on its wheels)
+  for(const r of OW.roads){ if(!r.bridge||r.raised||!over(r)) continue; const T=r.T, L=T.len, Hb=Math.min(2.4,L*L*.0003); if(Hb<.3) continue;
+    for(let i=0;i<T.n;i++){ const t=i*STEP/Math.max(1,L), sn=Math.sin(Math.PI*t); T.y[i]=Math.max(T.y[i],Hb*sn*sn); } r.raised=true; r.hump=true; }
   for(const r of OW.roads){ if(!r.raised) continue; const T=r.T; for(let i=0;i<T.n;i++){ const a=Math.max(0,i-1), b=Math.min(T.n-1,i+1); T.grade[i]=(T.y[b]-T.y[a])/((b-a||1)*STEP); } }
   OW.raisedAny=OW.roads.some(r=>r.raised);
   for(const N of OW.J){ let y=0; for(const o of N.list){ const T=o.r.T; y=Math.max(y,o.start?T.y[0]:T.y[T.n-1]); } N.y=y; }
