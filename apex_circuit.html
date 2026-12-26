@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-D · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-E · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -883,7 +883,7 @@ function stepCar(B,C,inp,dt,T,theme){
   if(G.ow) mu*=OWH.grip;                                       // the city mode is tuned more arcade
   mu *= 1-clamp(G.damage-.5,0,.5)*.25;
   B.surfMu=mu; B.gradeL=gradeL;
-  if(B.air>.08) mu*=.12;                                       // wheels off the ground over a crest: almost no grip until it lands
+  if(B.air>.08) mu*=B.air>.2?.04:.12;                          // wheels off the ground: almost no grip until it lands (none to speak of in a real fall)
   const loadT=clamp(1+au*au*kv/GRAV,.15,1.7);
   B.load=lerp(B.load,loadT,clamp(dt*20,0,1));
   const down = C.aero ? 1.35*m*GRAV*Math.pow(au/vTop,2) : 0;          // downforce, N
@@ -1601,7 +1601,8 @@ function bodyLift(B,A,Bb,grade,surf){
 function suspUpdate(B,dt){
   dt=Math.min(dt,.05);
   const gy=B.y, gA=Math.atan(B.gradeL||0), bA=B.bankL||0;
-  if(B.ry===undefined || Math.abs(B.ry-gy)>4){ B.ry=gy; B.vy=0; B.sy=0; B.syV=0; B.gA=gA; B.gAV=0; B.bA=bA; B.bAV=0; B.air=0; }
+  // reset only when the car would be in the ground or absurdly high; a drop off a bridge is a fall, not a jump cut
+  if(B.ry===undefined || gy-B.ry>4 || B.ry-gy>60){ B.ry=gy; B.vy=0; B.sy=0; B.syV=0; B.gA=gA; B.gAV=0; B.bA=bA; B.bAV=0; B.air=0; }
   // the ground's climb rate under the car, from the smoothed slope (the raw one jumps on every pebble)
   const vg=(B.u||0)*Math.tan(B.gA===undefined?gA:B.gA);
   let ry=B.ry, vy=B.vy;
@@ -1613,7 +1614,7 @@ function suspUpdate(B,dt){
     vy=Math.min(vy,Math.max(vg,0)+1.2);               // springs never fire the car upwards
     ry+=vy*dt;
     // only when the ground falls away further than the wheels can drop (12 cm) has the car really left it
-    if(ry-gy>.12 && Math.abs(B.u||0)>8) B.air=dt; else if(ry-gy>.12) ry=gy+.12;
+    if(ry-gy>.12 && (Math.abs(B.u||0)>8 || ry-gy>.45)) B.air=dt; else if(ry-gy>.12) ry=gy+.12;     // a slow roll off an edge still falls
   }
   B.ry=ry; B.vy=vy;
   // a little extra body heave on the springs (landings), with bump stops
@@ -6762,15 +6763,15 @@ function owSurfY(x,z,hy){
   const q=onrCore(x,z,14,h);
   // on the asphalt the tyres stand on its surface (it is laid 3-5 cm over the ground); a deck high above or below the
   // car (an overpass seen from the street under it) is not under the tyres
-  if(q && q.dist<q.hw+.25 && Math.abs(q.y-h)<2.5) return q.y+.046;
+  if(q && q.dist<q.hw+(q.y>.6?1.3:.25) && Math.abs(q.y-h)<2.5) return q.y+.046;     // on a deck the edge reaches to the parapet
   return g;
 }
 function owGround(B){
-  const q=owNearestRoad(B.x,B.z,30);
+  const q=owNearestRoad(B.x,B.z,30,B._ly||0);       // the road at the car's own level (the deck it is on, not the street under it)
   const l=cjLU(B.x,B.z);
   let onRoad=false, offFrac=1, mu=OWGRASS, loose=true;
-  if(q && q.dist<q.hw+.2){ onRoad=true; offFrac=0; mu=q.r.gravel?SURF.forest:SURF.city; loose=!!q.r.gravel; B.road=q; }
-  else { B.road=q; if(cjPaved(l)){ mu=1.2; loose=false; offFrac=0; } else if(l===4){ mu=.95; } else if(l===5||l===9){ mu=.9; } }
+  if(q && q.dist<q.hw+(q.y>.6?1.3:.2)){ onRoad=true; offFrac=0; mu=q.r.gravel?SURF.forest:SURF.city; loose=!!q.r.gravel; B.road=q; }
+  else { B.road=q; if(cjPaved(l)||cjOnMinor(B.x,B.z,.3)){ mu=SURF.city*.97; loose=false; offFrac=0; } else if(l===4){ mu=SURF.city*.62; } else if(l===5||l===9){ mu=SURF.city*.58; } else mu=SURF.city*.64; }     // grass and dirt hold far less than asphalt
   const C=G.car, A=(C&&C.a)||1.3, Bb=(C&&C.b)||1.4, W=.8, fx=Math.sin(B.yaw), fz=Math.cos(B.yaw), rx=fz, rz=-fx;
   const hy=B._ly||0, h=(a,lt)=>owSurfY(B.x+fx*a+rx*lt, B.z+fz*a+rz*lt, hy);
   const FL=h(A,-W), FR=h(A,W), RL=h(-Bb,-W), RR=h(-Bb,W);
@@ -6781,7 +6782,25 @@ function owGround(B){
 }
 /* ---------- collisions: building outlines, scenery, the edge of the map, the river ---------- */
 const CJSEEN=new Set();
+/* the parapets of bridges and overpasses hold you on the deck: you scrape along them, you don't fly off */
+function cjParapet(B){
+  const q=onrCore(B.x,B.z,20,B._ly||0); if(!q) return; const r=q.r; if(!(r.raised||r.bridge)) return; const T=r.T, i=q.i;
+  if(T.y[i]<.6 && !r.bridge) return; if(Math.abs((B._ly||0)-T.y[i])>1.6) return;
+  const h=T.hd[i], cx=Math.cos(h), cz=-Math.sin(h), lat=(B.x-T.x[i])*cx+(B.z-T.z[i])*cz, lim=r.hw+.25;
+  if(Math.abs(lat)<=lim || Math.abs(lat)>lim+3) return;
+  const sg=Math.sign(lat), pen=Math.abs(lat)-lim; B.x-=cx*sg*pen; B.z-=cz*sg*pen;
+  // the speed into the wall goes; along it you keep most of it
+  const sy=Math.sin(B.yaw), cy=Math.cos(B.yaw), vx=B.u*sy+B.w*cy, vz=B.u*cy-B.w*sy, vn=vx*cx*sg+vz*cz*sg;
+  if(vn>0){ const nvx=vx-cx*sg*vn*1.25, nvz=vz-cz*sg*vn*1.25;
+    // the car is turned along the wall as it scrapes (the nose is pushed round), then keeps the speed along it
+    let th=h; if(Math.cos(B.yaw-th)<0) th+=Math.PI; let dy=th-B.yaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI;
+    B.yaw+=dy*.35; B.r=(B.r||0)*.4; const sy2=Math.sin(B.yaw), cy2=Math.cos(B.yaw);
+    const ut=nvx*sy2+nvz*cy2; B.u=ut-Math.sign(ut)*Math.min(Math.abs(ut),vn*.35); B.w=(nvx*cy2-nvz*sy2)*.5;     // scraping costs speed in proportion to the blow G.shake=Math.max(G.shake||0,Math.min(.4,vn*.04));
+    if(typeof addDamage==="function" && vn>6) addDamage(vn*.004); }
+}
 function collideOW(B,dt){
+  cjParapet(B);
+  if((B._ly||0)>3.5) return;        // up on an overpass: the houses, posts and trees below are not in the way
   const C=G.car, F=C.a+.85, Rr=C.b+.80, Wd=.95;
   const sy=Math.sin(B.yaw), cy=Math.cos(B.yaw);
   const I=C.m*((F+Rr)*(F+Rr)+4*Wd*Wd)/12;
