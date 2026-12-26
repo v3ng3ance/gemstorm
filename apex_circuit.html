@@ -255,7 +255,7 @@ body.ow:not(.touch-ui) #owNitro{display:none}
   <!-- MENU -->
   <div class="screen on" id="scMenu">
     <h1>APEX <span class="b">CIRCUIT</span></h1>
-    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-F · CLUJ-NAPOCA</div>
+    <div id="verTag" style="font-size:11px;letter-spacing:.12em;opacity:.55;margin:-6px 0 6px">VERSIUNE 26.01-G · CLUJ-NAPOCA</div>
     <div class="sub">Turbo Challenge &middot; 14 trasee &middot; circuit &amp; raliu</div>
     <div class="rule"></div>
     <div class="grid">
@@ -4397,7 +4397,8 @@ function onrCore(x,z,maxD,hy){
     // with a height hint (the car's own height) a deck far above or below loses to the road the car is really on
     const s=dist + (hy===undefined?0:(Math.abs(y-hy)>2.5?60:0)+Math.max(0,Math.abs(y-hy)-.6)*4);
     const on=dist<r.hw+.2 && (hy===undefined || Math.abs(y-hy)<2.5);
-    if(on && (onRi<0 || y>onY)){ onRi=ri; onY=y; oD=dist; oS=side; oI=i; }
+    // of the roads under the car, the one at its own height (with no hint: the highest, as the original city wants)
+    if(on && (onRi<0 || (hy===undefined ? y>onY : Math.abs(y-hy)<Math.abs(onY-hy)))){ onRi=ri; onY=y; oD=dist; oS=side; oI=i; }
     if(s<bs){ bs=s; bestRi=ri; bD=dist; bS=side; bY=y; bI=i; } }
   if(onRi<0 && bestRi<0) return null;
   // in a junction both decks are drawn: the higher one is the one you see
@@ -6704,6 +6705,7 @@ function cjElevate(){
     // full height over the span; where the approaches are short the ramp also uses the ends of the span
     const r0l=Math.min(RAMP,Math.max(a0,0)+lenB*.35), r1l=Math.min(RAMP,Math.max(a1,0)+lenB*.35), Hh=Math.min(H,(lenB+a0+a1)*.045,r0l*r0l*.0013,r1l*r1l*.0013);     // a ramp no sharper over its crest than a car takes at 90 km/h on its wheels
     const sm=t=>{ t=clamp(t,0,1); return t*t*(3-2*t); };
+    if(Hh<5) continue;      // too low to drive under: it stays a level crossing, not a hump that launches you
     const yAt=s=>Hh*Math.min(sm(s/Math.max(1,r0l)),sm((tot-s)/Math.max(1,r1l)));
     for(const q of all){ const T=q.r.T; for(let i=0;i<T.n;i++){ const sa=q.fwd?i*STEP:(T.n-1-i)*STEP; T.y[i]=Math.max(T.y[i],yAt(q.s0+Math.min(sa,T.len))); } q.r.raised=true; }
   }
