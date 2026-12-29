@@ -15251,7 +15251,7 @@ const pEll=(cx,cz,rx,rz,ang)=>(x,z)=>{ const c=Math.cos(ang||0), s=Math.sin(ang|
 
 /* a horseman on a stone pedestal; faces "head" (0 = north, clockwise) */
 function pStatue(g,x,z,head,o){
-  const y=CITY.terr(x,z), S=new THREE.Group(); S.position.set(x,y,-z); S.rotation.y=-head; g.add(S);          // local -z is forward
+  const y=CITY.terr(x,z), S=new THREE.Group(); S.position.set(x,y,-z); S.rotation.y=-head; S.userData.edit="statuia"; S.userData.self=true; g.add(S);          // local -z is forward
   const stone=pMat(0xb9ae98), bronze=pMat(0x4d6355,{metalness:.55,roughness:.55});
   const box=(w,h,l,mat,px,py,pz,rx)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mat); m.position.set(px,py,pz); m.rotation.x=rx||0; m.castShadow=true; S.add(m); return m; };
   const rod=(a,b,r,mat)=>{ const A=new THREE.Vector3(...a), B=new THREE.Vector3(...b), d=B.clone().sub(A), m=new THREE.Mesh(new THREE.CylinderGeometry(r*.75,r,d.length(),8),mat); m.position.copy(A).addScaledVector(d,.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); m.castShadow=true; S.add(m); };
@@ -15568,9 +15568,10 @@ function pickAt(cx,cy){
   pickBox.querySelector("#vwAdd").onclick=()=>{ const note=pickBox.querySelector("input").value.trim();
     V.notes.push(V.pick.lat+","+V.pick.lon+" | "+V.pick.title+" | "+V.pick.rows.join(", ")+" | "+(note||"(greșit)")); save(); pickBox.style.display="none"; };
 }
-function save(){ try{ localStorage.setItem("cluj_notes",JSON.stringify(V.notes)); }catch(e){} bRep.textContent="📋 Copiază raportul ("+V.notes.length+")"; }
-bRep.onclick=()=>{ bRep.blur(); if(!V.notes.length){ bRep.textContent="Raportul e gol: click pe ceva greșit"; setTimeout(save,2000); return; }
-  const txt=V.notes.join("\n"); const done=()=>{ bRep.textContent="Copiat ✓ (lipește-l în chat)"; setTimeout(save,2500); };
+function save(){ try{ localStorage.setItem("cluj_notes",JSON.stringify(V.notes)); }catch(e){} bRep.textContent="📋 Copiază raportul ("+report().length+")"; }
+function report(){ return V.notes.concat(window.CJEdit?CJEdit.lines():[]); }
+bRep.onclick=()=>{ bRep.blur(); if(!report().length){ bRep.textContent="Raportul e gol: click pe ceva greșit"; setTimeout(save,2000); return; }
+  const txt=report().join("\n"); const done=()=>{ bRep.textContent="Copiat ✓ (lipește-l în chat)"; setTimeout(save,2500); };
   (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(done).catch(()=>{ prompt("Copiază textul:",txt); }); };
 const bClr=el("button",{title:"Golește raportul"},"🗑"); bRep.after(bClr);
 bClr.onclick=()=>{ bClr.blur(); if(!V.notes.length) return; if(bClr.textContent==="🗑"){ bClr.textContent="Sigur?"; setTimeout(()=>{ bClr.textContent="🗑"; },3000); return; } V.notes=[]; bClr.textContent="🗑"; save(); };
@@ -15580,7 +15581,7 @@ save();
 const keyName=e=>e.key.toLowerCase();
 addEventListener("keydown",e=>{ if(e.target.tagName==="INPUT"){ e.stopImmediatePropagation(); return; } const k=keyName(e); e.stopImmediatePropagation();
   if(["w","a","s","d"," ","c","shift","arrowup","arrowdown","arrowleft","arrowright"].includes(k)){ V.keys[k]=true; e.preventDefault(); }
-  if(window.CJDrive) CJDrive.key(k); if(k==="m") toggleMap(); if(k==="v") bWx.click(); if(k==="g") bWalk.click(); if(k==="escape"){ mapBox.style.display="none"; pickBox.style.display="none"; } },true);
+  if(window.CJDrive) CJDrive.key(k); if(window.CJEdit) CJEdit.key(k); if(k==="m") toggleMap(); if(k==="v") bWx.click(); if(k==="g") bWalk.click(); if(k==="escape"){ mapBox.style.display="none"; pickBox.style.display="none"; } },true);
 addEventListener("keyup",e=>{ V.keys[keyName(e)]=false; if(e.target.tagName!=="INPUT") e.stopImmediatePropagation(); },true);
 addEventListener("blur",()=>{ V.keys={}; });
 let drag=null;
@@ -15589,7 +15590,7 @@ canvas.addEventListener("pointerdown",e=>{ drag={x:e.clientX,y:e.clientY,x0:e.cl
 canvas.addEventListener("pointermove",e=>{ if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; drag.x=e.clientX; drag.y=e.clientY;
   if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>5) drag.moved=true;
   if(drag.moved){ V.yaw+=dx*.0045; V.pitch=Math.max(-1.5,Math.min(1.2,V.pitch-dy*.004)); } });
-canvas.addEventListener("pointerup",e=>{ if(drag&&!drag.moved&&V.ready) pickAt(e.clientX,e.clientY); drag=null; });
+canvas.addEventListener("pointerup",e=>{ if(drag&&!drag.moved&&V.ready){ if(window.CJEdit&&CJEdit.E.on) CJEdit.click(e.clientX,e.clientY); else pickAt(e.clientX,e.clientY); } drag=null; });
 canvas.addEventListener("pointercancel",()=>{ drag=null; });
 canvas.addEventListener("wheel",e=>{ V.speed=Math.max(.2,Math.min(6,V.speed*(e.deltaY>0?.85:1.18))); e.preventDefault(); },{passive:false});
 
@@ -15641,7 +15642,159 @@ cjDecode().then(()=>CITY.load()).then(()=>{
     loading.remove(); cjStream(true); };
   wait();
 }).catch(e=>{ loading.textContent="Eroare: "+e.message; console.error(e); });
-window.CJV={V,goTo,pickAt,toggleMap};
+window.CJV={V,goTo,pickAt,toggleMap,buildingAt,save};
+})();
+
+/* ---------- the edit tool: pick a building or a hand-made piece, turn it round the vertical axis, move it over the
+   ground, send both in the report. Angles are degrees clockwise seen from above, moves are metres east and north ---------- */
+(function(){
+/* changes already written into the city itself: key -> {deg,dx,dz}. A saved local change made before that is then dropped */
+const CITY_ROT={};
+const warn={};
+const E={on:false,sel:null,mark:null,rot:{},step:2,placing:false};
+try{ E.rot=JSON.parse(localStorage.getItem("cluj_rot")||"{}"); }catch(e){}
+const baseOf=k=>JSON.stringify(CITY_ROT[k]||0);
+for(const k in E.rot) if((E.rot[k].base||"0")!==baseOf(k)) delete E.rot[k];
+const store=()=>{ try{ localStorage.setItem("cluj_rot",JSON.stringify(E.rot)); }catch(e){} CJV.save(); };
+const local=k=>{ const v=E.rot[k]||{}; return {deg:v.deg||0,dx:v.dx||0,dz:v.dz||0}; };
+const total=k=>{ const a=CITY_ROT[k]||{}, b=local(k); return {deg:(a.deg||0)+b.deg,dx:(a.dx||0)+b.dx,dz:(a.dz||0)+b.dz}; };
+const changed=v=>!!(v.deg||v.dx||v.dz);
+const norm=a=>{ a=((a%360)+360)%360; return a>180?a-360:a; };
+
+/* ----- a building: its outline is turned round its middle, shifted, and its tile is built again ----- */
+const tileOf=(x,z)=>OW.tiles&&OW.tiles.get(Math.floor(x/CJ_TILE)+","+Math.floor(z/CJ_TILE));
+function placePlan(b,v){
+  const a=(v.deg-(b.turned||0))*Math.PI/180, mx=v.dx-(b.mx||0), mz=v.dz-(b.mz||0); if(Math.abs(a)<1e-6&&!mx&&!mz) return false;
+  const c=Math.cos(a), s=Math.sin(a), X=new Float32Array(b.n), Z=new Float32Array(b.n);
+  for(let i=0;i<b.n;i++){ const x=b.xs[i]-b.cx, z=b.zs[i]-b.cz; X[i]=b.cx+mx+x*c+z*s; Z[i]=b.cz+mz-x*s+z*c; }
+  b.xs=X; b.zs=Z; b.cx+=mx; b.cz+=mz; b.turned=v.deg; b.mx=v.dx; b.mz=v.dz;
+  b.x0=Math.min(...X); b.x1=Math.max(...X); b.z0=Math.min(...Z); b.z1=Math.max(...Z);
+  let lo=1e9,hi=-1e9; for(let i=0;i<b.n;i++){ const y=CITY.terr(X[i],Z[i]); lo=Math.min(lo,y); hi=Math.max(hi,y); } b.gy=lo; b.rise=hi-lo;
+  delete b.base; cjGridAdd(b); return true;
+}
+function redo(t){ if(!t) return; if(t.far){ if(W3.scene) W3.scene.remove(t.far); t.far=null; }
+  if(t.built){ cjDropTile(t); cjBuildTile(t); t.lodNear=undefined; } }
+function moveBuilding(b,v){
+  const from=b.tile||tileOf(b.cx,b.cz); if(!placePlan(b,v)) return;
+  const to=tileOf(b.cx,b.cz)||from;
+  if(from&&to!==from){ from.blds=from.blds.filter(q=>q!==b); to.blds.push(b); redo(from); }
+  b.tile=to; redo(to);
+}
+
+/* ----- a hand-made piece: its group is turned and shifted in place ----- */
+function solid(o){ return o.isMesh && o.renderOrder!==.6 && o.material!==CJM.trees; }      // not the lawns, not the trees
+function keep(o){ if(o.userData.home) return o.userData.home;
+  const box=new THREE.Box3(); o.updateMatrixWorld(true); o.traverse(m=>{ if(solid(m)) box.expandByObject(m); });
+  return (o.userData.home={p:o.position.clone(), r:o.rotation.y, c:box.getCenter(new THREE.Vector3())}); }
+function placeGroup(o,v){
+  const H=keep(o), a=-v.deg*Math.PI/180, at=o.userData.self?H.p:H.c;
+  if(o.userData.self) o.position.copy(H.p);                                                  // a statue turns on its own plinth
+  else o.position.copy(H.c).add(H.p.clone().sub(H.c).applyAxisAngle(new THREE.Vector3(0,1,0),a));
+  o.position.x+=v.dx; o.position.z-=v.dz; o.position.y+=CITY.terr(at.x+v.dx,-at.z+v.dz)-CITY.terr(at.x,-at.z);
+  o.rotation.y=H.r+a;
+}
+function pieces(){ const out=[]; for(const L of CITY.landmarks) if(L.grp){ out.push([L.name,L.grp]); L.grp.traverse(o=>{ if(o.userData.edit) out.push([L.name+"/"+o.userData.edit,o]); }); } return out; }
+const _add=CITY.addLandmarks;
+CITY.addLandmarks=function(S){ _add(S); for(const [k,o] of pieces()) if(changed(total(k))) placeGroup(o,total(k)); };
+const _index=CITY.index;
+CITY.index=function(){ _index();
+  for(const b of OW.cb){ const k="b"+b.i; if(b.hidden||!changed(total(k))) continue;
+    const from=tileOf(b.cx,b.cz); if(!placePlan(b,total(k))) continue;
+    const to=tileOf(b.cx,b.cz)||from; if(from&&to!==from){ from.blds=from.blds.filter(q=>q!==b); to.blds.push(b); } b.tile=to; } };
+
+/* ----- picking ----- */
+const ray=new THREE.Raycaster();
+function click(cx,cy){
+  const R=W3.renderer.domElement.getBoundingClientRect(); ray.setFromCamera({x:(cx-R.left)/R.width*2-1, y:-(cy-R.top)/R.height*2+1},W3.camera);
+  if(E.placing&&E.sel){ const o=ray.ray.origin, d=ray.ray.direction; for(let k=0;k<3500;k+=Math.max(.3,k*.004)){ const x=o.x+d.x*k, z=-(o.z+d.z*k); if(o.y+d.y*k<CITY.terr(x,z)){ const c=centre(E.sel), v=local(E.sel.key); E.placing=false; return set({dx:v.dx+x-c[0],dz:v.dz+z-c[1]}); } } return; }
+  const list=[]; for(const t of OW.tiles.values()) if(t.built&&t.grp) for(const m of t.grp.children) if(m.isMesh&&!m.isInstancedMesh&&m.material!==CJM.shadow) list.push(m);
+  for(const L of CITY.landmarks) if(L.grp) L.grp.traverse(m=>{ if(solid(m)) list.push(m); });
+  const hit=ray.intersectObjects(list,false)[0]; if(!hit) return select(null);
+  for(let o=hit.object;o;o=o.parent){
+    if(o.userData.edit){ const p=pieces().find(q=>q[1]===o); if(p) return select({key:p[0],obj:o,title:p[0].replace("/"," · ")}); }
+    const L=CITY.landmarks.find(L=>L.grp===o); if(L) return select({key:L.name,obj:o,title:L.name}); }
+  const x=hit.point.x, z=-hit.point.z, b=hit.point.y-CITY.terr(x,z)>.8?CJV.buildingAt(x,z):null;
+  if(!b) return select(null,"Aici nu e o clădire. Click pe un perete sau pe acoperiș.");
+  select({key:"b"+b.i,b:b,title:"Clădire lângă "+((owNearestRoad(b.cx,b.cz,120)||{r:{}}).r.name||"(fără nume)")});
+}
+function outline(){
+  if(E.mark){ if(E.mark.parent) E.mark.parent.remove(E.mark); E.mark.geometry.dispose(); E.mark=null; }
+  const s=E.sel; if(!s||!W3.scene) return;
+  const mat=new THREE.LineBasicMaterial({color:0xffe600,depthTest:false});
+  if(s.b){ const b=s.b, top=(b.gy||0)+b.ht+1, P=[];
+    for(let i=0;i<b.n;i++){ const j=(i+1)%b.n; for(const y of [top,(b.gy||0)+1]) P.push(b.xs[i],y,-b.zs[i], b.xs[j],y,-b.zs[j]); P.push(b.xs[i],(b.gy||0)+1,-b.zs[i], b.xs[i],top,-b.zs[i]); }
+    const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); E.mark=new THREE.LineSegments(g,mat); }
+  else { s.obj.updateMatrixWorld(true); const box=new THREE.Box3(); s.obj.traverse(m=>{ if(solid(m)) box.expandByObject(m); }); E.mark=new THREE.Box3Helper(box,0xffe600); E.mark.material.depthTest=false; }
+  E.mark.renderOrder=10; W3.scene.add(E.mark);
+}
+
+/* ----- is it in a sensible place? Only what the map data can tell: streets, water, other buildings ----- */
+function check(s){
+  const bad=new Set(), b=s.b;
+  const test=(x,z)=>{ if(cjOnAnyRoad(x,z,0)){ const q=owNearestRoad(x,z,40); bad.add("intră pe "+((q&&q.r.name)||"o stradă")); } if(cjLU(x,z)===6) bad.add("intră în apă"); };
+  if(!b){ const c=centre(s); test(c[0],c[1]); if(pInBuilding(c[0],c[1])) bad.add("e în interiorul unei clădiri"); return [...bad]; }
+  for(let i=0;i<b.n;i++){ const j=(i+1)%b.n, L=Math.hypot(b.xs[j]-b.xs[i],b.zs[j]-b.zs[i]), n=Math.max(1,Math.ceil(L/2));
+    for(let k=0;k<n;k++){ const x=b.xs[i]+(b.xs[j]-b.xs[i])*k/n, z=b.zs[i]+(b.zs[j]-b.zs[i])*k/n; test(x,z);
+      // half a metre inwards, so that a shared wall does not count
+      const x2=x+(b.cx-x)*Math.min(.5,.6/(Math.hypot(b.cx-x,b.cz-z)||1)), z2=z+(b.cz-z)*Math.min(.5,.6/(Math.hypot(b.cx-x,b.cz-z)||1));
+      if((OW.cgrid.get(Math.floor(x2/40)*100000+Math.floor(z2/40))||[]).some(q=>q!==b&&!q.hidden&&cjInPoly(q,x2,z2))) bad.add("se suprapune cu altă clădire"); } }
+  return [...bad];
+}
+
+/* ----- the panel ----- */
+const panel=document.createElement("div"); panel.id="vwEdit"; panel.className="vw";
+panel.style.cssText="z-index:62;right:8px;bottom:8px;width:320px;max-width:calc(100vw - 36px);max-height:70vh;overflow:auto;display:none";
+document.body.appendChild(panel);
+const btn=document.createElement("button"); btn.textContent="✥ Editează";
+document.getElementById("vwTop").insertBefore(btn,document.getElementById("vwTop").children[1]||null);
+const HINT="Click pe o clădire, statuie sau model, apoi rotește-l sau mută-l.";
+const signed=a=>(a>0?"+":"")+a;
+const moveText=v=>v.dx||v.dz?[v.dx?Math.abs(v.dx).toFixed(1)+" m "+(v.dx>0?"est":"vest"):"",v.dz?Math.abs(v.dz).toFixed(1)+" m "+(v.dz>0?"nord":"sud"):""].filter(Boolean).join(", "):"pe loc";
+function draw(msg){
+  panel.style.display=E.on?"block":"none"; if(!E.on) return;
+  const s=E.sel;
+  if(!s){ panel.innerHTML="<b>Mod editare</b><div></div>"; panel.querySelector("div").textContent=msg||HINT; return; }
+  const v=local(s.key);
+  panel.innerHTML="<b></b><div id=edV style='margin:4px 0'></div><div id=edC style='margin:0 0 4px'></div><input type=range min=-180 max=180 step=1 style='width:100%'><div>"+
+    [-15,-5,-1,1,5,15].map(q=>"<button data-d="+q+">"+signed(q)+"°</button>").join("")+"<button data-d=90>+90°</button><button data-d=180>180°</button></div>"+
+    "<div style='margin-top:6px'>Mută: <button data-m='-1,0'>←</button><button data-m='0,1'>↑</button><button data-m='0,-1'>↓</button><button data-m='1,0'>→</button> pas <select>"+[.5,2,10].map(q=>"<option value="+q+">"+q+" m</option>").join("")+"</select></div>"+
+    "<div><button data-p>"+(E.placing?"Click pe teren…":"📍 Mută unde dau click")+"</button></div><div><button data-z>Resetează</button><button data-x>Gata</button></div><div id=edL></div><div style='opacity:.7'>Q / E: rotește · I J K L: mută · intră în raport</div>";
+  panel.querySelector("b").textContent=s.title; panel.querySelector("#edV").textContent="Rotit "+signed(v.deg)+"° · "+moveText(v);
+  const bad=check(s), ec=panel.querySelector("#edC"); ec.textContent=bad.length?"⚠ "+bad.join("; "):"✓ nu calcă strada, apa sau alte clădiri"; ec.style.color=bad.length?"#ffb454":"#8fe38f";
+  { const c=centre(s), at=(46.7697+c[1]/111167.5).toFixed(6)+","+(23.5897+c[0]/76353.5).toFixed(6);
+    panel.querySelector("#edL").innerHTML="Compară: <a target=_blank href='https://www.google.com/maps/@"+at+",80m/data=!3m1!1e3'>satelit</a> · <a target=_blank href='https://www.google.com/maps/@?api=1&map_action=pano&viewpoint="+at+"'>Street View</a>"; }
+  const sl=panel.querySelector("input"); sl.value=v.deg; sl.oninput=()=>{ panel.querySelector("#edV").textContent="Rotit "+signed(+sl.value)+"°"; }; sl.onchange=()=>set({deg:+sl.value});
+  const st=panel.querySelector("select"); st.value=E.step; st.onchange=()=>{ E.step=+st.value; st.blur(); };
+  for(const q of panel.querySelectorAll("button[data-d]")) q.onclick=()=>set({deg:v.deg+(+q.dataset.d)});
+  for(const q of panel.querySelectorAll("button[data-m]")) q.onclick=()=>{ const m=q.dataset.m.split(","); nudge(+m[0],+m[1]); };
+  panel.querySelector("[data-p]").onclick=()=>{ E.placing=!E.placing; draw(); };
+  panel.querySelector("[data-z]").onclick=()=>set({deg:0,dx:0,dz:0}); panel.querySelector("[data-x]").onclick=()=>select(null);
+}
+/* the arrows follow what you see: up is away from the camera */
+function nudge(r,f){ if(!E.sel) return; const y=CJV.V.yaw, v=local(E.sel.key); set({dx:v.dx+(Math.cos(y)*r+Math.sin(y)*f)*E.step, dz:v.dz+(-Math.sin(y)*r+Math.cos(y)*f)*E.step}); }
+function centre(s){ if(s.b) return [s.b.cx,s.b.cz];
+  const H=keep(s.obj), t=total(s.key), at=s.obj.userData.self?H.p:H.c; return [at.x+t.dx,-at.z+t.dz]; }
+function set(change){
+  const s=E.sel; if(!s) return; const v=Object.assign(local(s.key),change);
+  v.deg=Math.round(norm(v.deg)); v.dx=Math.round(v.dx*10)/10; v.dz=Math.round(v.dz*10)/10;
+  const c=centre(s), t=total(s.key), x=c[0]-t.dx, z=c[1]-t.dz;            // where it stood before any change
+  if(changed(v)) E.rot[s.key]=Object.assign(v,{base:baseOf(s.key),title:s.title,ll:(46.7697+z/111167.5).toFixed(6)+","+(23.5897+x/76353.5).toFixed(6)}); else delete E.rot[s.key];
+  if(s.b) moveBuilding(s.b,total(s.key)); else placeGroup(s.obj,total(s.key));
+  warn[s.key]=check(s).join("; ");
+  store(); outline(); draw();
+}
+function select(s,msg){ E.sel=s; E.placing=false; outline(); draw(msg); }
+function toggle(){ E.on=!E.on; btn.textContent=E.on?"✖ Ieși din editare":"✥ Editează";
+  if(E.on&&window.CJDrive&&CJDrive.D.on) CJDrive.key("t");
+  for(const id of ["vwPick","vwHelp"]){ const e=document.getElementById(id); if(e) e.style.display=id==="vwPick"?"none":E.on?"none":""; }
+  select(null); }
+btn.onclick=()=>{ btn.blur(); toggle(); };
+window.CJEdit={E,click,set,select,toggle,nudge,
+  key(k){ if(!E.on) return; if(k==="escape") return select(null); if(!E.sel) return;
+    if(k==="q"||k==="e") set({deg:local(E.sel.key).deg+(k==="q"?-5:5)});
+    const m={i:[0,1],k:[0,-1],j:[-1,0],l:[1,0]}[k]; if(m) nudge(m[0],m[1]); },
+  lines(){ return Object.entries(E.rot).map(([k,v])=>"EDITARE | "+v.ll+" | "+k+" | "+v.title+" | rotit "+signed(v.deg||0)+"° (sens orar) | mutat "+moveText({dx:v.dx||0,dz:v.dz||0})+" (dx="+(v.dx||0)+", dz="+(v.dz||0)+")"+(warn[k]?" | atenție: "+warn[k]:"")); }};
+CJV.save();
 })();
 
 /* ---------- test drive: a simple car on the new city (not the game's physics) ---------- */
@@ -15653,7 +15806,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 7"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 8"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
