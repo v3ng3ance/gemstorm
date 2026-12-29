@@ -7131,6 +7131,9 @@ function cjTower(b,G_,roof,tint,F){
   for(let i=0;i<4;i++){ const a=n+i, d=n+(i+1)%4, P=roof.pos, ux2=P[d*3]-P[a*3], uz2=P[d*3+2]-P[a*3+2], vx2=ex-P[a*3], vz2=-ez-P[a*3+2], vy2=top-h;
     const ny=uz2*vx2-ux2*vz2; if(ny>0) roof.idx.push(a,d,n+4); else roof.idx.push(a,n+4,d); }
   roof.n+=5;
+  for(const [hw,y1,y2] of [[.16,top-.2,top+2.8],[.85,top+1.6,top+1.95]]){ const m=roof.n;
+    roof.pos.push(ex-hw,y1,-ez, ex+hw,y1,-ez, ex+hw,y2,-ez, ex-hw,y2,-ez); for(let k=0;k<4;k++) roof.col.push(.85,.62,.16);
+    roof.idx.push(m,m+1,m+2, m,m+2,m+3, m,m+2,m+1, m,m+3,m+2); roof.n+=4; }
 }
 function cjInset(b,d){
   // every corner moved inward along its bisector (the outline runs counter-clockwise in map space)
@@ -7184,6 +7187,9 @@ function cjBuildingGeos(list){
           const nx=by2*cz2-bz2*cy2, nz=bx2*cy2-by2*cx2, out=(ax-ccx)*nx+(az-ccz)*nz;
           if(out>0) G_.idx.push(t[0],t[1],t[2]); else G_.idx.push(t[0],t[2],t[1]); } }
       G_.n+=6;
+    } else if(b.hip && typeof cityRoof==="function"){
+      const rcC=(W3.E&&W3.E.snow)?[.84,.86,.9]:[[.34,.13,.07],[.40,.17,.09],[.30,.12,.08],[.22,.12,.09],[.26,.26,.27]][Math.floor(((b.v*23.7)%1)*5)];
+      for(const t of cityRoof(b,b.kind===5?13:7,b.kind===5?1.4:.85)){ const m=roof.n; for(const q of t.p){ roof.pos.push(q[0],y1+q[1],-q[2]); roof.col.push(rcC[0],rcC[1],rcC[2]); } roof.idx.push(m,m+1,m+2); roof.n+=3; }
     } else if(b.hip && (b.__in!==undefined ? b.__in : (b.__in=(()=>{ let P=0; for(let i=0;i<b.n;i++){ const j=(i+1)%b.n; P+=Math.hypot(b.xs[j]-b.xs[i],b.zs[j]-b.zs[i]); }
         const w=2*Math.abs(cjArea(b))/(P||1); return cjInset(b,Math.min(5,Math.max(1.2,w*.42))); })()))){
       // a hipped roof: slopes from the walls up to a ridge (the outline drawn in), tiles in terracotta or dark slate
@@ -14855,6 +14861,13 @@ function lkBuild(b,out){
             quad("trim",at(s0,0,y+hh),at(s1,0,y+hh),at(s1,dep+.08,y+hh),at(s0,dep+.08,y+hh),UV0,[.7,.7,.68]); }
           for(const s of [s0,s1]) quad("trim",at(s,0,y),at(s,dep,y),at(s,dep,y+hh),at(s,0,y+hh),UV0,col); } } }
   }
+  if(K.balc===1||(K.wall==="newres"&&H>12)){     // a door with a canopy for every stairway, on the longest wall
+    let li=0, ll=0; for(let i=0;i<b.n;i++){ const j=(i+1)%b.n, L=Math.hypot(b.xs[j]-b.xs[i],b.zs[j]-b.zs[i]); if(L>ll){ ll=L; li=i; } }
+    const j=(li+1)%b.n, ux=(b.xs[j]-b.xs[li])/(ll||1), uz=(b.zs[j]-b.zs[li])/(ll||1), nx=uz, nz=-ux, at=(s,off,y)=>[b.xs[li]+ux*s+nx*off, y, b.zs[li]+uz*s+nz*off], n=Math.max(1,Math.round(ll/18));
+    for(let k=0;k<n;k++){ const s=ll*(k+.5)/n; if(ll<6) break;
+      quad("trim",at(s-.9,.16,base),at(s+.9,.16,base),at(s+.9,.16,base+2.4),at(s-.9,.16,base+2.4),UV0,[.16,.12,.1]);
+      quad("trim",at(s-1.5,0,base+2.75),at(s+1.5,0,base+2.75),at(s+1.5,1.4,base+2.6),at(s-1.5,1.4,base+2.6),UV0,[.6,.58,.55]);
+      quad("trim",at(s-1.5,1.4,base+2.6),at(s+1.5,1.4,base+2.6),at(s+1.5,1.4,base+2.78),at(s-1.5,1.4,base+2.78),UV0,K.awning); } }
   if(K.turret) lkTurret(b,K,quad,H,base,facKey,per);
   for(const i of b.towers||[]) lkTurret(b,K,quad,H,base,facKey,per,i);
   // the roof
@@ -14880,20 +14893,8 @@ function lkBuild(b,out){
   }
   const tri=(ring)=>{ const c=[]; for(let i=0;i<b.n;i++) c.push(new THREE.Vector2(ring.xs[i],ring.zs[i])); try{ return THREE.ShapeUtils.triangulateShape(c,[]); }catch(e){ return []; } };
   const cap=(ring,y,k,col)=>{ for(const t of tri(ring)){ const p=t.map(q=>[ring.xs[q],y,ring.zs[q]]); quad(k,p[0],p[1],p[2],p[2],[p[0][0]/4,p[0][2]/4,p[1][0]/4,p[1][2]/4,p[2][0]/4,p[2][2]/4,p[2][0]/4,p[2][2]/4],col); } };
-  if(!flat){
-    let P=0; for(let i=0;i<b.n;i++){ const j=(i+1)%b.n; P+=Math.hypot(b.xs[j]-b.xs[i],b.zs[j]-b.zs[i]); }
-    const d0=Math.min(5,Math.max(1.2,2*A/(P||1)*.42)); let I=null; for(const f of [1,.65,.4]){ I=cjInset(b,d0*f); if(I) break; }
-    if(I){ let d=0; for(let i=0;i<b.n;i++) d=Math.max(d,Math.hypot(I.xs[i]-b.xs[i],I.zs[i]-b.zs[i])); const yr=H+Math.min(5.5,d*.8);
-      for(let i=0;i<b.n;i++){ const j=(i+1)%b.n; slope([b.xs[i],H,b.zs[i]],[b.xs[j],H,b.zs[j]],[I.xs[j],yr,I.zs[j]],[I.xs[i],yr,I.zs[i]]); }
-      cap(I,yr,rk,RT); return; }
-    // too tangled a plan for one roof: a tiled slope along every wall that is long enough
-    cap(b,H,rk,RT); const w=Math.min(3.2,d0), yr=H+w*.75;
-    for(let i=0;i<b.n;i++){ const j=(i+1)%b.n, ax=b.xs[i], az=b.zs[i], bx=b.xs[j], bz=b.zs[j], L=Math.hypot(bx-ax,bz-az); if(L<3) continue;
-      const ux=(bx-ax)/L, uz=(bz-az)/L, s=Math.min(w,L*.35); let nx=-uz, nz=ux; if(!cjInPoly(b,(ax+bx)/2+nx*.4,(az+bz)/2+nz*.4)){ nx=-nx; nz=-nz; }
-      const mid=[(ax+bx)/2+nx*w,(az+bz)/2+nz*w]; if(!cjInPoly(b,mid[0],mid[1])) continue;
-      const c=[ax+ux*s+nx*w,yr,az+uz*s+nz*w], e=[bx-ux*s+nx*w,yr,bz-uz*s+nz*w];
-      slope([ax,H+.02,az],[bx,H+.02,bz],e,c);
-      quad(rk,c,e,[e[0]+nx*.1,H,e[2]+nz*.1],[c[0]+nx*.1,H,c[2]+nz*.1],UV0,[RT[0]*.8,RT[1]*.8,RT[2]*.8]); }
+  if(!flat){     // any other plan: a slope from every wall, closed at the top
+    for(const t of cityRoof(b,5.5,.8)){ const p=t.p.map(q=>[q[0],H+q[1],q[2]]); quad(rk,p[0],p[1],p[2],p[2],[...t.uv[0],...t.uv[1],...t.uv[2],...t.uv[2]],RT); }
     return;
   }
   cap(b,H,"r_flat",K.roof==="flat"?[[1,1,1],[.72,.72,.74],[1.12,1.08,1],[.9,.8,.74]][(b.i*5)%4]:[1,1,1]);
@@ -15201,6 +15202,91 @@ function lkVault(R,H,K,quad,facKey){
     for(const u of [a0,a1]) quad(facKey,P(u,p[0],H),P(u,q[0],H),P(u,q[0],q[1]),P(u,p[0],p[1]),[.02,.01,.03,.01,.03,.02,.02,.02],K.tint); }
 }
 
+/* ---------- roofs that close: every wall sends its slope inwards until it meets the others in a ridge or a point
+   (the straight skeleton of the plan). Map space, outline counter-clockwise ---------- */
+function citySkeleton(X,Z){
+  const n=X.length, E=[];
+  for(let i=0;i<n;i++){ const j=(i+1)%n, dx=X[j]-X[i], dz=Z[j]-Z[i], L=Math.hypot(dx,dz); if(L<1e-3) return null; E.push({ux:dx/L,uz:dz/L,nx:-dz/L,nz:dx/L,c:(-dz*X[i]+dx*Z[i])/L}); }
+  const nodes=[], arcs=[];
+  const node=(x,z,t)=>{ for(let k=0;k<nodes.length;k++) if(Math.abs(nodes[k].x-x)<.02&&Math.abs(nodes[k].z-z)<.02) return k; nodes.push({x:x,z:z,t:t}); return nodes.length-1; };
+  const arc=(a,b,f,g)=>{ if(a!==b) arcs.push({a:a,b:b,f:f,g:g}); };
+  const vert=(x,z,ea,eb,at)=>{ const A=E[ea], B=E[eb], d=1+A.nx*B.nx+A.nz*B.nz; return {x:x,z:z,ea:ea,eb:eb,at:at,vx:d<1e-3?0:(A.nx+B.nx)/d,vz:d<1e-3?0:(A.nz+B.nz)/d}; };
+  for(let i=0;i<n;i++) node(X[i],Z[i],0);
+  if(nodes.length!==n) return null;
+  let loops=[[]]; for(let i=0;i<n;i++) loops[0].push(vert(X[i],Z[i],(i+n-1)%n,i,i));
+  let T=0;
+  const finish=(L,t)=>{ const a=node(L[0].x,L[0].z,t), b=node(L[1].x,L[1].z,t); arc(L[0].at,a,L[0].ea,L[0].eb); arc(L[1].at,b,L[1].ea,L[1].eb); arc(a,b,L[0].ea,L[0].eb); };
+  for(let it=0;loops.length;it++){ if(it>5*n+30) return null;
+    let best=null;
+    for(const L of loops) for(let i=0;i<L.length;i++){ const u=L[i], v=L[(i+1)%L.length], e=E[u.eb];
+      const d=(v.x-u.x)*e.ux+(v.z-u.z)*e.uz, rate=(v.vx-u.vx)*e.ux+(v.vz-u.vz)*e.uz;
+      if(rate<-1e-9){ const dt=Math.max(0,d/-rate); if(!best||T+dt<best.t-1e-9) best={t:T+dt,L:L,i:i}; }
+      if(E[u.ea].ux*E[u.eb].uz-E[u.ea].uz*E[u.eb].ux<-1e-6) for(let k=0;k<L.length;k++){ const x=L[k], y=L[(k+1)%L.length], f=E[x.eb];       // a corner that points inwards
+        if(x===u||y===u||x.eb===u.ea||x.eb===u.eb) continue;
+        const gap=f.nx*u.x+f.nz*u.z-f.c-T, den=1-(f.nx*u.vx+f.nz*u.vz); if(gap<-.02||den<1e-6) continue;
+        const dt=Math.max(0,gap)/den, qx=u.x+u.vx*dt, qz=u.z+u.vz*dt;
+        const s=(qx-(x.x+x.vx*dt))*f.ux+(qz-(x.z+x.vz*dt))*f.uz, len=(y.x+y.vx*dt-x.x-x.vx*dt)*f.ux+(y.z+y.vz*dt-x.z-x.vz*dt)*f.uz;
+        if(s>.01&&s<len-.01&&(!best||T+dt<best.t-1e-9)) best={t:T+dt,L:L,i:i,k:k}; } }
+    if(!best||best.t>200) return null;
+    const dt=best.t-T; T=best.t;
+    for(const L of loops) for(const v of L){ v.x+=v.vx*dt; v.z+=v.vz*dt; }
+    const L=best.L, m=L.length, u=L[best.i], out=[];
+    loops.splice(loops.indexOf(L),1);
+    if(best.k===undefined){                                   // a wall runs out: its two corners become one
+      const v=L[(best.i+1)%m], qx=(u.x+v.x)/2, qz=(u.z+v.z)/2, q=node(qx,qz,T); arc(u.at,q,u.ea,u.eb); arc(v.at,q,v.ea,v.eb);
+      const R=[vert(qx,qz,u.ea,v.eb,q)]; for(let s=2;s<m;s++) R.push(L[(best.i+s)%m]); out.push(R);
+    } else {                                                  // an inward corner reaches a wall: the plan falls in two
+      const q=node(u.x,u.z,T), e=L[best.k].eb; arc(u.at,q,u.ea,u.eb);
+      const A=[vert(u.x,u.z,u.ea,e,q)]; for(let s=(best.k+1)%m;s!==best.i;s=(s+1)%m) A.push(L[s]);
+      const B=[vert(u.x,u.z,e,u.eb,q)]; for(let s=(best.i+1)%m;;s=(s+1)%m){ B.push(L[s]); if(s===best.k) break; }
+      out.push(A,B); }
+    for(const R of out){ if(R.length>2) loops.push(R); else if(R.length===2) finish(R,T); }
+  }
+  // each wall's face: its own edge and the arcs that carry its number, joined back into a ring
+  const faces=[];
+  for(let i=0;i<n;i++){ const mine=arcs.filter(a=>a.f===i||a.g===i), ring=[i], start=(i+1)%n; let cur=start; const used=new Set();
+    while(cur!==i){ ring.push(cur); const k=mine.findIndex((a,k)=>!used.has(k)&&(a.a===cur||a.b===cur)); if(k<0||ring.length>60) return null; used.add(k); cur=mine[k].a===cur?mine[k].b:mine[k].a; }
+    faces.push(ring); }
+  return {nodes:nodes,faces:faces,edges:E,tmax:Math.max(...nodes.map(q=>q.t))};
+}
+const cityArea2=p=>{ let s=0; for(let i=0;i<p.length;i++){ const a=p[i], b=p[(i+1)%p.length]; s+=a[0]*b[1]-b[0]*a[1]; } return s/2; };
+/* the roof of a building as triangles [x, height above the eaves, z], each with its texture coordinates */
+function cityRoof(b,maxH,pitch){
+  if(b.roof&&b.roof.key===b.xs) return b.roof.tris;
+  // corners on a straight wall or nearly on top of each other are dropped first
+  let P=[]; for(let i=0;i<b.n;i++){ const p=[b.xs[i],b.zs[i]], q=P[P.length-1]; if(!q||Math.hypot(p[0]-q[0],p[1]-q[1])>.35) P.push(p); }
+  if(P.length>2&&Math.hypot(P[0][0]-P[P.length-1][0],P[0][1]-P[P.length-1][1])<=.35) P.pop();
+  P=P.filter((p,i)=>{ const a=P[(i+P.length-1)%P.length], c=P[(i+1)%P.length], ux=p[0]-a[0], uz=p[1]-a[1], vx=c[0]-p[0], vz=c[1]-p[1]; return Math.abs(ux*vz-uz*vx)>.04*Math.hypot(ux,uz)*Math.hypot(vx,vz)||ux*vx+uz*vz<0; });
+  if(P.length<3) return (b.roof={key:b.xs,tris:[]}).tris;
+  if(cityArea2(P)<0) P.reverse();
+  const A=cityArea2(P); let tris=[], S=null;
+  try{ S=citySkeleton(P.map(p=>p[0]),P.map(p=>p[1])); }catch(e){}
+  if(S){ const k=Math.min(pitch||.8,maxH/(S.tmax||1)); let sum=0;
+    S.faces.forEach((f,i)=>{ const e=S.edges[i], o=P[i], pts=f.map(q=>S.nodes[q]);
+      let tri; try{ tri=THREE.ShapeUtils.triangulateShape(pts.map(q=>new THREE.Vector2(q.x,q.z)),[]); }catch(x){ return; }
+      for(const t of tri){ let v=t.map(q=>pts[q]); const a=cityArea2(v.map(q=>[q.x,q.z])); if(Math.abs(a)<1e-4) continue; if(a<0) v=[v[0],v[2],v[1]]; sum+=Math.abs(a);
+        tris.push({p:v.map(q=>[q.x,q.t*k,q.z]), uv:v.map(q=>[((q.x-o[0])*e.ux+(q.z-o[1])*e.uz)/4, q.t*Math.hypot(1,k)/4])}); } });
+    if(Math.abs(sum-A)>A*.03+1) S=null; }
+  if(!S){ tris=cityRoofGrid(P,maxH,pitch||.8); b.roofGrid=true; }
+  return (b.roof={key:b.xs,tris:tris}).tris;
+}
+/* for the plans the exact method cannot do: cut small and raise every point by its distance from the walls */
+function cityRoofGrid(P,maxH,pitch){
+  const pts=P.map(p=>new THREE.Vector2(p[0],p[1])), out=[]; let tri; try{ tri=THREE.ShapeUtils.triangulateShape(pts,[]); }catch(e){ return out; }
+  let tris=tri.map(t=>t.map(i=>P[i]));
+  for(let pass=0;pass<7;pass++){ const next=[]; let cut=false;
+    for(const t of tris){ const m=[0,1,2].map(i=>{ const a=t[i], c=t[(i+1)%3]; return Math.hypot(c[0]-a[0],c[1]-a[1])>3?[(a[0]+c[0])/2,(a[1]+c[1])/2]:null; }), [a,c,d]=t, [ac,cd,da]=m, k=m.filter(Boolean).length;
+      if(!k){ next.push(t); continue; } cut=true;
+      if(k===3) next.push([a,ac,da],[ac,c,cd],[da,cd,d],[ac,cd,da]);
+      else { const r=ac&&!da?0:cd&&!ac?1:2, v=[t[r],t[(r+1)%3],t[(r+2)%3]], q=[m[r],m[(r+1)%3],m[(r+2)%3]];
+        if(k===1) next.push([v[0],q[0],v[2]],[q[0],v[1],v[2]]); else next.push([v[0],q[0],v[2]],[q[0],q[1],v[2]],[q[0],v[1],q[1]]); } }
+    tris=next; if(!cut) break; }
+  const dist=(x,z)=>{ let d=1e9; for(let i=0;i<P.length;i++){ const a=P[i], c=P[(i+1)%P.length], dx=c[0]-a[0], dz=c[1]-a[1], u=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1))); d=Math.min(d,Math.hypot(x-a[0]-dx*u,z-a[1]-dz*u)); } return d; };
+  let top=.1; const H=tris.map(t=>t.map(p=>{ const d=dist(p[0],p[1]); top=Math.max(top,d); return d; })), k=Math.min(pitch,maxH/top);
+  tris.forEach((t,i)=>{ let v=t.map((p,j)=>[p[0],H[i][j]*k,p[1]]); if(cityArea2(t)<0) v=[v[0],v[2],v[1]]; out.push({p:v,uv:v.map(q=>[q[0]/4,q[2]/4])}); });
+  return out;
+}
+
 /* ---------- places put right from the reports: smooth changes of width, squares, statues, landmark buildings ---------- */
 
 /* where two roads that carry on into each other differ in width or lanes, the wider one narrows gradually */
@@ -15243,7 +15329,8 @@ function pMesh(g,P,U,mat){ const q=new THREE.BufferGeometry(); q.setAttribute("p
 const pMat=(color,o)=>new THREE.MeshStandardMaterial(Object.assign({color:color,roughness:.85,side:THREE.DoubleSide},o||{}));
 function pBox(g,w,h,l,mat,x,y,z,ry){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mat); m.position.set(x,y,-z); m.rotation.y=ry||0; m.castShadow=true; m.receiveShadow=true; g.add(m); return m; }
 function pInBuilding(x,z){ for(const b of OW.cgrid.get(Math.floor(x/40)*100000+Math.floor(z/40))||[]) if(!b.hidden&&cjInPoly(b,x,z)) return true; return false; }
-function pTree(g,kind,x,z,s,n){ const m=new THREE.Mesh(cjTreeVariant(kind,n||0,false),cjMaterials().trees); const d=cityBuildingDist(x,z), r=cityCrown(kind,n||0)*(s||1); if(d<1.5) return; if(r>d+.6) s=(s||1)*(d+.6)/r;
+function pTree(g,kind,x,z,s,n){ const m=new THREE.Mesh(cjTreeVariant(kind,n||0,false),cjMaterials().trees); if(cityKept(x,z)) return;
+  const d=cityBuildingDist(x,z), r=cityCrown(kind,n||0)*(s||1); if(d<1.5) return; if(r>d+.6) s=(s||1)*(d+.6)/r;
   m.position.set(x,CITY.terr(x,z),-z); m.scale.setScalar(s||1); m.rotation.y=(x*7+z*3)%6.28; m.castShadow=true; g.add(m); }
 /* paint the ground cell by cell, leaving out whatever "no" says */
 function pPaint(g,x0,z0,x1,z1,inside,mat,lift){
@@ -15451,6 +15538,7 @@ function pChurchTower(x,z,g){
   add("Gara Cluj-Napoca",46.784305,23.586409,30,1500,21,pStation);
   add("Dedeman",46.785804,23.584179,40,8000,10,pDedeman);
   add("Opera Maghiară",46.772587,23.584268,0,1e9,32,pOpera);
+  add("Monumentul Rezistenței Anticomuniste",46.771650,23.583910,0,1e9,8,pResistance);
   add("Pasarela pietonală (Podul Elisabeta)",46.772502,23.582146,0,1e9,13,pFootbridge); }
 /* clear the plots, remembering them so a new building can stand on the old outline */
 const _cityClear=CITY.clear;
@@ -15467,6 +15555,22 @@ CITY.index=function(){ for(const q of OW.cb) q.h0=q.h;
   for(const [x,z] of CITY_TOWERS){ let b=null,at=-1,bd=4; for(const q of OW.cb){ if(q.hidden) continue; for(let i=0;i<q.n;i++){ const d=Math.hypot(q.xs[i]-x,q.zs[i]-z); if(d<bd){ bd=d; b=q; at=i; } } }
     if(b){ (b.towers=b.towers||[]).push(at); b.h=b.h0=x>50?13:16; b.styled=false; b.lk=null; } } for(const f of CITY_FIX){ const [x,z]=PXZ(f.lat,f.lon); let b=null,bd=25; for(const q of OW.cb){ const d=Math.hypot(q.cx-x,q.cz-z); if(d<bd){ b=q; bd=d; } } if(b){ b.h=f.h; b.h0=f.h; b.styled=false; b.lk=null; } } _fixIndex(); };
 
+/* ----- the Anti-Communist Resistance monument: a white marble cube, the prisons named in black on its sides ----- */
+function pResistance(x,z,g){
+  const q=owNearestRoad(x,z,120), ry=q?q.r.T.hd[q.i]:0, y=CITY.terr(x,z), H=8;
+  const face=names=>pMat(0xffffff,{roughness:.45,map:canvasTex(512,512,(c,w,h)=>{ c.fillStyle="#e9e7e1"; c.fillRect(0,0,w,h); const R=rng(11);
+    for(let i=0;i<90;i++){ c.strokeStyle="rgba(120,122,128,"+(.08+R()*.14)+")"; c.beginPath(); const a=R()*w, b=R()*h; c.moveTo(a,b); c.lineTo(a+R()*90-45,b+R()*60-30); c.stroke(); }
+    c.strokeStyle="#c9c6bd"; c.lineWidth=3; for(let k=1;k<4;k++){ c.beginPath(); c.moveTo(0,k*h/4); c.lineTo(w,k*h/4); c.moveTo(k*w/4,0); c.lineTo(k*w/4,h); c.stroke(); }
+    c.textAlign="center"; c.font="bold 44px system-ui"; names.forEach((n,i)=>{ const py=92+i*(h-140)/names.length; c.fillStyle="#17181a"; c.fillRect(70,py-44,w-140,62); c.fillStyle="#e9e7e1"; c.fillText(n,w/2,py+4); }); })});
+  const top=pMat(0xe9e7e1,{roughness:.45});
+  const m=new THREE.Mesh(new THREE.BoxGeometry(H,H,H),[face(["AIUD","GHERLA","SIGHET","PITEȘTI"]),face(["JILAVA","CANAL","BALTA BRĂILEI","VĂCĂREȘTI"]),top,top,face(["MISLEA","MIERCUREA CIUC","TÂRGU OCNA","BOTOȘANI"]),face(["REZISTENȚA","ANTICOMUNISTĂ"])]);
+  m.position.set(x,y+.3+H/2,-z); m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true; g.add(m);
+  pBox(g,H+2.4,.3,H+2.4,pMat(0x8f8b83),x,y+.15,z,ry);
+}
+/* places kept free of benches and trees: [latitude, longitude, radius in metres] */
+const CITY_KEEPOUT=[[46.771650,23.583910,14]];
+function cityKept(x,z){ for(const k of CITY_KEEPOUT){ const [cx,cz]=PXZ(k[0],k[1]); if(Math.hypot(x-cx,z-cz)<k[2]) return {x:cx,z:cz,r:k[2]}; } return null; }
+
 /* ----- domed corner towers (east metres, north metres of the corner): the twin palaces at the mouth of Iuliu Maniu,
    two on each side so that they mirror each other, and the big house on the south side of Piata Unirii ----- */
 const CITY_TOWERS=[[64,52],[122,78],[70,44],[128,70],[16,-116],[42,-104]];
@@ -15474,16 +15578,19 @@ const CITY_TOWERS=[[64,52],[122,78],[70,44],[128,70],[16,-116],[42,-104]];
 /* ----- nothing grows or stands inside a house ----- */
 function cityBuildingDist(x,z){ let d=20; const gx=Math.floor(x/40), gz=Math.floor(z/40);
   for(let a=-1;a<=1;a++) for(let c=-1;c<=1;c++) for(const b of OW.cgrid.get((gx+a)*100000+gz+c)||[]){ if(b.hidden&&!b.landmark) continue;
-    if(x<b.x0-d||x>b.x1+d||z<b.z0-d||z>b.z1+d) continue; if(cjInPoly(b,x,z)) return 0; d=Math.min(d,Math.sqrt(cjNearEdge(b,x,z))); }
+    if(x<b.x0-d||x>b.x1+d||z<b.z0-d||z>b.z1+d) continue; if(cjInPoly(b,x,z)) return 0; d=Math.min(d,cjNearEdge(b,x,z).d); }
   return d; }
 /* the edge of the pavement nearest to a point, on the same side of the street */
 function cityCurb(x,z){ const q=owNearestRoad(x,z,30); if(!q) return null; const T=q.r.T, i=q.i, h=T.hd[i], side=((x-T.x[i])*Math.cos(h)-(z-T.z[i])*Math.sin(h))<0?-1:1, d=side*(q.r.hw+.9);
   const p=[T.x[i]+Math.cos(h)*d, T.z[i]-Math.sin(h)*d]; return cjOnAnyRoad(p[0],p[1],.4)?null:p; }
 /* a place for something r metres across: where it is, else at the curb, else nowhere */
-function cityClearSpot(x,z,r){ if(cityBuildingDist(x,z)>=r) return [x,z]; const p=cityCurb(x,z); return p&&cityBuildingDist(p[0],p[1])>=r*.7?p:null; }
+function cityClearSpot(x,z,r){ const K=cityKept(x,z);
+  if(K){ const d=Math.hypot(x-K.x,z-K.z)||1, px=K.x+(x-K.x)/d*(K.r+1), pz=K.z+(z-K.z)/d*(K.r+1); return cityBuildingDist(px,pz)>=r&&!cjOnAnyRoad(px,pz,.6)?[px,pz]:null; }
+  if(cityBuildingDist(x,z)>=r) return [x,z]; const p=cityCurb(x,z); return p&&cityBuildingDist(p[0],p[1])>=r*.7?p:null; }
 const CITY_CROWN={};
 function cityCrown(kind,n){ const k=kind+n; if(!CITY_CROWN[k]){ const g=cjTreeVariant(kind,n,false); g.computeBoundingBox(); const b=g.boundingBox; CITY_CROWN[k]=Math.max(b.max.x,-b.min.x,b.max.z,-b.min.z)||3; } return CITY_CROWN[k]; }
 function CITYDECOR(o){
+  if(cityKept(o.x,o.z)) return false;
   if(o.kind==="lamp") return cityBuildingDist(o.x,o.z)>.5;
   const v=o.v, a=((v*9301+49297)%233280)/233280, b=((v*4721+1237)%1000)/1000;
   const spread=(.7+a*.7)*(.8+b*.45), kind=o.row||treeSpecies(o.kind,v,"tarmac"), crown=cityCrown(kind,0)*spread;
@@ -15832,6 +15939,46 @@ window.CJEdit={E,click,set,select,toggle,nudge,
 CJV.save();
 })();
 
+/* ---------- look at one kind of building at a time, and go through them one by one ---------- */
+(function(){
+let kind="", list=[], at=-1;
+const block=b=>{ if(b.kind===5||b.tower) return false; const K=lkStyle(b); return b.ht>=10 && Math.abs(cjArea(b))>150 && (K.balc===1||K.wall.startsWith("panel")||K.wall==="newres"); };
+const MATCH={ blocks:block, tall:b=>{ if(b.kind===5) return false; cityStyle(b); return b.ht>=23; }, churches:b=>b.kind===5||!!b.tower };
+const match=b=>!kind||MATCH[kind](b);
+const _geos=cjBuildingGeos; cjBuildingGeos=function(l){ return _geos(l.filter(match)); };
+const _shadow=cjShadowGeo; cjShadowGeo=function(l){ return _shadow(l.filter(match)); };
+const _far=cityFar; cityFar=function(t){ return _far({blds:t.blds.filter(match)}); };
+/* every church gets its tower and spire, one for each site (a church is often mapped in several parts) */
+const _index=CITY.index;
+CITY.index=function(){ _index(); const [sx,sz]=PXZ(46.771368,23.590123);      // that one already has a tower modelled by hand
+  const T=OW.cb.filter(b=>b.tower);
+  for(const b of OW.cb.filter(b=>b.kind===5&&!b.hidden).sort((p,q)=>Math.abs(cjArea(q))-Math.abs(cjArea(p)))){
+    if(Math.abs(cjArea(b))<120) break; if(b.tower||Math.hypot(b.cx-sx,b.cz-sz)<45||T.some(t=>Math.hypot(t.cx-b.cx,t.cz-b.cz)<45)) continue; b.tower=true; T.push(b); } };
+
+const top=document.getElementById("vwTop"), sel=document.createElement("select"), nav=document.createElement("span");
+[["","Filtru: toate"],["blocks","Doar blocuri"],["tall","Doar clădiri înalte"],["churches","Doar biserici"]].forEach(([v,t])=>{ const o=document.createElement("option"); o.value=v; o.textContent=t; sel.appendChild(o); });
+nav.style.display="none"; nav.innerHTML="<button>‹</button><span style='margin:0 4px'></span><button>›</button>";
+top.insertBefore(sel,top.children[2]||null); sel.after(nav);
+const [prev,next]=nav.querySelectorAll("button"), label=nav.querySelector("span");
+function rebuild(){
+  for(const t of OW.tiles.values()){ if(t.far){ if(W3.scene) W3.scene.remove(t.far); t.far=null; } if(t.built) cjDropTile(t); }
+  for(const L of CITY.landmarks) if(L.grp) L.grp.visible=!kind||(kind==="churches"&&L.name.startsWith("Biserică"));
+  cjStream(true);
+}
+function show(i){
+  if(!list.length) return; at=(i+list.length)%list.length; const b=list[at]; cityStyle(b);
+  const V=CJV.V, size=Math.sqrt(Math.abs(cjArea(b))), d=Math.max(45,size*2,b.ht*2.2), g=b.gy||0;
+  V.walk=false; V.x=b.cx-Math.sin(V.yaw)*d; V.z=b.cz-Math.cos(V.yaw)*d; V.y=Math.max(CITY.terr(V.x,V.z)+8,g+b.ht+d*.4); V.pitch=-Math.atan2(V.y-(g+b.ht*.6),d);
+  const q=owNearestRoad(b.cx,b.cz,150); label.textContent=(at+1)+" / "+list.length+(q&&q.r.name?" · "+q.r.name:""); cjStream(true);
+}
+sel.onchange=()=>{ kind=sel.value; sel.blur(); nav.style.display=kind?"":"none"; if(window.CJEdit) CJEdit.select(null); rebuild(); if(!kind) return;
+  list=OW.cb.filter(b=>!b.hidden&&b.i>=0&&MATCH[kind](b)&&(kind!=="churches"||b.tower));
+  list.sort((p,q)=>Math.hypot(p.cx-CJV.V.x,p.cz-CJV.V.z)-Math.hypot(q.cx-CJV.V.x,q.cz-CJV.V.z));      // nearest first
+  show(0); };
+prev.onclick=()=>{ prev.blur(); show(at-1); }; next.onclick=()=>{ next.blur(); show(at+1); };
+window.CJFilter={get kind(){ return kind; }, get list(){ return list; }, show};
+})();
+
 /* ---------- test drive: a simple car on the new city (not the game's physics) ---------- */
 (function(){
 const V=CJV.V;
@@ -15841,7 +15988,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 10"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 12"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
