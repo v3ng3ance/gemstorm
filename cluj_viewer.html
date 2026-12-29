@@ -15632,6 +15632,7 @@ drawOWHUD=function(){}; drawOWMiniMap=function(){}; drawPaceNote=function(){};
 const loading=el("div",{className:"vw",style:"left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px"},"Se construiește orașul…");
 document.body.appendChild(loading);
 document.body.classList.add("viewer");
+CJW=0;      // the viewer is for checking the city: always start in clear weather
 cjDecode().then(()=>CITY.load()).then(()=>{
   G.careerPicked=true; startCareer();
   const wait=()=>{ if(G.loading||!W3.scene){ setTimeout(wait,80); return; }
@@ -15806,7 +15807,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 8"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 9"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
