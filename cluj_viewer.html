@@ -7123,13 +7123,13 @@ function cjTower(b,G_,roof,tint,F){
   let best=-1e9, ex=0, ez=0; for(let i=0;i<b.n;i++){ const p=(b.xs[i]-b.cx)*ux+(b.zs[i]-b.cz)*uz; if(p>best){ best=p; } }
   const A=Math.abs(cjArea(b)), sz=b.tsc?2.8:b.cath?Math.max(4,Math.min(8.5,Math.sqrt(A)*.26)):Math.max(3.2,Math.min(5,Math.sqrt(A)*.17)), back=best-sz*.6;
   ex=b.cx+ux*back; ez=b.cz+uz*back; if(!cjInPoly(b,ex,ez)){ ex=b.cx; ez=b.cz; }
-  const h=b.tsc?b.ht+1.2:b.cath?Math.min(62,b.ht*2.3+8):b.ht+6, y0=b.ht*.6, vx=-uz, vz=ux, c=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([a,q])=>[ex+(ux*a+vx*q)*sz/2, ez+(uz*a+vz*q)*sz/2]);
+  const h=b.tsc?b.ht+1.2:b.cath?Math.min(62,b.ht*2.3+8):b.ht+2.5, y0=b.ht*.6, vx=-uz, vz=ux, c=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([a,q])=>[ex+(ux*a+vx*q)*sz/2, ez+(uz*a+vz*q)*sz/2]);
   if(cjArea({n:4,xs:c.map(p=>p[0]),zs:c.map(p=>p[1])})<0) c.reverse();
   const fl=Math.max(1,Math.round((h-y0)/F.fh));
   for(let i=0;i<4;i++){ const a=c[i], d=c[(i+1)%4], n=G_.n; G_.pos.push(a[0],y0,-a[1], d[0],y0,-d[1], d[0],h,-d[1], a[0],h,-a[1]); G_.uv.push(0,0,.25,0,.25,fl/8,0,fl/8);
     for(let k=0;k<4;k++) G_.col.push(tint[0],tint[1],tint[2]); G_.idx.push(n,n+1,n+2,n,n+2,n+3); G_.n+=4; }
   // the spire: green copper or dark slate
-  const sc=b.v<.5?[.24,.42,.36]:[.12,.13,.15], n=roof.n, top=h+sz*(b.cath?2.6:1.9);
+  const sc=b.v<.5?[.24,.42,.36]:[.12,.13,.15], n=roof.n, top=h+sz*(b.cath?2.6:1.7);
   for(const p of c){ roof.pos.push(p[0],h,-p[1]); roof.col.push(sc[0],sc[1],sc[2]); } roof.pos.push(ex,top,-ez); roof.col.push(sc[0],sc[1],sc[2]);
   for(let i=0;i<4;i++){ const a=n+i, d=n+(i+1)%4, P=roof.pos, ux2=P[d*3]-P[a*3], uz2=P[d*3+2]-P[a*3+2], vx2=ex-P[a*3], vz2=-ez-P[a*3+2], vy2=top-h;
     const ny=uz2*vx2-ux2*vz2; if(ny>0) roof.idx.push(a,d,n+4); else roof.idx.push(a,n+4,d); }
@@ -7192,7 +7192,7 @@ function cjBuildingGeos(list){
       G_.n+=6;
     } else if(b.hip && typeof cityRoof==="function"){
       const rcC=(W3.E&&W3.E.snow)?[.84,.86,.9]:[[.34,.13,.07],[.40,.17,.09],[.30,.12,.08],[.22,.12,.09],[.26,.26,.27]][Math.floor(((b.v*23.7)%1)*5)];
-      for(const t of cityRoof(b,b.kind===5?13:7,b.kind===5?1.4:.85)){ const m=roof.n; for(const q of t.p){ roof.pos.push(q[0],y1+q[1],-q[2]); roof.col.push(rcC[0],rcC[1],rcC[2]); } roof.idx.push(m,m+1,m+2); roof.n+=3; }
+      for(const t of cityRoof(b,b.kind===5?(b.cath?13:6.5):7,b.kind===5?1.1:.85)){ const m=roof.n; for(const q of t.p){ roof.pos.push(q[0],y1+q[1],-q[2]); roof.col.push(rcC[0],rcC[1],rcC[2]); } roof.idx.push(m,m+1,m+2); roof.n+=3; }
     } else if(b.hip && (b.__in!==undefined ? b.__in : (b.__in=(()=>{ let P=0; for(let i=0;i<b.n;i++){ const j=(i+1)%b.n; P+=Math.hypot(b.xs[j]-b.xs[i],b.zs[j]-b.zs[i]); }
         const w=2*Math.abs(cjArea(b))/(P||1); return cjInset(b,Math.min(5,Math.max(1.2,w*.42))); })()))){
       // a hipped roof: slopes from the walls up to a ridge (the outline drawn in), tiles in terracotta or dark slate
@@ -15547,11 +15547,11 @@ function pChurchTower(x,z,g){
   const vm=(vlo+vhi)/2, at=u=>[b.cx+ux*u-uz*vm, b.cz+uz*u+ux*vm], road=p=>{ const q=owNearestRoad(p[0],p[1],120); return q?q.dist:999; };
   const A=at(lo+4), B=at(hi-4), [tx,tz]=road(A)<road(B)?A:B, y=(b.gy||0), ry=Math.atan2(uz,ux);
   const wall=pMat(0xe3cf9e), trim=pMat(0xf0e6cd), dark=pMat(0x2b2622), roof=pMat(0x4a5550,{metalness:.4,roughness:.5}), gold=pMat(0xd8b04a,{metalness:.8,roughness:.3});
-  pBox(g,6,18,6,wall,tx,y+9,tz,ry); for(const h of [12,18]) pBox(g,7.8,.5,7.8,trim,tx,y+h,tz,ry);
-  for(let k=0;k<4;k++){ const t=ry+k*Math.PI/2, nx=Math.sin(t), nz=-Math.cos(t); pBox(g,1.5,3.4,.2,dark,tx+nx*3.05,y+15,tz+nz*3.05,t); const c=new THREE.Mesh(new THREE.CircleGeometry(.9,18),gold); c.position.set(tx+nx*3.12,y+10.5,-(tz+nz*3.12)); c.rotation.y=Math.atan2(nx,-nz); g.add(c); }
+  pBox(g,6,14,6,wall,tx,y+7,tz,ry); for(const h of [9,14]) pBox(g,7.8,.5,7.8,trim,tx,y+h,tz,ry);
+  for(let k=0;k<4;k++){ const t=ry+k*Math.PI/2, nx=Math.sin(t), nz=-Math.cos(t); pBox(g,1.5,3.4,.2,dark,tx+nx*3.05,y+11.5,tz+nz*3.05,t); const c=new THREE.Mesh(new THREE.CircleGeometry(.9,18),gold); c.position.set(tx+nx*3.12,y+7.8,-(tz+nz*3.12)); c.rotation.y=Math.atan2(nx,-nz); g.add(c); }
   const part=(geo,mat,h)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(tx,y+h,-tz); m.castShadow=true; g.add(m); };
-  part(new THREE.SphereGeometry(3.4,16,10,0,6.283,0,1.5708),roof,18); part(new THREE.CylinderGeometry(1.5,1.7,3,8),trim,22.2); part(new THREE.ConeGeometry(2,8,6),roof,26.5); part(new THREE.CylinderGeometry(.12,.12,3,6),gold,31.5);
-  pBox(g,1.4,.22,.22,gold,tx,y+32.1,tz,ry);
+  part(new THREE.SphereGeometry(3.4,16,10,0,6.283,0,1.5708),roof,14); part(new THREE.CylinderGeometry(1.5,1.7,3,8),trim,18.2); part(new THREE.ConeGeometry(2,8,6),roof,22.5); part(new THREE.CylinderGeometry(.12,.12,3,6),gold,27.5);
+  pBox(g,1.4,.22,.22,gold,tx,y+28.1,tz,ry);
 }
 
 { const add=(name,lat,lon,r,minA,h,build)=>CITY.landmarks.push({name,lat,lon,r,minA,h,build});
@@ -16523,7 +16523,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 14"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 15"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
