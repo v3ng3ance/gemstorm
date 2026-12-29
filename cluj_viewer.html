@@ -15023,8 +15023,7 @@ cityExtras=function(t,grp){
       for(let l=-r.hw+.5;l<r.hw-.8;l+=1.0) q(-3.4,-.4,l,l+.5);                   // the zebra
       const from=r.ow?-r.hw+.3:.25; if(r.ow&&!end) continue;                      // nobody comes in from the start of a one-way
       q(-4.9,-4.5,from,r.hw-.3);                                                  // the stop line
-      if(T.len>60 && r.hw>=3.2){ const lc=r.ow?0:r.hw*.5, tri=(a,b,c)=>{ const P=p=>[T.x[at]+fx*p[0]+nx*p[1], T.z[at]+fz*p[0]+nz*p[1]], A=P(a), B=P(b), C=P(c); cityDrape(out,A[0],A[1],B[0],B[1],C[0],C[1],lift,0); };
-        q(-12,-9.2,lc-.12,lc+.12); tri([-9.2,lc-.5],[-9.2,lc+.5],[-7.6,lc]); }     // straight-on arrow
+      if(T.len>45 && r.hw>=3) lkArrows(r,N,end,at,cityDrape.bind(null),out,lift,nx,nz,fx,fz);
     }
   }
   if(!out.length) return;
@@ -15063,6 +15062,36 @@ cjRibbons=function(runs,jn,mruns){
     mruns=cut; }
   return _lkRib(runs,jn,mruns);
 };
+/* lane arrows from the streets that can really be taken at the junction (one-way streets only the legal way) */
+function lkExits(r,ni,heading){
+  const has={L:false,S:false,R:false};
+  for(const o of OW.roads){ if(o===r||o.ped||o.gravel) continue; const T=o.T, k=Math.min(6,T.n-1);
+    for(const [j,h] of [[o.ja,T.hd[k]],[o.jb,T.hd[T.n-1-k]+Math.PI]]){ if(j!==ni) continue; if(o.ow && h!==T.hd[k]) continue;     // against its one-way
+      if(o.rb){ has.R=true; continue; }
+      const d=Math.atan2(Math.sin(h-heading),Math.cos(h-heading)); if(Math.abs(d)>2.5) continue;
+      has[d>.55?"R":d<-.55?"L":"S"]=true; } }
+  return has;
+}
+function lkArrows(r,N,end,at,drape,out,lift,nx,nz,fx,fz){
+  const T=r.T; if(r.rb) return; const ni=end?r.jb:r.ja;
+  let touches=false; for(const o of OW.roads) if(o.rb&&(o.ja===ni||o.jb===ni)){ touches=true; break; }
+  if(touches) return;                                                     // none painted at roundabouts
+  const has=lkExits(r,ni,T.hd[at]+(end?0:Math.PI)); if(!has.L&&!has.S&&!has.R) return;
+  const lo=r.ow?-r.hw:0, hi=r.hw, n=Math.max(1,Math.min(3,r.ow?Math.round((hi-lo)/3.4):(r.mkK||1))), w=(hi-lo)/n;
+  const P=(f,l)=>[T.x[at]+fx*f+nx*l, T.z[at]+fz*f+nz*l];
+  const tri=(a,b,c)=>{ const A=P(...a), B=P(...b), C=P(...c); drape(out,A[0],A[1],B[0],B[1],C[0],C[1],lift,0); };
+  const quad=(a,b,c,d)=>{ tri(a,b,c); tri(a,c,d); };
+  for(let i=0;i<n;i++){
+    const l=lo+(i+.5)*w;                                                  // lane 0 is the leftmost
+    let g={L:has.L&&i===0, S:has.S, R:has.R&&i===n-1};
+    if(n>1&&has.S){ if(n===2) g={L:has.L&&i===0,S:true,R:has.R&&i===1}; }
+    if(!g.L&&!g.S&&!g.R) g=i<n/2&&has.L?{L:true}:has.R?{R:true}:{L:true};
+    quad([-12.5,l-.11],[-12.5,l+.11],[-9.6,l+.11],[-9.6,l-.11]);
+    if(g.S){ quad([-9.6,l-.11],[-9.6,l+.11],[-8.6,l+.11],[-8.6,l-.11]); tri([-8.6,l-.42],[-8.6,l+.42],[-7.3,l]); }
+    for(const [on,s] of [[g.L,-1],[g.R,1]]) if(on){
+      quad([-10.3,l],[-9.6,l],[-9.0,l+s*.6],[-9.7,l+s*.6]); tri([-8.6,l+s*.55],[-10.1,l+s*.55],[-9.35,l+s*1.25]); }
+  }
+}
 
 /* ---------- CLUJ VIEWER ("god mode"): the city alone, a free camera, and a way to say "this one is wrong".
    No cars, no physics. Appended after the game, it takes over the two per-frame calls of the open world ---------- */
@@ -15182,7 +15211,7 @@ save();
 const keyName=e=>e.key.toLowerCase();
 addEventListener("keydown",e=>{ if(e.target.tagName==="INPUT"){ e.stopImmediatePropagation(); return; } const k=keyName(e); e.stopImmediatePropagation();
   if(["w","a","s","d"," ","c","shift","arrowup","arrowdown","arrowleft","arrowright"].includes(k)){ V.keys[k]=true; e.preventDefault(); }
-  if(k==="m") toggleMap(); if(k==="v") bWx.click(); if(k==="g") bWalk.click(); if(k==="escape"){ mapBox.style.display="none"; pickBox.style.display="none"; } },true);
+  if(window.CJDrive) CJDrive.key(k); if(k==="m") toggleMap(); if(k==="v") bWx.click(); if(k==="g") bWalk.click(); if(k==="escape"){ mapBox.style.display="none"; pickBox.style.display="none"; } },true);
 addEventListener("keyup",e=>{ V.keys[keyName(e)]=false; if(e.target.tagName!=="INPUT") e.stopImmediatePropagation(); },true);
 addEventListener("blur",()=>{ V.keys={}; });
 let drag=null;
@@ -15224,7 +15253,7 @@ renderOW=function(dt){
   sunFollow({x:V.x,z:V.z,y:ground(V.x,V.z),yaw:V.yaw},cam);
   W3.sky.position.copy(cam.position);
   updateTrafficLamps(dt);
-  updateTiles(cam); envProbe(G.P); present(W3.scene,cam);
+  updateTiles(cam); envProbe(G.P); if(!(window.CJDrive&&CJDrive.D.on)) present(W3.scene,cam);
   const ll=toLL(V.x,V.z); coord.textContent=ll[0].toFixed(5)+", "+ll[1].toFixed(5)+" · "+Math.round(V.y-ground(V.x,V.z))+" m deasupra solului";
 };
 drawOWHUD=function(){}; drawOWMiniMap=function(){}; drawPaceNote=function(){};
@@ -15244,6 +15273,122 @@ cjDecode().then(()=>CITY.load()).then(()=>{
   wait();
 }).catch(e=>{ loading.textContent="Eroare: "+e.message; console.error(e); });
 window.CJV={V,goTo,pickAt,toggleMap};
+})();
+
+/* ---------- test drive: a simple car on the new city (not the game's physics) ---------- */
+(function(){
+const V=CJV.V;
+const D={on:false,x:0,z:0,yaw:0,v:0,rel:0,y:0,steer:0,mx:0,mz:0,cam:0,camYaw:0,camY:0,pick:0,mesh:null,roll:0};
+const el=(t,a,h)=>{ const e=document.createElement(t); Object.assign(e,a||{}); if(a&&a.style) e.setAttribute("style",a.style); if(h!==undefined) e.innerHTML=h; return e; };
+const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"), sel=el("select",{style:"display:none"});
+CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
+sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
+bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
+const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
+const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
+[[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
+  for(const [t,k] of group){ const b=el("button",{style:"width:64px;height:60px;font-size:22px;touch-action:none;user-select:none"},t);
+    b.onpointerdown=e=>{ e.preventDefault(); V.keys[k]=true; }; b.onpointerup=b.onpointerleave=b.onpointercancel=()=>{ V.keys[k]=false; }; g.appendChild(b); }
+  pad.appendChild(g); });
+document.body.append(hud,pad);
+const touch=matchMedia("(pointer:coarse)").matches;
+hud.lastChild.innerHTML=touch?"":"W/S accelerație, frână<br>A/D volan · Space frână de mână<br>C camera · R repune pe drum<br>T ieșire";
+
+/* the height of what is under a point: the hills, plus the deck if you are up on one */
+const surf=(x,z,rel)=>{ let s=0; try{ s=owSurfY(x,z,rel)||0; }catch(e){} return s; };
+function toRoad(x,z,keepYaw){
+  const q=owNearestRoad(x,z,500); if(!q) return;
+  const T=q.r.T, i=q.i; let h=T.hd[i]; if(!q.r.ow && keepYaw!==undefined && Math.cos(h-keepYaw)<0) h+=Math.PI;
+  const off=q.r.ow?0:q.r.hw*.45;                                   // the right-hand lane
+  D.x=T.x[i]+Math.cos(h)*off; D.z=T.z[i]-Math.sin(h)*off; D.yaw=D.camYaw=h; D.v=0; D.rel=T.y[i]; D.y=CITY.terr(D.x,D.z)+D.rel; D.camY=D.y+3;
+}
+function makeMesh(){
+  const c=CARS[+sel.value]||CARS[0];
+  if(D.mesh) W3.scene.remove(D.mesh.root);
+  if(W3.player && W3.player!==D.mesh) W3.scene.remove(W3.player.root);
+  D.mesh=makeCar(c.type,c.color); D.scene=W3.scene; D.glb=!!GLB.cache[c.type]; D.type=c.type; D.mesh.root.rotation.order="YXZ"; W3.scene.add(D.mesh.root); W3.player=D.mesh;
+  if(D.mesh.blob) D.mesh.blob.visible=false;
+}
+function toggle(){
+  if(!V.ready) return;
+  D.on=!D.on; btn.textContent=D.on?"✖ Ieși din mașină":"🚗 Test drive"; sel.style.display=D.on?"":"none"; hud.style.display=D.on?"block":"none"; pad.style.display=D.on&&touch?"flex":"none";
+  for(const id of ["vwPad","vwHelp"]){ const e=document.getElementById(id); if(e) e.style.display=D.on?"none":""; }
+  V.keys={};
+  if(D.on){ V.walk=false; toRoad(V.x,V.z,V.yaw); V.x=D.x; V.z=D.z; D.mx=V.x; D.mz=V.z; makeMesh(); }
+  else { if(D.mesh) D.mesh.root.visible=false; V.y=D.y+25; V.pitch=-.4; V.yaw=D.yaw; V.x-=Math.sin(D.yaw)*30; V.z-=Math.cos(D.yaw)*30; }
+  btn.blur();
+}
+btn.onclick=toggle; sel.onchange=()=>{ makeMesh(); sel.blur(); };
+window.CJDrive={D,toggle,key(k){ if(k==="t") toggle(); if(!D.on) return; if(k==="r") toRoad(D.x,D.z,D.yaw); if(k==="c") D.cam=(D.cam+1)%3; }};
+
+/* walls stop you: four corners and the nose are pushed back out of any building */
+function walls(){
+  if(D.rel>3) return;
+  const fx=Math.sin(D.yaw), fz=Math.cos(D.yaw);
+  for(const [a,b] of [[2.1,.85],[2.1,-.85],[-2.1,.85],[-2.1,-.85],[2.3,0]]){
+    const px=D.x+fx*a+fz*b, pz=D.z+fz*a-fx*b;
+    for(const q of OW.cgrid.get(Math.floor(px/40)*100000+Math.floor(pz/40))||[]){
+      if(q.hidden||!cjInPoly(q,px,pz)) continue;
+      const e=cjNearEdge(q,px,pz), k=e.d+.08; let sx=e.nx*k, sz=e.nz*k;
+      if(cjInPoly(q,px+sx,pz+sz)){ sx=-sx; sz=-sz; }
+      D.x+=sx; D.z+=sz;
+      const into=-(fx*Math.sign(D.v||1)*sx+fz*Math.sign(D.v||1)*sz)/(Math.hypot(sx,sz)||1);
+      if(into>0) D.v*=1-Math.min(.85,into*.9);
+      break; }
+  }
+}
+function step(dt){
+  const K=V.keys, gas=K.w||K.arrowup?1:0, brk=K.s||K.arrowdown?1:0, turn=(K.d||K.arrowright?1:0)-(K.a||K.arrowleft?1:0), hand=!!K[" "];
+  const v=D.v, av=Math.abs(v);
+  // power falls off towards the top speed (about 190 km/h); S brakes first, then reverses
+  if(gas) D.v+=(v<0?14:7.5*Math.max(0,1-v/53))*dt;
+  if(brk) D.v-=(v>.3?13:v>-8?4:0)*dt;
+  const drag=(gas||brk?.15:1.1)+av*av*.0012+(hand?9:0);
+  D.v=Math.abs(D.v)<=drag*dt&&!gas&&!brk?0:D.v-Math.sign(D.v)*drag*dt;
+  // the wheel turns less the faster you go, and grip limits how hard the car can corner
+  D.steer+=(turn*.55/(1+av*.055)-D.steer)*Math.min(1,dt*7);
+  let yr=D.v/2.7*Math.tan(D.steer); const lim=(hand?16:9.5)/Math.max(4,Math.abs(D.v)); yr=Math.max(-lim,Math.min(lim,yr));
+  D.yaw+=yr*dt;
+  const ox=D.x, oz=D.z, n=Math.max(1,Math.ceil(Math.abs(D.v)*dt/.8));
+  for(let i=0;i<n;i++){ D.x+=Math.sin(D.yaw)*D.v*dt/n; D.z+=Math.cos(D.yaw)*D.v*dt/n; walls(); }
+  D.rel=surf(D.x,D.z,D.rel);
+  if(D.rel<.3 && cjLU(D.x,D.z)===6){ D.x=ox; D.z=oz; D.v=0; D.rel=surf(ox,oz,D.rel); }     // no driving into the river
+  D.y=CITY.terr(D.x,D.z)+D.rel+.05;
+  D.roll+=(-yr*D.v*.004-D.roll)*Math.min(1,dt*6);
+}
+const _upd=updateOW;
+updateOW=function(dt){
+  if(!D.on) return _upd(dt);
+  if(Math.hypot(V.x-D.mx,V.z-D.mz)>1) toRoad(V.x,V.z,V.yaw);       // jumped from the map or the list
+  dt=Math.min(.05,dt); step(dt);
+  V.x=D.mx=D.x; V.z=D.mz=D.z;
+  if(G.P){ G.P.x=D.x; G.P.z=D.z; G.P.y=G.P._ly=D.y; }
+};
+const _ren=renderOW;
+renderOW=function(dt){
+  if(!D.on||!W3.scene) return _ren(dt);
+  if(D.scene!==W3.scene||(!D.glb&&GLB.cache[D.type])) makeMesh();     // the weather rebuilt the world, or the car's model has just arrived
+  const M=D.mesh, fx=Math.sin(D.yaw), fz=Math.cos(D.yaw);
+  const hy=(a,b)=>CITY.terr(D.x+fx*a+fz*b,D.z+fz*a-fx*b)+surf(D.x+fx*a+fz*b,D.z+fz*a-fx*b,D.rel);
+  const pitch=Math.atan2(hy(1.4,0)-hy(-1.4,0),2.8), bank=Math.atan2(hy(0,.8)-hy(0,-.8),1.6);
+  // the camera swings round behind the car
+  let d=D.yaw-D.camYaw; d=Math.atan2(Math.sin(d),Math.cos(d)); D.camYaw+=d*Math.min(1,dt*5);
+  const C=[[7.5,2.7],[13,5.5],[-.35,1.25]][D.cam], cx=D.x-Math.sin(D.camYaw)*C[0], cz=D.z-Math.cos(D.camYaw)*C[0];
+  const wy=Math.max(D.y+C[1], CITY.terr(cx,cz)+1.2); D.camY+=(wy-D.camY)*Math.min(1,dt*8);
+  // fill in the viewer's own numbers so it streams, lights and draws the city as usual, then put the chase camera in
+  V.y=D.camY; V.yaw=D.camYaw;
+  _ren(dt);
+  M.root.visible=D.cam!==2; M.root.position.set(D.x,D.y,-D.z); M.root.rotation.set(pitch,-D.yaw,-bank);
+  if(M.body) M.body.rotation.z=D.roll;
+  for(const w of M.wheels||[]){ w.spin.rotation.x-=D.v*dt/Math.max(.2,w.r); if(w.front) w.pivot.rotation.y=-D.steer; }
+  if(M.lights) M.lights.emissiveIntensity=(V.keys.s||V.keys.arrowdown)?4:1;
+  const cam=W3.camera, fov=62+Math.min(14,Math.abs(D.v)*.28);
+  cam.position.set(cx,D.camY,-cz); if(D.cam===2){ cam.position.y=D.y+1.25; cam.lookAt(D.x+fx*20,D.y+1.1+Math.tan(pitch)*20,-(D.z+fz*20)); } else cam.lookAt(D.x+fx*3,D.y+1,-(D.z+fz*3));
+  cam.fov=fov; cam.near=.3; cam.updateProjectionMatrix();
+  W3.sky.position.copy(cam.position);
+  present(W3.scene,cam);
+  hud.firstChild.textContent=Math.round(Math.abs(D.v)*3.6);
+};
 })();
 
 </script>
