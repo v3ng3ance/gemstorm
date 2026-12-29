@@ -7216,6 +7216,12 @@ function cjBuildingGeos(list){
     g.setAttribute("color",new THREE.Float32BufferAttribute(A.col,3)); g.setIndex(A.idx); g.computeVertexNormals(); return g; };
   const out={}; for(const k in by) out[k]=mk(by[k],true); out.roof=roof.n?mk(roof,false):null; return out;
 }
+/* is (x,z) on another road: at about height y, or (y far below ground) on any road down there */
+function cjSameDeck(ri,x,z,y){ const gx=Math.floor(x/24), gz=Math.floor(z/24), under=y<-20;
+  for(let u=-1;u<=1;u++) for(let w=-1;w<=1;w++){ const l=OW.hash.get((gx+u+1000)*4096+(gz+w+1000)); if(!l) continue;
+    for(let k=0;k<l.length;k+=2){ if(l[k]===ri) continue; const o=OW.roads[l[k]], j=l[k+1], OT=o.T; if(Math.hypot(OT.x[j]-x,OT.z[j]-z)>o.hw+.4) continue;
+      if(under? OT.y[j]<y+47 : Math.abs(OT.y[j]-y)<1.5) return true; } }
+  return false; }
 /* road surfaces, markings and sidewalks for the stretches of road in a tile, merged by material */
 function cjRibbons(runs,jn,mruns){
   const A={pad:{p:[],u:[],i:[],n:0}, road:{p:[],u:[],i:[],n:0}, gravel:{p:[],u:[],i:[],n:0}, pave:{p:[],u:[],i:[],n:0}, mark:{p:[],u:[],i:[],n:0}, walk:{p:[],u:[],i:[],n:0}, side:{p:[],u:[],i:[],n:0}, brg:{p:[],u:[],i:[],n:0}, msol:{p:[],u:[],i:[],n:0}, mdash:{p:[],u:[],i:[],n:0}};
@@ -7228,9 +7234,9 @@ function cjRibbons(runs,jn,mruns){
   for(const [ri,i0,i1] of runs){ const r=OW.roads[ri], T=r.T, lift=.03+(8-r.cls)*.002;
     strip(r.gravel?A.gravel:r.ped?A.pave:A.road,T,i0,i1,-r.hw,r.hw,lift,lift,0,1,r.gravel?32:24);
     // markings and sidewalks stop short of the junctions
-    const Na=OW.J[r.ja], Nb=OW.J[r.jb], ta=Na.deg>2?Math.ceil((Na.rad+1.5)/STEP):0, tb=Nb.deg>2?Math.ceil((Nb.rad+1.5)/STEP):0;
+    const Na=OW.J[r.ja], Nb=OW.J[r.jb], ta=r.ta!==undefined?r.ta:(Na.deg>2?Math.ceil((Na.rad+1.5)/STEP):0), tb=r.tb!==undefined?r.tb:(Nb.deg>2?Math.ceil((Nb.rad+1.5)/STEP):0);
     const j0=Math.max(i0,ta), j1=Math.min(i1,T.n-1-tb);
-    if(!r.gravel && !r.ped && r.hw>=2.8 && j1>j0){ const y=lift+.006, lw=.075, L=(d,mat)=>strip(mat,T,j0,j1,d-lw,d+lw,y,y,0,1,mat===A.mdash?9:4);
+    if(!r.gravel && !r.ped && !r.noMark && r.hw>=2.8 && j1>j0){ const y=lift+.006, lw=.075, L=(d,mat)=>strip(mat,T,j0,j1,d-lw,d+lw,y,y,0,1,mat===A.mdash?9:4);
       strip(A.mark,T,j0,j1,-r.hw,r.hw,lift+.004,lift+.004,0,1,24);      // wear, patches, cracks (the lane paint of the texture is off: see below)
       if(r.hw>=3.4){ L(-r.hw+.4,A.msol); L(r.hw-.4,A.msol); }
       if(r.ow){ const n=r.mkN||Math.max(1,r.lanes||Math.round(2*r.hw/3.4)); for(let j=1;j<n;j++) L(-r.hw+2*r.hw*j/n,A.mdash); }
@@ -7273,12 +7279,16 @@ function cjRibbons(runs,jn,mruns){
     for(let i=i0;i<=i1+1;i++){ const up=i<=i1 && T.y[i]>.15;
       if(up && a<0) a=i;
       if(!up && a>=0){ const p0=Math.max(i0,a-1), p1=Math.min(i1,i); if(p1>p0){
-          for(const sg of [-1,1]){ const d=sg*e; strip(A.brg,T,p0,p1,d,d,.03,-1.0,0,.3,6); strip(A.brg,T,p0,p1,d,d,-1.0,0,0,.3,6,true);
-            const dp=sg*(r.hw+.45); strip(A.brg,T,p0,p1,dp-.15,dp-.15,.03,1.05,0,.2,6); strip(A.brg,T,p0,p1,dp+.15,dp+.15,.03,1.05,0,.2,6); strip(A.brg,T,p0,p1,dp-.15,dp+.15,1.05,1.05,0,.05,6); }
+          for(const sg of [-1,1]){ const d=sg*e, dp=sg*(r.hw+.45);
+            // no wall across another carriageway that joins at the same height (a slip road merging on the deck)
+            let s0=-1; for(let i=p0;i<=p1+1;i++){ const h=i<=p1?T.hd[i]:0, open=i<=p1 && !(CJ.TREE && cjSameDeck(ri,T.x[i]+Math.cos(h)*dp,T.z[i]-Math.sin(h)*dp,T.y[i]));
+              if(open&&s0<0) s0=i;
+              if(!open&&s0>=0){ const q1=Math.min(p1,i); if(q1>s0){ strip(A.brg,T,s0,q1,d,d,.03,-1.0,0,.3,6); strip(A.brg,T,s0,q1,d,d,-1.0,0,0,.3,6,true);
+                  strip(A.brg,T,s0,q1,dp-.15,dp-.15,.03,1.05,0,.2,6); strip(A.brg,T,s0,q1,dp+.15,dp+.15,.03,1.05,0,.2,6); strip(A.brg,T,s0,q1,dp-.15,dp+.15,1.05,1.05,0,.05,6); } s0=-1; } } }
           strip(A.brg,T,p0,p1,-e,e,-1.0,-1.0,0,1,6);
           // piers every 24 m where the deck is high enough to drive under
           for(let i=p0;i<=p1;i++){ if((i*STEP)%24>=STEP || T.y[i]<3) continue; const h=T.hd[i], nx=Math.cos(h), nz=-Math.sin(h), top=T.y[i]-1.0;
-            for(const sg of [-.55,.55]){ const cx=T.x[i]+nx*r.hw*sg, cz=T.z[i]+nz*r.hw*sg, w=.55, b=A.brg.n;
+            for(const sg of [-.55,.55]){ const cx=T.x[i]+nx*r.hw*sg, cz=T.z[i]+nz*r.hw*sg, w=.55, b=A.brg.n; if(CJ.TREE && cjSameDeck(ri,cx,cz,T.y[i]-50)) continue;      // not in the middle of the street below
               const c=[[-w,-w],[w,-w],[w,w],[-w,w]].map(([u,v])=>[cx+nx*u+Math.sin(h)*v, cz+nz*u+Math.cos(h)*v]);
               for(let k=0;k<4;k++){ const p=c[k], q=c[(k+1)%4], n=A.brg.n; A.brg.p.push(p[0],0,-p[1], q[0],0,-q[1], q[0],top,-q[1], p[0],top,-p[1]); A.brg.u.push(0,0,.3,0,.3,1,0,1); A.brg.i.push(n,n+1,n+2,n,n+2,n+3); A.brg.n+=4; } } } }
         a=-1; } } }
@@ -14409,6 +14419,7 @@ cjGround=function(S){
     if(wn){ const wg=new THREE.BufferGeometry(); wg.setAttribute("position",new THREE.Float32BufferAttribute(WP,3)); wg.setIndex(WI); wg.computeVertexNormals(); S.add(new THREE.Mesh(wg,wm)); }
   }
 };
+cjGround=(f=>function(S){ f(S); CITY.addLandmarks(S); })(cjGround);
 owFar=function(){}; garageMesh=function(){ return new THREE.Group(); }; parkedGlbTypes=function(){ return []; };
 
 /* ----- real textures on the streets and the stone ----- */
@@ -14450,6 +14461,7 @@ function cityDrape(out,ax,az,bx,bz,cx,cz,lift,depth){
 }
 const CITY_AC=[0x8a4a38,0xc2a878,0x55585c,0x9a948a];      // pitch, playground, parking, square
 function cityExtras(t,grp){
+  for(const C of CITY.rounds||[]) if(Math.floor(C.x/CJ_TILE)+","+Math.floor(C.z/CJ_TILE)===t.k) cityRound(C,grp);
   if(t.areas){ const by={};
     for(const a of t.areas){ const pts=[]; for(let i=0;i<a.p.length;i+=2) pts.push(new THREE.Vector2(a.p[i],a.p[i+1])); let tri; try{ tri=THREE.ShapeUtils.triangulateShape(pts,[]); }catch(e){ continue; }
       const out=by[a.t]=by[a.t]||[]; for(const q of tri){ const A=pts[q[0]],B=pts[q[1]],C=pts[q[2]]; cityDrape(out,A.x,A.y,B.x,B.y,C.x,C.y,.03+a.t*.002,0); }
@@ -14505,9 +14517,152 @@ CITY.farUpdate=function(cam){
     if(t.far) t.far.visible=show; }
 };
 const _cityData=buildOWData;
-buildOWData=function(){ const had=OW.ready; _cityData(); if(!had) CITY.index(); };
+buildOWData=function(){ const had=OW.ready; _cityData(); if(!had){ CITY.index(); CITY.clear(); } };
 const _cityEnv=cjWeatherEnv;
 cjWeatherEnv=function(){ const E=_cityEnv(); E.fogN*=1.3; E.fogF*=(CJW===3?1.2:2.2); return E; };
+
+/* ---------- viewer road fixes: real widths, roundabouts, interchanges with decks and unbroken lane lines ---------- */
+const _cityCons=cjStreetConsistency;
+cjStreetConsistency=function(){
+  _cityCons();
+  // a one-way carriageway is as wide as its lanes, not as a whole boulevard
+  for(const r of OW.roads){ if(!r.ow||r.gravel||r.ped) continue; const n=Math.max(1,r.lanes||2); r.hw=Math.min(r.hw,Math.max(3,n*1.75+.5)); r.T.hw=r.hw; }
+};
+/* heights: decks where a bridge crosses a street, and every road joined to them climbs or comes down at a real grade */
+cjElevate=function(){
+  const H=7, G=.065;
+  const wet=r=>{ const T=r.T; for(let i=0;i<T.n;i+=2) if(cjLU(T.x[i],T.z[i])===6) return true; return false; };
+  const crossing=(r)=>{ const T=r.T, hits=[];     // streets passing under this one (no junction there)
+    for(let i=3;i<T.n-3;i++){ const gx=Math.floor(T.x[i]/24), gz=Math.floor(T.z[i]/24);
+      for(let u=-1;u<=1;u++) for(let w=-1;w<=1;w++){ const l=OW.hash.get((gx+u+1000)*4096+(gz+w+1000)); if(!l) continue;
+        for(let k=0;k<l.length;k+=2){ const o=OW.roads[l[k]], j=l[k+1]; if(o===r||o.bridge) continue;
+          if(o.ja===r.ja||o.ja===r.jb||o.jb===r.ja||o.jb===r.jb) continue;
+          if(Math.hypot(o.T.x[j]-T.x[i],o.T.z[j]-T.z[i])<2.5 && Math.abs(Math.cos(o.T.hd[j]-T.hd[i]))<.8) hits.push([o,j]); } } }
+    return hits; };
+  const deck=new Set(), low=[];
+  for(const r of OW.roads){ if(!r.bridge||wet(r)) continue; const h=crossing(r); if(h.length){ deck.add(r); low.push(...h); } }
+  const adj=OW.J.map(()=>[]);
+  for(const r of OW.roads){ adj[r.ja].push([r.jb,r.T.len,r]); adj[r.jb].push([r.ja,r.T.len,r]); }
+  // network distance from the decks (dUp) and from the spots that must stay on the ground (dLo)
+  const run=(seeds,max)=>{ const d=new Map(), q=[]; for(const [j,v] of seeds) if(!(d.get(j)<=v)){ d.set(j,v); q.push(j); }
+    while(q.length){ const j=q.shift(); for(const [k,len,r] of adj[j]){ const v=d.get(j)+len; if(v<max && !(d.get(k)<=v)){ d.set(k,v); q.push(k); } } } return d; };
+  const ends=[]; for(const r of deck){ ends.push([r.ja,0],[r.jb,0]); }
+  const dUp=run(ends,H/G);
+  const pins=[]; for(const [o,j] of low){ const s=j*STEP; pins.push([o.ja,s],[o.jb,o.T.len-s]); }
+  const dLo=run(pins,H/G), lowOn=new Map(); for(const [o,j] of low){ (lowOn.get(o)||lowOn.set(o,[]).get(o)).push(j); }
+  for(const r of OW.roads){ const T=r.T, a=dUp.get(r.ja), b=dUp.get(r.jb);
+    if(!deck.has(r) && a===undefined && b===undefined) continue;
+    const la=dLo.has(r.ja)?dLo.get(r.ja):1e9, lb=dLo.has(r.jb)?dLo.get(r.jb):1e9, pin=lowOn.get(r);
+    for(let i=0;i<T.n;i++){ const s=i*STEP, du=deck.has(r)?0:Math.min(a===undefined?1e9:a+s, b===undefined?1e9:b+T.len-s);
+      let y=Math.max(0,H-G*du); if(!deck.has(r)){ let dl=Math.min(la+s,lb+T.len-s); if(pin) for(const j of pin) dl=Math.min(dl,Math.abs(s-j*STEP)); y=Math.min(y,Math.max(0,dl-8)*G*1.6); }
+      T.y[i]=y; }
+    // round off the breaks of slope
+    for(let it=0;it<3 && !deck.has(r);it++){ const Y=T.y.slice(); for(let i=1;i<T.n-1;i++){ let v=0,c=0; for(let k=-5;k<=5;k++){ const q=i+k; if(q>=0&&q<T.n){ v+=Y[q]; c++; } } const t=Math.min(1,Math.min(i,T.n-1-i)/5); T.y[i]=Y[i]*(1-t)+v/c*t; } }
+    r.raised=true; }
+  for(const r of OW.roads){ if(!r.bridge||r.raised||!wet(r)) continue; const T=r.T, L=T.len, Hb=Math.min(2.4,L*L*.0003); if(Hb<.3) continue;
+    for(let i=0;i<T.n;i++){ const sn=Math.sin(Math.PI*i*STEP/Math.max(1,L)); T.y[i]=Math.max(T.y[i],Hb*sn*sn); } r.raised=true; r.hump=true; }
+  for(const r of OW.roads){ if(!r.raised) continue; const T=r.T; for(let i=0;i<T.n;i++){ const a=Math.max(0,i-1), b=Math.min(T.n-1,i+1); T.grade[i]=(T.y[b]-T.y[a])/((b-a||1)*STEP); } }
+  for(const r of OW.roads){ if(!r.raised) continue; OW.J[r.ja].y=r.T.y[0]; OW.J[r.jb].y=r.T.y[r.T.n-1]; }
+  cityLines();
+};
+/* where the painted lines stop: not at all for the road that carries straight on past a slip road */
+function cityLines(){
+  // roundabouts: the ring's pieces joined, their centre and radius
+  CITY.rounds=[]; const seen=new Set();
+  for(const r0 of OW.roads){ if(!r0.rb||seen.has(r0)) continue; const ring=[r0]; seen.add(r0);
+    for(let k=0;k<ring.length;k++) for(const j of [ring[k].ja,ring[k].jb]) for(const r of OW.roads){ if(r.rb&&!seen.has(r)&&(r.ja===j||r.jb===j)){ seen.add(r); ring.push(r); } }
+    let n=0,cx=0,cz=0; for(const r of ring) for(let i=0;i<r.T.n;i++){ cx+=r.T.x[i]; cz+=r.T.z[i]; n++; } cx/=n; cz/=n;
+    let R=0; for(const r of ring) for(let i=0;i<r.T.n;i++) R+=Math.hypot(r.T.x[i]-cx,r.T.z[i]-cz); R/=n; if(R<5||R>90) continue;
+    const hw=Math.max(3,Math.min(4.6,R*.5)); for(const r of ring){ r.hw=hw; r.T.hw=hw; r.noMark=true; }
+    CITY.rounds.push({x:cx,z:cz,R:R,hw:hw,nodes:new Set(ring.flatMap(r=>[r.ja,r.jb]))}); }
+  const dir=(o)=>{ const T=o.r.T, k=Math.min(T.n-1,6), i=o.start?k:T.n-1-k, i0=o.start?0:T.n-1; return Math.atan2(T.x[i]-T.x[i0],T.z[i]-T.z[i0]); };
+  const diff=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+  const setTrim=(o,n)=>{ if(o.start) o.r.ta=n; else o.r.tb=n; };
+  for(let j=0;j<OW.J.length;j++){ const N=OW.J[j]; if(N.deg<3) continue; const d=N.list.map(dir);
+    let best=null; for(let a=0;a<N.deg;a++) for(let b=a+1;b<N.deg;b++){ const A=N.list[a].r, B=N.list[b].r, bend=Math.PI-diff(d[a],d[b]); if(bend>.65) continue;
+      const score=bend+(A.name&&A.name===B.name?0:.25)+Math.abs(A.hw-B.hw)*.04; if(!best||score<best.s) best={a:a,b:b,s:score}; }
+    if(!best) continue;
+    const through=[N.list[best.a],N.list[best.b]];
+    if(!N.list.every((o,i)=>i===best.a||i===best.b||diff(d[i],d[best.a])<.9||diff(d[i],d[best.b])<.9)) continue;      // a real crossing keeps its box clear
+    N.light=false;      // slip roads merge and leave without signals
+    for(const o of through) setTrim(o,0);
+    // the branch starts its lines where it has drawn away from the main carriageway
+    N.list.forEach((o,i)=>{ if(i===best.a||i===best.b) return; const T=o.r.T; let n=0; const need=Math.max(through[0].r.hw,through[1].r.hw)+o.r.hw-.3;
+      for(;n<T.n-2;n++){ const q=o.start?n:T.n-1-n; let md=1e9; for(const t of through){ const U=t.r.T; for(let k=0;k<U.n;k++) md=Math.min(md,Math.hypot(U.x[k]-T.x[q],U.z[k]-T.z[q])); } if(md>need) break; }      // its whole width clear of the main road, so none of its lines cross it
+      setTrim(o,n); }); }
+  for(const C of CITY.rounds) for(const j of C.nodes) for(const o of OW.J[j].list){ if(o.r.rb) continue; const T=o.r.T; let n=0; while(n<T.n-2){ const q=o.start?n:T.n-1-n; if(Math.hypot(T.x[q]-C.x,T.z[q]-C.z)>C.R+C.hw+2) break; n++; } setTrim(o,n); }
+}
+/* the island and the lane lines of a roundabout, laid on the ground */
+function cityRound(C,grp){
+  const flat=(r0,r1,lift,color,dash)=>{ const P=[], n=Math.max(24,Math.round(C.R*6.3/1.5));
+    for(let i=0;i<n;i++){ if(dash && i%3===2) continue; const a=i/n*Math.PI*2, b=(i+1)/n*Math.PI*2, p=(r,t)=>[C.x+Math.cos(t)*r, C.z+Math.sin(t)*r];
+      const A=p(r0,a), B=p(r1,a), D=p(r1,b), E=p(r0,b); cityDrape(P,A[0],A[1],B[0],B[1],D[0],D[1],lift,0); if(r0>0) cityDrape(P,A[0],A[1],D[0],D[1],E[0],E[1],lift,0); }
+    const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); g.computeVertexNormals();
+    const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:color,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6})); m.receiveShadow=true; m.renderOrder=4.5; grp.add(m); };
+  const inner=C.R-C.hw;
+  flat(0,Math.max(1,inner-.4),.22,(W3.E&&W3.E.snow)?0xe4e8ee:0x5c7e38);
+  flat(Math.max(1,inner-.4),inner,.24,0xb8b4aa);
+  flat(inner+.3,inner+.45,.07,0xe6e6e0);
+  flat(C.R+C.hw-.45,C.R+C.hw-.3,.07,0xe6e6e0,true);
+  if(C.hw>=3.8) flat(C.R-.07,C.R+.07,.07,0xe6e6e0,true);
+}
+
+/* ---------- landmarks modelled by hand. Each takes the place of the plain buildings on its plot ---------- */
+CITY.landmarks=[{name:"Biserica Sf. Mihail",lat:46.769953,lon:23.589574,r:42,minA:600,h:80,build:cityStMichael}];
+function cityWindowTex(){
+  return canvasTex(128,512,(c,w,h)=>{ c.fillStyle="#cdbb94"; c.fillRect(0,0,w,h); const R=rng(11);
+    for(let y=0;y<h;y+=16) for(let x=(y/16%2)*16-16;x<w;x+=32){ const v=R()*22-11; c.fillStyle=`rgb(${205+v},${187+v},${148+v})`; c.fillRect(x+1,y+1,30,14); }
+    const win=(x0,y0,ww,hh)=>{ c.beginPath(); c.moveTo(x0,y0+hh); c.lineTo(x0,y0+ww*.8); c.quadraticCurveTo(x0,y0+ww*.2,x0+ww/2,y0); c.quadraticCurveTo(x0+ww,y0+ww*.2,x0+ww,y0+ww*.8); c.lineTo(x0+ww,y0+hh); c.closePath(); };
+    c.fillStyle="#8d7c5c"; win(36,70,56,370); c.fill(); c.fillStyle="#232a36"; win(43,82,42,350); c.fill();
+    c.strokeStyle="#a8966f"; c.lineWidth=3; c.beginPath(); c.moveTo(64,100); c.lineTo(64,432); c.stroke(); for(let y=170;y<430;y+=70){ c.beginPath(); c.moveTo(43,y); c.lineTo(85,y); c.stroke(); } });
+}
+function cityStMichael(x0,z0,g){
+  // local frame: u along the nave towards the altar (east), v to the north; taken from the footprint on the map
+  const ang=.17, cu=Math.cos(ang), su=Math.sin(ang);
+  const W=(u,v)=>[x0+u*cu-v*su, z0+u*su+v*cu];
+  const base=(()=>{ let lo=1e9; for(const [u,v] of [[-34,-14],[34,-6],[30,8],[-34,12],[-4,26]]){ const p=W(u,v); lo=Math.min(lo,CITY.terr(p[0],p[1])); } return lo; })();
+  const tex=cityWindowTex(); tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  const wall=new THREE.MeshStandardMaterial({map:tex,roughness:.85,side:THREE.DoubleSide}), stone=new THREE.MeshStandardMaterial({color:0xc4b189,roughness:.85,side:THREE.DoubleSide}),
+    roof=new THREE.MeshStandardMaterial({color:0x4e4744,roughness:.75,side:THREE.DoubleSide,flatShading:true}), dark=new THREE.MeshStandardMaterial({color:0x2a2420,roughness:.6}), gold=new THREE.MeshStandardMaterial({color:0xd8b04a,metalness:.8,roughness:.3});
+  const mesh=(P,U,mat)=>{ const q=new THREE.BufferGeometry(); q.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); if(U) q.setAttribute("uv",new THREE.Float32BufferAttribute(U,2)); q.computeVertexNormals(); const m=new THREE.Mesh(q,mat); m.castShadow=true; m.receiveShadow=true; g.add(m); };
+  const V=(u,v,y)=>{ const p=W(u,v); return [p[0],base+y,-p[1]]; };
+  const tri=(P,...q)=>{ for(const a of q) P.push(...a); };
+  // walls along an outline, one window bay about every bay metres
+  const walls=(pts,h,mat,bay)=>{ const P=[],U=[]; for(let i=0;i<pts.length;i++){ const a=pts[i], b=pts[(i+1)%pts.length], n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/bay));
+      const A=V(a[0],a[1],-1), B=V(b[0],b[1],-1), C=V(b[0],b[1],h), D=V(a[0],a[1],h); tri(P,A,B,C,A,C,D); U.push(0,0,n,0,n,1,0,0,n,1,0,1); } mesh(P,U,mat); };
+  const buttress=(u,v,du,dv,h)=>{ const q=W(u+du*.9,v+dv*.9), m=new THREE.Mesh(new THREE.BoxGeometry(du?2:1.1,h,du?1.1:2),stone); m.position.set(q[0],base+h/2,-q[1]); m.rotation.y=ang; m.castShadow=true; g.add(m);
+    const cap=new THREE.Mesh(new THREE.ConeGeometry(.9,2.2,4),stone); cap.position.set(q[0],base+h+1.1,-q[1]); cap.rotation.y=ang+Math.PI/4; g.add(cap); };
+  // the hall nave: three aisles under one steep roof
+  walls([[-33,-13],[10,-13],[10,13],[-33,13]],19,wall,6.2);
+  { const P=[]; tri(P,V(-33,-13.6,19),V(10,-13.6,19),V(10,0,34), V(-33,-13.6,19),V(10,0,34),V(-33,0,34)); tri(P,V(10,13.6,19),V(-33,13.6,19),V(-33,0,34), V(10,13.6,19),V(-33,0,34),V(10,0,34)); mesh(P,null,roof); }
+  { const P=[]; tri(P,V(-33,-13,19),V(-33,13,19),V(-33,0,34)); tri(P,V(10,-13,19),V(10,0,34),V(10,13,19)); mesh(P,null,stone); }
+  for(const u of [-32.5,-24,-15.5,-7,1.5,9.5]){ buttress(u,-13,0,-1,16); if(u<-10||u>3) buttress(u,13,0,1,16); }
+  // the choir and its five-sided apse to the east
+  const ch=[[10,-9],[27,-9],[34,-4.5],[34,4.5],[27,9],[10,9]];
+  walls(ch,17,wall,5);
+  { const P=[], R0=V(10,0,29), R1=V(26,0,29); tri(P,V(10,-9,17),V(27,-9,17),R1, V(10,-9,17),R1,R0); tri(P,V(27,-9,17),V(34,-4.5,17),R1); tri(P,V(34,-4.5,17),V(34,4.5,17),R1); tri(P,V(34,4.5,17),V(27,9,17),R1); tri(P,V(27,9,17),V(10,9,17),R0, V(27,9,17),R0,R1); mesh(P,null,roof); }
+  for(const [u,v,du,dv] of [[18,-9,0,-1],[27,-9,0,-1],[34,-4.5,1,0],[34,4.5,1,0],[27,9,0,1],[18,9,0,1]]) buttress(u,v,du,dv,14);
+  // the west front: the great window over the portal
+  { const P=[],U=[]; const A=V(-33.25,6,7), B=V(-33.25,-6,7), C=V(-33.25,-6,24), D=V(-33.25,6,24); tri(P,A,B,C,A,C,D); U.push(0,0,1,0,1,1,0,0,1,1,0,1); mesh(P,U,wall);
+    const Q=[]; tri(Q,V(-33.4,3,0),V(-33.4,-3,0),V(-33.4,-3,4.5), V(-33.4,3,0),V(-33.4,-3,4.5),V(-33.4,3,4.5), V(-33.4,3,4.5),V(-33.4,-3,4.5),V(-33.4,0,7.5)); mesh(Q,null,dark); }
+  // the neo-Gothic tower on the north side: shaft, clock stage, four pinnacles, the spire to about 80 m
+  const tu=-4, tv=18.5, sq=(r)=>[[tu-r,tv-r],[tu+r,tv-r],[tu+r,tv+r],[tu-r,tv+r]];
+  walls(sq(6),30,wall,12);
+  const stage=(r,y0,y1,mat)=>{ const q=sq(r), P=[],U=[]; for(let i=0;i<4;i++){ const a=q[i],b=q[(i+1)%4], A=V(a[0],a[1],y0),B=V(b[0],b[1],y0),C=V(b[0],b[1],y1),D=V(a[0],a[1],y1); tri(P,A,B,C,A,C,D); U.push(0,0,1,0,1,1,0,0,1,1,0,1); } mesh(P,U,mat); };
+  stage(6.5,30,31,stone); stage(5.4,31,47,wall); stage(5.9,47,48,stone);
+  for(const [u,v] of sq(5.4)){ const q=W(u,v), m=new THREE.Mesh(new THREE.ConeGeometry(1,7,4),stone); m.position.set(q[0],base+51.5,-q[1]); m.rotation.y=ang+Math.PI/4; g.add(m); }
+  for(const [u,v,ry] of [[tu,tv+5.5,0],[tu,tv-5.5,Math.PI],[tu+5.5,tv,Math.PI/2],[tu-5.5,tv,-Math.PI/2]]){ const q=W(u,v), m=new THREE.Mesh(new THREE.CircleGeometry(1.7,20),gold); m.position.set(q[0],base+43,-q[1]); m.rotation.y=ry===0?Math.PI+ang:ry===Math.PI?ang:ry+ang; m.material.side=THREE.DoubleSide; g.add(m); }
+  { const q=W(tu,tv), cone=(r0,r1,h,y,mat)=>{ const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,h,8),mat); m.position.set(q[0],base+y+h/2,-q[1]); m.rotation.y=ang+Math.PI/8; m.castShadow=true; g.add(m); };
+    cone(5,4,7,48,stone); cone(4.6,.25,21,55,roof); cone(.2,.2,4,76,gold);
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(2,.3,.3),gold); arm.position.set(q[0],base+79,-q[1]); arm.rotation.y=ang+Math.PI/2; g.add(arm); }
+}
+/* clear their plots of the plain buildings */
+CITY.clear=function(){
+  for(const L of CITY.landmarks){ L.x=(L.lon-23.5897)*76353.5; L.z=(L.lat-46.7697)*111167.5;
+    for(const b of OW.cb) if(!b.hidden && Math.hypot(b.cx-L.x,b.cz-L.z)<L.r && Math.abs(cjArea(b))>L.minA){ b.hidden=1; b.landmark=L; }
+    for(const t of OW.tiles.values()) t.blds=t.blds.filter(b=>!b.hidden); }
+};
+CITY.addLandmarks=function(S){ for(const L of CITY.landmarks){ const g=new THREE.Group(); g.name=L.name; L.build(L.x,L.z,g); S.add(g); L.grp=g; } };
 
 /* ---------- CLUJ VIEWER ("god mode"): the city alone, a free camera, and a way to say "this one is wrong".
    No cars, no physics. Appended after the game, it takes over the two per-frame calls of the open world ---------- */
@@ -14602,7 +14757,9 @@ function pickAt(cx,cy){
     const hd=hit?hit.distance:1e9; if(found && k<hd){ x=o.x+d.x*k; z=-(o.z+d.z*k); y=o.y+d.y*k; } else if(!hit) return; }
   const b=y-CITY.terr(x,z)>.6?buildingAt(x,z):null, ll=b?toLL(b.cx,b.cz):toLL(x,z), q=owNearestRoad(x,z,b?120:40), street=q&&q.r.name?q.r.name:"(fără nume)";
   let title, rows=[];
-  if(b){ cjStyle(b); title="Clădire: "+(KIND[b.style]||(b.kind===5?"biserică":b.style)); rows=["înălțime "+b.ht.toFixed(1)+" m (~"+Math.max(1,Math.round(b.ht/3))+" niveluri)","lângă "+street]; }
+  const L=(CITY.landmarks||[]).find(L=>y-CITY.terr(x,z)>.6 && Math.hypot(x-L.x,z-L.z)<L.r);
+  if(L){ title="Clădire: "+L.name; rows=["model făcut de mână, turn "+L.h+" m"]; }
+  else if(b){ cjStyle(b); title="Clădire: "+(KIND[b.style]||(b.kind===5?"biserică":b.style)); rows=["înălțime "+b.ht.toFixed(1)+" m (~"+Math.max(1,Math.round(b.ht/3))+" niveluri)","lângă "+street]; }
   else if(q&&q.dist<q.r.hw+1.5){ title="Stradă: "+street; rows=["lățime "+(q.r.hw*2).toFixed(1)+" m"+(q.r.ow?" · sens unic":""), q.r.bridge?"pod / pasaj":""]; }
   else { title=["teren","oraș","zonă industrială","parc","pădure","câmp","apă","cimitir","parcare","nisip"][cjLU(x,z)]||"teren"; rows=["lângă "+street]; }
   V.pick={title,rows:rows.filter(Boolean),lat:ll[0].toFixed(6),lon:ll[1].toFixed(6)};
