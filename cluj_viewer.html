@@ -15033,7 +15033,7 @@ cityExtras=function(t,grp){
 };
 /* ----- walls that stick out over the carriageway are pulled back to its edge ----- */
 const _lkIndex=CITY.index;
-CITY.index=function(){ lkClearRoads(); _lkIndex(); };
+CITY.index=function(){ lkClearRoads(); lkClearStreet(); _lkIndex(); };
 function lkClearRoads(){
   let moved=0;
   for(const b of OW.cb){ if(b.hidden||b.tower) continue; let hit=false;
@@ -15091,6 +15091,18 @@ function lkArrows(r,N,end,at,drape,out,lift,nx,nz,fx,fz){
     for(const [on,s] of [[g.L,-1],[g.R,1]]) if(on){
       quad([-10.3,l],[-9.6,l],[-9.0,l+s*.6],[-9.7,l+s*.6]); tri([-8.6,l+s*.55],[-10.1,l+s*.55],[-9.35,l+s*1.25]); }
   }
+}
+/* ----- benches, shelters and hedges stay off the carriageway ----- */
+const lkOnRoad=(x,z,m)=>cjOnAnyRoad(x,z,m)||cjOnMinor(x,z,m);
+function lkClearStreet(){
+  let n=0;
+  for(const f of ["benches","stops"]){ const L=CITY[f], keep=L.filter(q=>!lkOnRoad(q[0],q[1],f==="stops"?1.6:1.0)); n+=L.length-keep.length; L.length=0; L.push(...keep); }
+  const out=[];
+  for(const h of CITY.hedges){ let cur=[];
+    for(let i=0;i+3<h.length;i+=2){ const ax=h[i],az=h[i+1],bx=h[i+2],bz=h[i+3], m=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/3));
+      for(let k=0;k<m;k++){ const x=ax+(bx-ax)*k/m, z=az+(bz-az)*k/m; if(lkOnRoad(x,z,.6)){ if(cur.length>=4) out.push(cur); cur=[]; } else cur.push(x,z); } }
+    const x=h[h.length-2], z=h[h.length-1]; if(!lkOnRoad(x,z,.6)) cur.push(x,z); if(cur.length>=4) out.push(cur); }
+  CITY.hedges.length=0; CITY.hedges.push(...out); LK.cleared=n;
 }
 
 /* ---------- CLUJ VIEWER ("god mode"): the city alone, a free camera, and a way to say "this one is wrong".
@@ -15284,6 +15296,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 4"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
