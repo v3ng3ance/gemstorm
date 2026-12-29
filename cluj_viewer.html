@@ -14779,6 +14779,11 @@ function lkStyle(b){
   if(b.kind===7){ K.wall=dC<1800?"baroque":"newres"; K.tint=pick([[.98,.86,.55],[.99,.95,.84],[.93,.74,.62]],2); K.cornice=true; }
   const c=CITY.col[b.i]; if(c) K.tint=b.tint;
   if(K.wall==="brickface") K.tint=pick([[1,1,1],[.85,.72,.66],[1.05,.95,.8],[.72,.6,.58]],66); if(K.wall==="timber") K.tint=pick([[1,1,1],[.8,.75,.7],[1.05,.95,.85]],67);
+  const q=lkH(b,80);
+  if((K.wall==="newres"||K.wall==="ribbon"||K.wall==="glass"||K.wall==="modern") && q<.7){ K.round=2+lkH(b,81)*3.5; K.curvy=q<.45; }
+  else if((K.wall==="oldplain"||K.wall==="secession"||K.wall==="brickface") && q<.3) K.round=1.5+lkH(b,81)*2;
+  if((K.wall==="baroque"||K.wall==="secession") && lkH(b,82)<.3 && !K.round && b.ht>6) K.turret=true;
+  if(K.wall==="industrial" && lkH(b,83)<.55) K.vault=true;
   b.pitch=false; b.hip=K.shape!=="flat"; b.tint=K.tint;
   return (b.lk=K);
 }
@@ -14801,7 +14806,10 @@ function lkBase(b){
 /* the height of the eaves above the lowest ground */
 const lkTop=(b)=>lkBase(b)+b.ht-Math.min(3,(b.rise||0)*.6);
 function lkBuild(b,out){
-  const K=lkStyle(b), gy=b.gy||0, A=Math.abs(cjArea(b));
+  const K=lkStyle(b), gy=b.gy||0;
+  if(K.round && !b.rounded) lkRound(b,K.round);
+  const A=Math.abs(cjArea(b));
+  let along=0;
   const buf=(k)=>out[k]||(out[k]={p:[],u:[],c:[]});
   // one quad: corners in map space [x,height,z], counter-clockwise from outside
   const quad=(k,a,c,d,e,uv,col,shade)=>{ const B=buf(k), V=[a,c,d,a,d,e], U=[0,1,2,0,2,3]; for(let i=0;i<6;i++){ const p=V[i]; B.p.push(p[0],gy+p[1],-p[2]); B.u.push(uv[U[i]*2],uv[U[i]*2+1]); const s=shade?shade(p[1]):1; B.c.push(col[0]*s,col[1]*s,col[2]*s); } };
@@ -14815,15 +14823,15 @@ function lkBuild(b,out){
   const flat=K.shape==="flat", top=flat&&H>5?H+.85:H, shopH=K.shops&&H-base>6.5?3.6:0;
   for(let i=0;i<b.n;i++){ const j=(i+1)%b.n, ax=b.xs[i], az=b.zs[i], bx=b.xs[j], bz=b.zs[j], L=Math.hypot(bx-ax,bz-az); if(L<.2) continue;
     const ux=(bx-ax)/L, uz=(bz-az)/L, nx=uz, nz=-ux, at=(s,off,y)=>[ax+ux*s+nx*off, y, az+uz*s+nz*off];
-    const bays=Math.max(1,Math.round(L/BW)), u1=bays/per, v=y=>(y-base)/(H-base)*fl/per;
-    let y0=base;
+    const short=L<2.6, bays=short?1:Math.max(1,Math.round(L/BW)), u0=short?along/(BW*per):0, u1=u0+(short?L/(BW*per):bays/per), v=y=>(y-base)/(H-base)*fl/per;
+    let y0=base; along+=L;
     // the plinth: from under the ground to the ground floor, so no window ends up in the hill
     quad("trim",at(0,.07,-1.2),at(L,.07,-1.2),at(L,.07,base+.45),at(0,.07,base+.45),UV0,K.plinth,ao);
     if(shopH && L>5 && cjOnAnyRoad((ax+bx)/2+nx*7,(az+bz)/2+nz*7,5)){ const us=Math.max(1,Math.round(L/4.2))/8, r0=((b.i*3)%8)/8;
       quad("shop",at(0,.09,base),at(L,.09,base),at(L,.09,base+shopH),at(0,.09,base+shopH),[0,r0,us,r0,us,r0+.125,0,r0+.125],[1,1,1],ao); y0=base+shopH;
       quad("trim",at(0,0,y0),at(L,0,y0),at(L,.45,y0-.12),at(0,.45,y0-.12),UV0,K.awning); }
     const mid=Math.max(y0,Math.min(top,base+3.5)), parts=K.tint2&&bays>1?bays:1;
-    for(let c=0;c<parts;c++){ const s=L*c/parts, e=L*(c+1)/parts, ua=u1*c/parts, ub=u1*(c+1)/parts, col=K.tint2&&parts>1&&(c+b.i)%K.every===0?K.tint2:K.tint;
+    for(let c=0;c<parts;c++){ const s=L*c/parts, e=L*(c+1)/parts, ua=u0+(u1-u0)*c/parts, ub=u0+(u1-u0)*(c+1)/parts, col=K.tint2&&parts>1&&(c+b.i)%K.every===0?K.tint2:K.tint;
       if(mid>y0) quad(facKey,at(s,0,y0),at(e,0,y0),at(e,0,mid),at(s,0,mid),[ua,v(y0),ub,v(y0),ub,v(mid),ua,v(mid)],col,ao);
       if(top>mid) quad(facKey,at(s,0,mid),at(e,0,mid),at(e,0,top),at(s,0,top),[ua,v(mid),ub,v(mid),ub,v(top),ua,v(top)],col); }
     if(flat && H>5){ quad("trim",at(0,.12,top),at(L,.12,top),at(L,-.22,top),at(0,-.22,top),UV0,[.6,.58,.55]); quad("trim",at(0,.12,top-.18),at(L,.12,top-.18),at(L,.12,top),at(0,.12,top),UV0,[.6,.58,.55]); }
@@ -14833,13 +14841,16 @@ function lkBuild(b,out){
     if(K.balc && L>6.5){ const step=L/bays, every=2+((b.i+i)%2), shift=(b.i*7+i)%every, dep=K.balc===2?1.15:.8, COL=[[.92,.92,.9],[.62,.3,.24],[.85,.72,.45],[.45,.55,.66],[.8,.8,.78],[.55,.62,.45]];
       for(let c=0;c<bays;c++){ if(c%every!==shift) continue; const s0=c*step+.12, s1=(c+1)*step-.12, col=K.balc===2?[.28,.3,.33]:COL[(b.i+c*3)%COL.length];
         for(let f=1;f<fl;f++){ const y=base+f*(H-base)/fl, closed=K.balc===1&&lkH(b,20+f*11+c+i*3)<.38, hh=closed?(H-base)/fl-.25:1.0;
+          if(K.balc===2&&K.curvy){ lkCurvedBalcony(quad,at,s0,s1,dep,y,col,UV0); continue; }
           quad("trim",at(s0,0,y),at(s1,0,y),at(s1,dep,y),at(s0,dep,y),UV0,[.55,.54,.52]);
           quad("trim",at(s0,dep,y),at(s1,dep,y),at(s1,dep,y+(closed?1.0:hh)),at(s0,dep,y+(closed?1.0:hh)),UV0,col);
           if(closed){ quad(facKey,at(s0,dep,y+1),at(s1,dep,y+1),at(s1,dep,y+hh),at(s0,dep,y+hh),[1/per,.35/per,2/per,.35/per,2/per,.75/per,1/per,.75/per],[1,1,1]);
             quad("trim",at(s0,0,y+hh),at(s1,0,y+hh),at(s1,dep+.08,y+hh),at(s0,dep+.08,y+hh),UV0,[.7,.7,.68]); }
           for(const s of [s0,s1]) quad("trim",at(s,0,y),at(s,dep,y),at(s,dep,y+hh),at(s,0,y+hh),UV0,col); } } }
   }
+  if(K.turret) lkTurret(b,K,quad,H,base,facKey,per);
   // the roof
+  if(K.vault){ const R=lkRect(b); if(R&&A/R.A>.75){ lkVault(R,H,K,quad,facKey); return; } }
   const rk="r_"+K.roof, RT=K.rtint, rect=lkRect(b), boxy=rect&&A/rect.A>.8&&rect.c1-rect.c0<22;
   const slope=(a,c,d,e)=>{ const ex=c[0]-a[0], ez=c[2]-a[2], L=Math.hypot(ex,ez)||1, ux=ex/L, uz=ez/L, uv=p=>{ const s=(p[0]-a[0])*ux+(p[2]-a[2])*uz, w=Math.hypot(p[0]-a[0]-ux*s,p[1]-a[1],p[2]-a[2]-uz*s); return [s/4,w/4]; };
     quad(rk,a,c,d,e,[...uv(a),...uv(c),...uv(d),...uv(e)],RT); };
@@ -15033,7 +15044,7 @@ cityExtras=function(t,grp){
 };
 /* ----- walls that stick out over the carriageway are pulled back to its edge ----- */
 const _lkIndex=CITY.index;
-CITY.index=function(){ lkClearRoads(); lkClearStreet(); _lkIndex(); };
+CITY.index=function(){ lkClearRoads(); lkClearStreet(); lkHeights(); _lkIndex(); };
 function lkClearRoads(){
   let moved=0;
   for(const b of OW.cb){ if(b.hidden||b.tower) continue; let hit=false;
@@ -15103,6 +15114,73 @@ function lkClearStreet(){
       for(let k=0;k<m;k++){ const x=ax+(bx-ax)*k/m, z=az+(bz-az)*k/m; if(lkOnRoad(x,z,.6)){ if(cur.length>=4) out.push(cur); cur=[]; } else cur.push(x,z); } }
     const x=h[h.length-2], z=h[h.length-1]; if(!lkOnRoad(x,z,.6)) cur.push(x,z); if(cur.length>=4) out.push(cur); }
   CITY.hedges.length=0; CITY.hedges.push(...out); LK.cleared=n;
+}
+/* ----- heights where the map says nothing: the floors of the neighbours, else what the quarter is like ----- */
+const LK_TALL=[[46.7565,23.5560,900],[46.7740,23.6150,800],[46.7680,23.6250,800],[46.7790,23.6080,500]];   // Manastur, Marasti, Gheorgheni, Intre Lacuri: there are 10 storey blocks
+function lkHeights(){
+  const G=new Map(), key=(x,z)=>Math.floor(x/120)*10000+Math.floor(z/120), tall=LK_TALL.map(q=>[(q[1]-23.5897)*76353.5,(q[0]-46.7697)*111167.5,q[2]]);
+  for(const b of OW.cb) if(!b.hidden&&b.h>0&&b.kind!==5){ const k=key(b.cx,b.cz); let l=G.get(k); if(!l) G.set(k,l=[]); l.push(b); }
+  let n=0;
+  for(const b of OW.cb){ if(b.hidden||b.h>0||b.kind===5||b.kind===6) continue;
+    const A=Math.abs(cjArea(b)), r=lkH(b,90), dC=Math.hypot(b.cx,b.cz), near=[];
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) for(const o of G.get(key(b.cx,b.cz)+i*10000+j)||[]) if(Math.hypot(o.cx-b.cx,o.cz-b.cz)<130){ const oa=Math.abs(cjArea(o)); if(oa>A*.5&&oa<A*2) near.push(o.h); }
+    const high=tall.some(q=>Math.hypot(b.cx-q[0],b.cz-q[1])<q[2]);
+    let H;
+    if(near.length>=2){ near.sort((p,q)=>p-q); H=near[Math.floor(near.length/2)]; }
+    else if(b.kind===1||A<200) H=r<.55?4.2+r:6.8+r;                       // a house: ground floor, or one above it
+    else if(b.kind===3||b.kind===4) H=A>2500?9:6+r*4;
+    else if(high && A>260 && (b.kind===2||A>400)) H=r<.4?31:15.5;           // P+10 or P+4
+    else if(b.kind===2) H=r<.75?15.5:12.5;                                 // a block: P+4, P+3
+    else if(dC<1300) H=7.5+r*4;                                            // old centre: P+1, P+2
+    else H=r<.6?6.5+r*2:12.5;
+    if(!high && A<200) H=Math.min(H,8);
+    b.h=H; n++; }
+  LK.guessed=n;
+}
+/* ----- curves: rounded corners ----- */
+function lkRound(b,R){
+  b.rounded=true; if(b.n>14) return;
+  const X=[],Z=[];
+  for(let i=0;i<b.n;i++){ const p=(i+b.n-1)%b.n, q=(i+1)%b.n, x=b.xs[i], z=b.zs[i];
+    const ax=b.xs[p]-x, az=b.zs[p]-z, cx=b.xs[q]-x, cz=b.zs[q]-z, la=Math.hypot(ax,az), lc=Math.hypot(cx,cz);
+    const cross=(x-b.xs[p])*(b.zs[q]-z)-(z-b.zs[p])*(b.xs[q]-x), convex=cross*Math.sign(cjArea(b))>0, cos=(ax*cx+az*cz)/(la*lc||1);
+    const d=Math.min(R,la*.42,lc*.42);
+    if(!convex||cos>.5||cos<-.6||d<1){ X.push(x); Z.push(z); continue; }
+    const sx=x+ax/la*d, sz=z+az/la*d, ex=x+cx/lc*d, ez=z+cz/lc*d;
+    for(let k=0;k<=5;k++){ const t=k/5, u=1-t; X.push(u*u*sx+2*u*t*x+t*t*ex); Z.push(u*u*sz+2*u*t*z+t*t*ez); } }
+  b.xs=new Float32Array(X); b.zs=new Float32Array(Z); b.n=X.length;
+}
+/* half-moon balconies with a solid front */
+function lkCurvedBalcony(quad,at,s0,s1,dep,y,col,UV0){
+  const P=k=>{ const t=k/6; return [s0+(s1-s0)*t, Math.sin(Math.PI*t)*dep*.85+.12]; };
+  for(let k=0;k<6;k++){ const a=P(k), c=P(k+1);
+    quad("trim",at(a[0],0,y),at(c[0],0,y),at(c[0],c[1],y),at(a[0],a[1],y),UV0,[.62,.61,.58]);
+    quad("trim",at(a[0],a[1],y-.12),at(c[0],c[1],y-.12),at(c[0],c[1],y+1.0),at(a[0],a[1],y+1.0),UV0,[.9,.9,.88]); }
+}
+/* a round corner turret with a little dome, on old buildings */
+function lkTurret(b,K,quad,H,base,facKey,per){
+  let best=-1, bc=.35;
+  for(let i=0;i<b.n;i++){ const p=(i+b.n-1)%b.n, q=(i+1)%b.n, x=b.xs[i], z=b.zs[i];
+    const ax=b.xs[p]-x, az=b.zs[p]-z, cx=b.xs[q]-x, cz=b.zs[q]-z, la=Math.hypot(ax,az), lc=Math.hypot(cx,cz), cos=Math.abs(ax*cx+az*cz)/(la*lc||1);
+    const convex=((x-b.xs[p])*(b.zs[q]-z)-(z-b.zs[p])*(b.xs[q]-x))*Math.sign(cjArea(b))>0;
+    if(convex&&la>5&&lc>5&&cos<bc&&cjOnAnyRoad(x,z,9)){ bc=cos; best=i; } }
+  if(best<0) return;
+  const x=b.xs[best], z=b.zs[best], R=1.9, N=14, y0=base+3.4, y1=H+1.6, fl=Math.max(1,Math.round((y1-y0)/3.6));
+  const P=(k,r,y)=>[x+Math.cos(k/N*6.2832)*r, y, z+Math.sin(k/N*6.2832)*r];
+  for(let k=0;k<N;k++){
+    quad(facKey,P(k,R,y0),P(k+1,R,y0),P(k+1,R,y1),P(k,R,y1),[k*.5/per,0,(k+1)*.5/per,0,(k+1)*.5/per,fl/per,k*.5/per,fl/per],K.tint);
+    quad("trim",P(k,.3,y0-1.3),P(k+1,.3,y0-1.3),P(k+1,R+.15,y0),P(k,R+.15,y0),[0,0,1,0,1,1,0,1],[.9,.86,.78]);      // the corbel under it
+    quad("trim",P(k,R+.3,y1-.2),P(k+1,R+.3,y1-.2),P(k+1,R+.3,y1+.15),P(k,R+.3,y1+.15),[0,0,1,0,1,1,0,1],[1,.96,.88]);
+    const D=[[R+.2,0],[R*1.02,.9],[R*.74,1.75],[R*.34,2.3],[.06,3.1]];
+    for(let j=0;j<D.length-1;j++) quad("r_metal",P(k,D[j][0],y1+D[j][1]),P(k+1,D[j][0],y1+D[j][1]),P(k+1,D[j+1][0],y1+D[j+1][1]),P(k,D[j+1][0],y1+D[j+1][1]),[k/4,j/3,(k+1)/4,j/3,(k+1)/4,(j+1)/3,k/4,(j+1)/3],b.i%2?[.45,.66,.56]:[.42,.44,.5]); }
+}
+/* barrel vaults on halls */
+function lkVault(R,H,K,quad,facKey){
+  const {ux,uz,a0,a1,c0,c1}=R, w=(c1-c0)/2, cv=(c0+c1)/2, rise=Math.min(6,w*.45), N=12;
+  const P=(u,v,y)=>[ux*u-uz*(cv+v), y, uz*u+ux*(cv+v)], at=k=>{ const a=Math.PI*k/N; return [-Math.cos(a)*(w+.2), H+Math.sin(a)*rise]; };
+  for(let k=0;k<N;k++){ const p=at(k), q=at(k+1);
+    quad("r_metal",P(a0,p[0],p[1]),P(a1,p[0],p[1]),P(a1,q[0],q[1]),P(a0,q[0],q[1]),[0,k/4,(a1-a0)/4,k/4,(a1-a0)/4,(k+1)/4,0,(k+1)/4],[.78,.8,.84]);
+    for(const u of [a0,a1]) quad(facKey,P(u,p[0],H),P(u,q[0],H),P(u,q[0],q[1]),P(u,p[0],p[1]),[.02,.01,.03,.01,.03,.02,.02,.02],K.tint); }
 }
 
 /* ---------- CLUJ VIEWER ("god mode"): the city alone, a free camera, and a way to say "this one is wrong".
@@ -15296,7 +15374,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 4"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 5"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
