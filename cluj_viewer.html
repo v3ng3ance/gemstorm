@@ -7110,6 +7110,7 @@ function cjStyle(b){
 /* the old town and the houses have tiled roofs (hipped, terracotta) and painted fronts; blocks of flats stay flat */
 const CJ_PASTEL=[[.93,.82,.52],[.90,.74,.62],[.86,.88,.72],[.78,.84,.86],[.95,.90,.78],[.88,.66,.50],[.92,.86,.66],[.80,.80,.78],[.94,.78,.70]];
 function cjRoofKind(b,dC,A){
+  if(b.kind===5) b.hip=true;
   const old=dC<1450, small=A<420;
   if(!b.pitch && b.ht<30 && b.n>=4 && b.n<=40 && (old && b.kind!==2 && b.kind!==3 || b.kind===1 || b.kind===5 || (b.kind===0&&small&&b.ht<14) || (b.kind===7&&b.ht<22))) b.hip=true;
   if(old && (b.style==="classic"||b.style==="stone"||b.style==="brick") && b.kind!==5) b.tint=CJ_PASTEL[Math.floor(((b.v*17.3)%1)*CJ_PASTEL.length)];
@@ -7120,15 +7121,15 @@ function cjTower(b,G_,roof,tint,F){
   const j=(li+1)%b.n, ux=(b.xs[j]-b.xs[li])/L, uz=(b.zs[j]-b.zs[li])/L;
   // the end of the nave furthest along the long axis, pulled into the outline
   let best=-1e9, ex=0, ez=0; for(let i=0;i<b.n;i++){ const p=(b.xs[i]-b.cx)*ux+(b.zs[i]-b.cz)*uz; if(p>best){ best=p; } }
-  const A=Math.abs(cjArea(b)), sz=b.tsc?2.8:Math.max(4,Math.min(8.5,Math.sqrt(A)*.26)), back=best-sz*.6;
+  const A=Math.abs(cjArea(b)), sz=b.tsc?2.8:b.cath?Math.max(4,Math.min(8.5,Math.sqrt(A)*.26)):Math.max(3.2,Math.min(5,Math.sqrt(A)*.17)), back=best-sz*.6;
   ex=b.cx+ux*back; ez=b.cz+uz*back; if(!cjInPoly(b,ex,ez)){ ex=b.cx; ez=b.cz; }
-  const h=b.tsc?b.ht+1.2:Math.min(62,b.ht*(A<250?1.55:2.3)+8), y0=b.ht*.6, vx=-uz, vz=ux, c=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([a,q])=>[ex+(ux*a+vx*q)*sz/2, ez+(uz*a+vz*q)*sz/2]);
+  const h=b.tsc?b.ht+1.2:b.cath?Math.min(62,b.ht*2.3+8):b.ht+6, y0=b.ht*.6, vx=-uz, vz=ux, c=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([a,q])=>[ex+(ux*a+vx*q)*sz/2, ez+(uz*a+vz*q)*sz/2]);
   if(cjArea({n:4,xs:c.map(p=>p[0]),zs:c.map(p=>p[1])})<0) c.reverse();
   const fl=Math.max(1,Math.round((h-y0)/F.fh));
   for(let i=0;i<4;i++){ const a=c[i], d=c[(i+1)%4], n=G_.n; G_.pos.push(a[0],y0,-a[1], d[0],y0,-d[1], d[0],h,-d[1], a[0],h,-a[1]); G_.uv.push(0,0,.25,0,.25,fl/8,0,fl/8);
     for(let k=0;k<4;k++) G_.col.push(tint[0],tint[1],tint[2]); G_.idx.push(n,n+1,n+2,n,n+2,n+3); G_.n+=4; }
   // the spire: green copper or dark slate
-  const sc=b.v<.5?[.24,.42,.36]:[.12,.13,.15], n=roof.n, top=h+sz*2.6;
+  const sc=b.v<.5?[.24,.42,.36]:[.12,.13,.15], n=roof.n, top=h+sz*(b.cath?2.6:1.9);
   for(const p of c){ roof.pos.push(p[0],h,-p[1]); roof.col.push(sc[0],sc[1],sc[2]); } roof.pos.push(ex,top,-ez); roof.col.push(sc[0],sc[1],sc[2]);
   for(let i=0;i<4;i++){ const a=n+i, d=n+(i+1)%4, P=roof.pos, ux2=P[d*3]-P[a*3], uz2=P[d*3+2]-P[a*3+2], vx2=ex-P[a*3], vz2=-ez-P[a*3+2], vy2=top-h;
     const ny=uz2*vx2-ux2*vz2; if(ny>0) roof.idx.push(a,d,n+4); else roof.idx.push(a,n+4,d); }
@@ -14807,6 +14808,16 @@ function lkStyle(b){
   if((K.wall==="baroque"||K.wall==="secession") && lkH(b,82)<.3 && !K.round && b.ht>6) K.turret=true;
   if(K.wall==="industrial" && lkH(b,83)<.55) K.vault=true;
   if(b.towers){ K.round=0; K.turret=false; K.vault=false; }
+  // no more bare tops: low and mid-rise get a pitched roof, the tall and the very large one of four kinds of flat roof
+  if(K.shape==="flat" && !K.vault){
+    const metal=()=>pick([[.62,.24,.18],[.36,.4,.46],[.3,.46,.34],[.28,.38,.62],[.56,.4,.28],[.82,.82,.84],[.5,.16,.2]],91);
+    const roofIt=(kind)=>{ K.roof=kind; K.rtint=kind==="tile"?pick([[1,1,1],[.82,.7,.66],[1.08,.95,.85],[.7,.55,.52],[.95,.8,.7],[.6,.42,.34],[1.15,1.1,.9]],92):kind==="metal"?metal():[1,1,1]; K.low=true; };
+    const q=lkH(b,90);
+    if(K.wall==="industrial" && A<4000){ K.shape="gable"; roofIt("metal"); }
+    else if(A<2200 && b.ht<=17.5){ K.shape=lkH(b,93)<.6?"hip":"gable"; roofIt(q<.55?"tile":q<.88?"metal":"slate"); }
+    else if(A<1500 && q<.3){ K.shape="hip"; roofIt("metal"); }
+    else { K.top=Math.floor(lkH(b,94)*4); K.memb=pick([[1,1,1],[.6,.66,.78],[1.25,.72,.55],[.7,.98,.78],[1.25,1.18,1],[.52,.52,.55]],95); K.par=pick([[.6,.58,.55],[.68,.3,.22],[.3,.4,.55],[.82,.76,.62],[.35,.36,.38],[.4,.52,.42]],96); }
+  }
   b.pitch=false; b.hip=K.shape!=="flat"; b.tint=K.tint;
   return (b.lk=K);
 }
@@ -14857,7 +14868,7 @@ function lkBuild(b,out){
     for(let c=0;c<parts;c++){ const s=L*c/parts, e=L*(c+1)/parts, ua=u0+(u1-u0)*c/parts, ub=u0+(u1-u0)*(c+1)/parts, col=K.tint2&&parts>1&&(c+b.i)%K.every===0?K.tint2:K.tint;
       if(mid>y0) quad(facKey,at(s,0,y0),at(e,0,y0),at(e,0,mid),at(s,0,mid),[ua,v(y0),ub,v(y0),ub,v(mid),ua,v(mid)],col,ao);
       if(top>mid) quad(facKey,at(s,0,mid),at(e,0,mid),at(e,0,top),at(s,0,top),[ua,v(mid),ub,v(mid),ub,v(top),ua,v(top)],col); }
-    if(flat && H>5){ quad("trim",at(0,.12,top),at(L,.12,top),at(L,-.22,top),at(0,-.22,top),UV0,[.6,.58,.55]); quad("trim",at(0,.12,top-.18),at(L,.12,top-.18),at(L,.12,top),at(0,.12,top),UV0,[.6,.58,.55]); }
+    if(flat && H>5){ quad("trim",at(0,.12,top),at(L,.12,top),at(L,-.22,top),at(0,-.22,top),UV0,K.par||[.6,.58,.55]); quad("trim",at(0,.12,top-.45),at(L,.12,top-.45),at(L,.12,top),at(0,.12,top),UV0,K.par||[.6,.58,.55]); }
     if(K.cornice && L>2){ const c=[1,.96,.88];
       for(const [y,d,t] of [[H,.42,.3],[base+FH+.05,.16,.18]]){ if(y>H) continue; quad("trim",at(0,d,y-t),at(L,d,y-t),at(L,d,y),at(0,d,y),UV0,c); quad("trim",at(0,0,y-t),at(L,0,y-t),at(L,d,y-t),at(0,d,y-t),UV0,[.6,.57,.5]); quad("trim",at(0,d,y),at(L,d,y),at(L,0,y),at(0,0,y),UV0,c); } }
     // balconies stick out of the blocks: a slab, a front in the owner's colour, some closed in with glass
@@ -14886,7 +14897,7 @@ function lkBuild(b,out){
   const slope=(a,c,d,e)=>{ const ex=c[0]-a[0], ez=c[2]-a[2], L=Math.hypot(ex,ez)||1, ux=ex/L, uz=ez/L, uv=p=>{ const s=(p[0]-a[0])*ux+(p[2]-a[2])*uz, w=Math.hypot(p[0]-a[0]-ux*s,p[1]-a[1],p[2]-a[2]-uz*s); return [s/4,w/4]; };
     quad(rk,a,c,d,e,[...uv(a),...uv(c),...uv(d),...uv(e)],RT); };
   if(!flat && boxy){
-    const {ux,uz,a0,a1,c0,c1}=rect, o=.45, w=(c1-c0)/2, len=(a1-a0)/2, cu=(a0+a1)/2, cv=(c0+c1)/2, rh=Math.min(6.5,w*(.55+lkH(b,11)*.35)), hipd=K.shape==="hip"?Math.min(w,len*.8):0;
+    const {ux,uz,a0,a1,c0,c1}=rect, o=.45, w=(c1-c0)/2, len=(a1-a0)/2, cu=(a0+a1)/2, cv=(c0+c1)/2, rh=K.low?Math.min(3.6,w*(.32+lkH(b,11)*.2)):Math.min(6.5,w*(.55+lkH(b,11)*.35)), hipd=K.shape==="hip"?Math.min(w,len*.8):0;
     const P=(u,v,y)=>[ux*(cu+u)-uz*(cv+v), y, uz*(cu+u)+ux*(cv+v)], ye=H-.12, yr=H+rh, L2=len+o, W2=w+o;
     slope(P(-L2,-W2,ye),P(L2,-W2,ye),P(len-hipd,0,yr),P(-len+hipd,0,yr));
     slope(P(L2,W2,ye),P(-L2,W2,ye),P(-len+hipd,0,yr),P(len-hipd,0,yr));
@@ -14904,12 +14915,18 @@ function lkBuild(b,out){
   const tri=(ring)=>{ const c=[]; for(let i=0;i<b.n;i++) c.push(new THREE.Vector2(ring.xs[i],ring.zs[i])); try{ return THREE.ShapeUtils.triangulateShape(c,[]); }catch(e){ return []; } };
   const cap=(ring,y,k,col)=>{ for(const t of tri(ring)){ const p=t.map(q=>[ring.xs[q],y,ring.zs[q]]); quad(k,p[0],p[1],p[2],p[2],[p[0][0]/4,p[0][2]/4,p[1][0]/4,p[1][2]/4,p[2][0]/4,p[2][2]/4,p[2][0]/4,p[2][2]/4],col); } };
   if(!flat){     // any other plan: a slope from every wall, closed at the top
-    for(const t of cityRoof(b,5.5,.8)){ const p=t.p.map(q=>[q[0],H+q[1],q[2]]); quad(rk,p[0],p[1],p[2],p[2],[...t.uv[0],...t.uv[1],...t.uv[2],...t.uv[2]],RT); }
+    for(const t of cityRoof(b,K.low?3.6:5.5,K.low?.5:.8)){ const p=t.p.map(q=>[q[0],H+q[1],q[2]]); quad(rk,p[0],p[1],p[2],p[2],[...t.uv[0],...t.uv[1],...t.uv[2],...t.uv[2]],RT); }
     return;
   }
-  cap(b,H,"r_flat",K.roof==="flat"?[[1,1,1],[.72,.72,.74],[1.12,1.08,1],[.9,.8,.74]][(b.i*5)%4]:[1,1,1]);
+  cap(b,H,"r_flat",K.top===1?[.5,1.05,.4]:K.memb||[1,1,1]);
+  if(A>90 && K.top!==undefined){ const ux=rect?rect.ux:1, uz=rect?rect.uz:0, R=Math.sqrt(A)*.8;
+    const spots=(n,m,f)=>{ for(let k=0;k<n;k++){ const x=b.cx+(lkH(b,100+k)-.5)*R, z=b.cz+(lkH(b,130+k)-.5)*R; if(cjInPoly(b,x,z)&&cjNearEdge(b,x,z).d>m) f(x,z,k); } };
+    if(K.top===1) spots(Math.min(14,4+Math.floor(A/90)),1.5,(x,z,k)=>box("trim",x,z,H,H+.45+lkH(b,160+k)*.6,ux,uz,.7,.7,k%3?[.2,.45,.16]:[.34,.55,.18]));
+    else if(K.top===2) spots(Math.min(14,3+Math.floor(A/110)),2.2,(x,z)=>{ for(const s of [-.9,.9]){ const P=(u,v,y)=>[x+ux*u-uz*v,y,z+uz*u+ux*v]; quad("trim",P(-1.7,s-.6,H+.25),P(1.7,s-.6,H+.25),P(1.7,s+.6,H+1),P(-1.7,s+.6,H+1),UV0,[.08,.13,.3]); } });
+    else if(K.top===3) spots(3,3.5,(x,z,k)=>{ box("trim",x,z,H,H+2.7,ux,uz,2.4-k*.4,1.9,K.tint); box("r_metal",x,z,H+2.7,H+2.95,ux,uz,2.7-k*.4,2.2,[.75,.76,.8]); });
+  }
   if(A>90){ const ux=rect?rect.ux:1, uz=rect?rect.uz:0, n=Math.min(9,1+Math.floor(A/130));
-    for(let k=0;k<n;k++){ const x=b.cx+(lkH(b,50+k)-.5)*Math.sqrt(A)*.8, z=b.cz+(lkH(b,70+k)-.5)*Math.sqrt(A)*.8; if(!cjInPoly(b,x,z)||cjNearEdge(b,x,z)<2) continue;
+    for(let k=0;k<n;k++){ const x=b.cx+(lkH(b,50+k)-.5)*Math.sqrt(A)*.8, z=b.cz+(lkH(b,70+k)-.5)*Math.sqrt(A)*.8; if(!cjInPoly(b,x,z)||cjNearEdge(b,x,z).d<2) continue;
       if(k===0&&H>13) box("trim",x,z,H,H+2.6,ux,uz,2,1.6,[.72,.7,.66]);
       else if(k%3===1) box("r_metal",x,z,H,H+.55,ux,uz,.55,.45,[.9,.92,.94]);
       else if(k%3===2) box("trim",x,z,H,H+.9,ux,uz,.25,.25,[.45,.42,.4]);
@@ -15530,11 +15547,11 @@ function pChurchTower(x,z,g){
   const vm=(vlo+vhi)/2, at=u=>[b.cx+ux*u-uz*vm, b.cz+uz*u+ux*vm], road=p=>{ const q=owNearestRoad(p[0],p[1],120); return q?q.dist:999; };
   const A=at(lo+4), B=at(hi-4), [tx,tz]=road(A)<road(B)?A:B, y=(b.gy||0), ry=Math.atan2(uz,ux);
   const wall=pMat(0xe3cf9e), trim=pMat(0xf0e6cd), dark=pMat(0x2b2622), roof=pMat(0x4a5550,{metalness:.4,roughness:.5}), gold=pMat(0xd8b04a,{metalness:.8,roughness:.3});
-  pBox(g,7,27,7,wall,tx,y+13.5,tz,ry); for(const h of [13,20,27]) pBox(g,7.8,.5,7.8,trim,tx,y+h,tz,ry);
-  for(let k=0;k<4;k++){ const t=ry+k*Math.PI/2, nx=Math.sin(t), nz=-Math.cos(t); pBox(g,1.5,3.4,.2,dark,tx+nx*3.55,y+23,tz+nz*3.55,t); const c=new THREE.Mesh(new THREE.CircleGeometry(.9,18),gold); c.position.set(tx+nx*3.62,y+17,-(tz+nz*3.62)); c.rotation.y=Math.atan2(nx,-nz); g.add(c); }
+  pBox(g,6,18,6,wall,tx,y+9,tz,ry); for(const h of [12,18]) pBox(g,7.8,.5,7.8,trim,tx,y+h,tz,ry);
+  for(let k=0;k<4;k++){ const t=ry+k*Math.PI/2, nx=Math.sin(t), nz=-Math.cos(t); pBox(g,1.5,3.4,.2,dark,tx+nx*3.05,y+15,tz+nz*3.05,t); const c=new THREE.Mesh(new THREE.CircleGeometry(.9,18),gold); c.position.set(tx+nx*3.12,y+10.5,-(tz+nz*3.12)); c.rotation.y=Math.atan2(nx,-nz); g.add(c); }
   const part=(geo,mat,h)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(tx,y+h,-tz); m.castShadow=true; g.add(m); };
-  part(new THREE.SphereGeometry(4,16,10,0,6.283,0,1.5708),roof,27); part(new THREE.CylinderGeometry(1.5,1.7,3,8),trim,32); part(new THREE.ConeGeometry(2,8,8),roof,37.5); part(new THREE.CylinderGeometry(.12,.12,3,6),gold,43);
-  pBox(g,1.4,.22,.22,gold,tx,y+43.6,tz,ry);
+  part(new THREE.SphereGeometry(3.4,16,10,0,6.283,0,1.5708),roof,18); part(new THREE.CylinderGeometry(1.5,1.7,3,8),trim,22.2); part(new THREE.ConeGeometry(2,8,6),roof,26.5); part(new THREE.CylinderGeometry(.12,.12,3,6),gold,31.5);
+  pBox(g,1.4,.22,.22,gold,tx,y+32.1,tz,ry);
 }
 
 { const add=(name,lat,lon,r,minA,h,build)=>CITY.landmarks.push({name,lat,lon,r,minA,h,build});
@@ -15553,6 +15570,7 @@ function pChurchTower(x,z,g){
   add("Parc (în locul clădirilor demolate)",46.763373,23.572751,0,1e9,6,pNewPark);
   add("Primăria Cluj-Napoca",46.768134,23.584973,10,1500,42,pCityHall);
   add("Biblioteca Centrală Universitară",46.767086,23.584923,10,1200,27,pLibrary);
+  add("Catedrala Mitropolitană Ortodoxă",46.771950,23.596310,12,600,40,pOrthodox);
   add("Cluj Arena",46.768330,23.572220,0,1e9,26,pArena);
   add("Pasarela pietonală (Podul Elisabeta)",46.772502,23.582146,0,1e9,13,pFootbridge); }
 /* clear the plots, remembering them so a new building can stand on the old outline */
@@ -15562,7 +15580,8 @@ CITY.addLandmarks=function(S){ for(const L of CITY.landmarks){ const g=new THREE
 
 /* ----- heights told to us by someone who knows the place ----- */
 const CITY_FIX=[{lat:46.771472,lon:23.576177,h:26},        // Strada Octavian Goga: eight storeys
-  {lat:46.772587,lon:23.584268,h:13}];                          // Opera Maghiară, under its dome
+  {lat:46.772587,lon:23.584268,h:13},
+  {lat:46.768711,lon:23.585421,h:13}];                          // Opera Maghiară, under its dome
 /* bridges known to pass over a street, though they also cross water */
 CITY.forced=r=>r.name==="Podul Locomotivei";
 const _fixIndex=CITY.index;
@@ -15659,7 +15678,8 @@ function pNewPark(x,z,g){
 
 /* ----- a church whose tower was said to be three times too big ----- */
 const _tscIndex=CITY.index;
-CITY.index=function(){ _tscIndex(); const b=cityNearest(...PXZ(46.766170,23.580529),8); if(b) b.tsc=true; };
+CITY.index=function(){ _tscIndex(); const b=cityNearest(...PXZ(46.766170,23.580529),8); if(b) b.tsc=true;
+  const c=cityNearest(...PXZ(46.769330,23.592600),12); if(c) c.cath=true; };      // Catedrala Greco-Catolică keeps its height
 
 /* ----- the two great old palaces: rusticated ground floor, tall arched windows, cornices, tiled roofs ----- */
 function pPalaceTex(wall,trim,ground){
@@ -15744,6 +15764,18 @@ function pArena(x,z,g,L){
     const quad=(u0,v0,u1,v1,mat,lift)=>{ const P=[], A=at(u0,v0),B=at(u1,v0),C=at(u1,v1),D=at(u0,v1); cityDrape(P,A[0],A[1],B[0],B[1],C[0],C[1],lift,0); cityDrape(P,A[0],A[1],C[0],C[1],D[0],D[1],lift,0); mat.polygonOffset=true; mat.polygonOffsetFactor=-3; mat.polygonOffsetUnits=-12; const m=pMesh(g,P,null,mat); m.castShadow=false; m.renderOrder=.8; };
     for(let k=0;k<10;k++) quad(-52.5+k*10.5,-34,-42+k*10.5,34,grass[k%2],.14);
     for(const [u0,v0,u1,v1] of [[-52.5,-34,52.5,-33.7],[-52.5,33.7,52.5,34],[-52.5,-34,-52.2,34],[52.2,-34,52.5,34],[-.15,-34,.15,34],[-52.5,-20,-36,-19.7],[-52.5,19.7,-36,20],[-36.3,-20,-36,20],[36,-20,52.5,-19.7],[36,19.7,52.5,20],[36,-20,36.3,20]]) quad(u0,v0,u1,v1,line,.17); }
+}
+
+/* ----- the Orthodox cathedral: no spire, a great dome on a drum and four small ones ----- */
+function pOrthodox(x,z,g,L){
+  const b=L.plots[0]; if(!b) return; const P=pPalace(g,b,{floors:2,fh:5,wall:"#e3cfa6",trim:"#f3ead4",roof:0x6f5148});
+  const R=lkRect(b), r=Math.max(6,Math.min(10,(R?R.c1-R.c0:24)*.3)), stone=pMat(0xe3cfa6), copper=pMat(0x5e8a78,{metalness:.5,roughness:.45}), gold=pMat(0xd8b04a,{metalness:.8,roughness:.3}), dark=pMat(0x3a3f46);
+  const dome=(cx,cz,rr,y0,dh)=>{ pRound(g,new THREE.CylinderGeometry(rr,rr*1.04,dh,24),stone,cx,y0+dh/2,cz); pRound(g,new THREE.CylinderGeometry(rr*1.12,rr*1.12,.6,24),P.trim,cx,y0+dh,cz);
+    for(let k=0;k<10;k++){ const t=k/10*6.283; pBox(g,rr*.16,dh*.55,.3,dark,cx+Math.sin(t)*rr*1.02,y0+dh*.5,cz+Math.cos(t)*rr*1.02,Math.atan2(Math.sin(t),-Math.cos(t))); }
+    pRound(g,new THREE.SphereGeometry(rr*1.03,28,14,0,6.283,0,1.5708),copper,cx,y0+dh+.2,cz); pBox(g,.35,3,.35,gold,cx,y0+dh+rr+1.5,cz,0); pBox(g,1.5,.35,.35,gold,cx,y0+dh+rr+2,cz,0); };
+  dome(b.cx,b.cz,r,P.top+1.5,8);
+  const ux=R?R.ux:1, uz=R?R.uz:0, du=r*1.25, dv=r*.95;
+  for(const [a,c] of [[1,1],[1,-1],[-1,1],[-1,-1]]){ const px=b.cx+ux*du*a-uz*dv*c, pz=b.cz+uz*du*a+ux*dv*c; if(cjInPoly(b,px,pz)) dome(px,pz,r*.33,P.top+1,4.5); }
 }
 
 /* ---------- CLUJ VIEWER ("god mode"): the city alone, a free camera, and a way to say "this one is wrong".
@@ -16491,7 +16523,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 13"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 14"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
