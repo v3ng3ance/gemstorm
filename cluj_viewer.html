@@ -15321,16 +15321,20 @@ function pBlock(g,b,o){
   (o.signs||[]).forEach((s,i)=>{ const e=front[i%Math.max(1,front.length)]; if(!e) return; const w=Math.min(s.w||12,e.L*.8); pSign(g,s.t,s.c,w,w/5.5,e.mx+e.nx*.75,y+o.gh+(s.up?top-y-o.gh-1.6:1.3),e.mz+e.nz*.75,Math.atan2(e.nx,-e.nz)); });
 }
 /* parking bays with cars, wherever the ground round the building is free */
-function pParking(g,cx,cz,want){
+function pParking(g,cx,cz,want,own){
   const line=pMat(0xe8e8e2), asphalt=pMat(0x44474b), cols=[0xb8bcc2,0x2c3138,0x8c2b25,0x27507d,0xe6e6e2,0x55595f], glass=pMat(0x26323c,{metalness:.5,roughness:.2});
-  let n=0; const free=(x,z)=>{ for(const dx of [-1.6,0,1.6]) for(const dz of [-3,0,3]) if(cjOnAnyRoad(x+dx,z+dz,1)||pInBuilding(x+dx,z+dz)) return false; return true; };
-  for(let ring=0;ring<12&&n<want;ring++) for(let k=0;k<30&&n<want;k++){ const x=cx+58+ring*2.8, z=cz-42+k*2.9; if(k%1||!free(x,z)||ring%4===2||ring%4===3) continue;
-    const y=CITY.terr(x,z); pBox(g,2.8,.08,6,asphalt,x,y+.05,z,Math.PI/2); pBox(g,.12,.1,6,line,x,y+.06,z+1.4,Math.PI/2);
-    if((n*7)%5){ const c=pMat(cols[n%6],{metalness:.4,roughness:.35}); pBox(g,4.2,.7,1.8,c,x,y+.65,z); pBox(g,2.2,.6,1.65,glass,x-.2,y+1.3,z); pBox(g,1.9,.08,1.68,c,x-.2,y+1.62,z); } n++; }
+  let n=0; const free=(x,z)=>{ for(const dx of [-1.6,0,1.6]) for(const dz of [-3,0,3]) if(cjOnAnyRoad(x+dx,z+dz,1)||pInBuilding(x+dx,z+dz)||own.some(b=>cjInPoly(b,x+dx,z+dz))) return false; return true; };      // its own plot is no longer in the grid
+  // every free spot round the building, the nearest first, in rows with a lane between each two
+  const spots=[]; for(let i=-32;i<=32;i++) for(let k=-12;k<=12;k++){ const x=cx+i*2.9, z=cz+k*6.2+(k>>1)*3.5; if(free(x,z)) spots.push([Math.hypot(x-cx,z-cz),x,z]); }
+  spots.sort((p,q)=>p[0]-q[0]);
+  for(const [d,x,z] of spots.slice(0,want)){ const y=CITY.terr(x,z);
+    pBox(g,2.9,.1,6,asphalt,x,y+.08,z); pBox(g,.12,.14,6,line,x-1.45,y+.09,z); pBox(g,.12,.14,6,line,x+1.45,y+.09,z);
+    if((n*7)%5){ const c=pMat(cols[n%6],{metalness:.4,roughness:.35}); pBox(g,1.8,.7,4.2,c,x,y+.7,z); pBox(g,1.65,.6,2.2,glass,x,y+1.35,z-.2); pBox(g,1.68,.08,1.9,c,x,y+1.68,z-.2); } n++; }
+  CITY.parked=n;
   return n;
 }
 function pCentral(x,z,g,L){ for(const b of L.plots) pBlock(g,b,{gh:4.6,floors:4,fh:3.6,style:"band",signs:[{t:"CENTRAL",c:"#b3272d",w:16,up:true},{t:"SUPERMARKET",c:"#2b2f36",w:12}]}); }
-function pSora(x,z,g,L){ for(const b of L.plots) pBlock(g,b,{gh:5,floors:3,fh:4,style:"band",signs:[{t:"SUPERMARKET",c:"#1f6b45",w:14},{t:"McDonald's",c:"#b3272d",w:10},{t:"PARCARE  P",c:"#245a9c",w:9}]}); pParking(g,x,z,36); }
+function pSora(x,z,g,L){ for(const b of L.plots) pBlock(g,b,{gh:5,floors:3,fh:4,style:"band",signs:[{t:"SUPERMARKET",c:"#1f6b45",w:14},{t:"McDonald's",c:"#b3272d",w:10},{t:"PARCARE  P",c:"#245a9c",w:9}]}); pParking(g,x,z,48,L.plots); }
 function pBT(x,z,g,L){ for(const b of L.plots) pBlock(g,b,{gh:4.5,floors:6,fh:3.5,style:"curtain",fins:true,signs:[{t:"Banca Transilvania",c:"#14315c",w:14}]}); }
 
 /* ----- Turnul Pompierilor: the old stone tower with its new glass pyramid, 35 m ----- */
