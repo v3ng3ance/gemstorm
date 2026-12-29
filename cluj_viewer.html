@@ -14556,7 +14556,7 @@ cjElevate=function(){
           if(Math.hypot(o.T.x[j]-T.x[i],o.T.z[j]-T.z[i])<2.5 && Math.abs(Math.cos(o.T.hd[j]-T.hd[i]))<.8) hits.push([o,j]); } } }
     return hits; };
   const deck=new Set(), low=[];
-  for(const r of OW.roads){ if(!r.bridge||wet(r)) continue; const h=crossing(r); if(h.length){ deck.add(r); low.push(...h); } }
+  for(const r of OW.roads){ if(!r.bridge||(wet(r)&&!(CITY.forced&&CITY.forced(r)))) continue; const h=crossing(r); if(h.length){ deck.add(r); low.push(...h); } }
   const adj=OW.J.map(()=>[]);
   for(const r of OW.roads){ adj[r.ja].push([r.jb,r.T.len,r]); adj[r.jb].push([r.ja,r.T.len,r]); }
   // network distance from the decks (dUp) and from the spots that must stay on the ground (dLo)
@@ -14770,7 +14770,8 @@ function lkStyle(b){
     plinth:pick([[.34,.31,.28],[.46,.42,.36],[.26,.26,.27],[.42,.24,.18],[.55,.52,.46]],60), awning:pick([[.55,.5,.44],[.45,.14,.12],[.15,.3,.22],[.16,.2,.34],[.7,.55,.3]],61)};
   const pitched=()=>{ K.roof=r<.72?"tile":r<.86?"slate":"metal"; K.rtint=K.roof==="tile"?pick([[1,1,1],[.82,.7,.66],[1.08,.95,.85],[.7,.55,.52],[.95,.8,.7],[.6,.42,.34],[1.15,1.1,.9],[.72,.62,.6],[.55,.62,.5]],4):K.roof==="metal"?pick([[.6,.25,.2],[.35,.4,.45],[.75,.75,.75],[.3,.45,.35]],4):[1,1,1]; };
   if(b.kind===4||(b.kind===6&&A>60)){ K.wall="industrial"; K.tint=pick([[1,1,1],[.75,.8,.9],[.95,.9,.78],[.7,.7,.72],[.9,.62,.45]],2); if(b.kind===4&&A<900&&r<.4){ K.shape="gable"; K.roof="metal"; K.rtint=[.7,.7,.72]; } }
-  else if(dC<1250 && b.ht<24 && b.kind!==2){ K.wall=pick(["baroque","baroque","secession","oldplain","oldplain"],3); K.shape=r<.55?"gable":"hip"; pitched(); K.cornice=true; K.shops=lkH(b,6)<.6; }
+  else if(dC<1500 && b.ht<24 && b.kind!==2){ if(!b.h0) b.ht=Math.min(17,Math.max(7,b.ht));     // the old centre: two to five storeys under a pitched roof
+    K.wall=pick(["baroque","baroque","secession","oldplain","oldplain"],3); K.shape=r<.55?"gable":"hip"; pitched(); K.cornice=true; K.shops=lkH(b,6)<.6; }
   else if(b.kind===1 || (A<230 && b.ht<9.5)){ K.wall=pick(["house","house","house","brickface","rustic","oldplain","timber"],62); K.shape=lkH(b,5)<.62?"gable":"hip"; pitched(); if(lkH(b,7)<.14){ K.shape="flat"; K.roof="flat"; K.rtint=[1,1,1]; K.wall="newres"; K.tint=[1,1,1]; } }
   else if(b.ht>13 || b.kind===2){
     const newer=lkH(b,8)<(dC>2300?.34:.14);
@@ -14878,10 +14879,19 @@ function lkBuild(b,out){
   const cap=(ring,y,k,col)=>{ for(const t of tri(ring)){ const p=t.map(q=>[ring.xs[q],y,ring.zs[q]]); quad(k,p[0],p[1],p[2],p[2],[p[0][0]/4,p[0][2]/4,p[1][0]/4,p[1][2]/4,p[2][0]/4,p[2][2]/4,p[2][0]/4,p[2][2]/4],col); } };
   if(!flat){
     let P=0; for(let i=0;i<b.n;i++){ const j=(i+1)%b.n; P+=Math.hypot(b.xs[j]-b.xs[i],b.zs[j]-b.zs[i]); }
-    const I=cjInset(b,Math.min(5,Math.max(1.2,2*A/(P||1)*.42)));
+    const d0=Math.min(5,Math.max(1.2,2*A/(P||1)*.42)); let I=null; for(const f of [1,.65,.4]){ I=cjInset(b,d0*f); if(I) break; }
     if(I){ let d=0; for(let i=0;i<b.n;i++) d=Math.max(d,Math.hypot(I.xs[i]-b.xs[i],I.zs[i]-b.zs[i])); const yr=H+Math.min(5.5,d*.8);
       for(let i=0;i<b.n;i++){ const j=(i+1)%b.n; slope([b.xs[i],H,b.zs[i]],[b.xs[j],H,b.zs[j]],[I.xs[j],yr,I.zs[j]],[I.xs[i],yr,I.zs[i]]); }
       cap(I,yr,rk,RT); return; }
+    // too tangled a plan for one roof: a tiled slope along every wall that is long enough
+    cap(b,H,rk,RT); const w=Math.min(3.2,d0), yr=H+w*.75;
+    for(let i=0;i<b.n;i++){ const j=(i+1)%b.n, ax=b.xs[i], az=b.zs[i], bx=b.xs[j], bz=b.zs[j], L=Math.hypot(bx-ax,bz-az); if(L<3) continue;
+      const ux=(bx-ax)/L, uz=(bz-az)/L, s=Math.min(w,L*.35); let nx=-uz, nz=ux; if(!cjInPoly(b,(ax+bx)/2+nx*.4,(az+bz)/2+nz*.4)){ nx=-nx; nz=-nz; }
+      const mid=[(ax+bx)/2+nx*w,(az+bz)/2+nz*w]; if(!cjInPoly(b,mid[0],mid[1])) continue;
+      const c=[ax+ux*s+nx*w,yr,az+uz*s+nz*w], e=[bx-ux*s+nx*w,yr,bz-uz*s+nz*w];
+      slope([ax,H+.02,az],[bx,H+.02,bz],e,c);
+      quad(rk,c,e,[e[0]+nx*.1,H,e[2]+nz*.1],[c[0]+nx*.1,H,c[2]+nz*.1],UV0,[RT[0]*.8,RT[1]*.8,RT[2]*.8]); }
+    return;
   }
   cap(b,H,"r_flat",K.roof==="flat"?[[1,1,1],[.72,.72,.74],[1.12,1.08,1],[.9,.8,.74]][(b.i*5)%4]:[1,1,1]);
   if(A>90){ const ux=rect?rect.ux:1, uz=rect?rect.uz:0, n=Math.min(9,1+Math.floor(A/130));
@@ -15279,14 +15289,14 @@ function pUnirii(cx,cz,g){
 }
 /* ----- Piața Mihai Viteazu: the voivode on horseback and the pool in front of him ----- */
 function pMihai(cx,cz,g){
-  pStatue(g,cx,cz,Math.PI,{w:3.6,l:5.8,h:5,axe:true,lift:true});
+  pStatue(g,cx,cz,-Math.PI/2,{w:3.6,l:5.8,h:5,axe:true,lift:true});
   const stone=pMat(0xc7c0b2), water=pMat(0x4f93b0,{metalness:.3,roughness:.12});
-  const z=cz-17, y=CITY.terr(cx,z);
-  pBox(g,24,.35,12,water,cx,y+.25,z);
-  for(const [w,l,dx,dz] of [[25.2,.8,0,-6.3],[25.2,.8,0,6.3],[.8,12,-12.2,0],[.8,12,12.2,0]]) pBox(g,w,.7,l,stone,cx+dx,y+.35,z+dz);
-  for(const dx of [-7,0,7]){ const m=new THREE.Mesh(new THREE.ConeGeometry(.35,dx?2:3,10),pMat(0xe8f4ff,{transparent:true,opacity:.6})); m.position.set(cx+dx,y+(dx?1.4:1.9),-z); g.add(m); }
+  const px=cx+17, y=CITY.terr(px,cz);
+  pBox(g,12,.35,22,water,px,y+.25,cz);
+  for(const [w,l,dx,dz] of [[.8,23.2,-6.3,0],[.8,23.2,6.3,0],[12,.8,0,-11.2],[12,.8,0,11.2]]) pBox(g,w,.7,l,stone,px+dx,y+.35,cz+dz);
+  for(const dz of [-7,0,7]){ const m=new THREE.Mesh(new THREE.ConeGeometry(.35,dz?2:3,10),pMat(0xe8f4ff,{transparent:true,opacity:.6})); m.position.set(px,y+(dz?1.4:1.9),-(cz+dz)); g.add(m); }
   const grass=pMat(0x5f8a3a,{side:THREE.FrontSide});
-  for(const s of [-1,1]){ pPaint(g,cx+s*24-12,cz-18,cx+s*24+12,cz+8,pEll(cx+s*24,cz-6,11,8),grass,.07); for(let i=0;i<5;i++){ const x=cx+s*(18+i*4), zz=cz+(i%2?3:-9); if(!cjOnAnyRoad(x,zz,2)&&!pInBuilding(x,zz)) pTree(g,i%2?"linden":"maple",x,zz,.85,i%4); } }
+  for(const s of [-1,1]){ pPaint(g,cx-32,cz+s*12-9,cx-8,cz+s*12+9,pEll(cx-20,cz+s*12,11,7),grass,.07); for(let i=0;i<5;i++){ const x=cx-28+i*5, z=cz+s*(11+(i%2)*4); if(!cjOnAnyRoad(x,z,2)&&!pInBuilding(x,z)) pTree(g,i%2?"linden":"maple",x,z,.85,i%4); } }
 }
 
 /* ----- modern buildings on their real plots ----- */
@@ -15325,7 +15335,7 @@ function pParking(g,cx,cz,want,own){
   const line=pMat(0xe8e8e2), asphalt=pMat(0x44474b), cols=[0xb8bcc2,0x2c3138,0x8c2b25,0x27507d,0xe6e6e2,0x55595f], glass=pMat(0x26323c,{metalness:.5,roughness:.2});
   let n=0; const free=(x,z)=>{ for(const dx of [-1.6,0,1.6]) for(const dz of [-3,0,3]) if(cjOnAnyRoad(x+dx,z+dz,1)||pInBuilding(x+dx,z+dz)||own.some(b=>cjInPoly(b,x+dx,z+dz))) return false; return true; };      // its own plot is no longer in the grid
   // every free spot round the building, the nearest first, in rows with a lane between each two
-  const spots=[]; for(let i=-32;i<=32;i++) for(let k=-12;k<=12;k++){ const x=cx+i*2.9, z=cz+k*6.2+(k>>1)*3.5; if(free(x,z)) spots.push([Math.hypot(x-cx,z-cz),x,z]); }
+  const spots=[]; for(let i=-45;i<=45;i++) for(let k=-18;k<=18;k++){ const x=cx+i*2.9, z=cz+k*6.2+(k>>1)*3.5; if(free(x,z)) spots.push([Math.hypot(x-cx,z-cz),x,z]); }
   spots.sort((p,q)=>p[0]-q[0]);
   for(const [d,x,z] of spots.slice(0,want)){ const y=CITY.terr(x,z);
     pBox(g,2.9,.1,6,asphalt,x,y+.08,z); pBox(g,.12,.14,6,line,x-1.45,y+.09,z); pBox(g,.12,.14,6,line,x+1.45,y+.09,z);
@@ -15349,6 +15359,67 @@ function pFireTower(x,z,g){
   pBox(g,7.4,3.2,7.4,glass,x,y+29.4,z,a);
   const p=new THREE.Mesh(new THREE.ConeGeometry(6,4.6,4),glass); p.position.set(x,y+33.3,-z); p.rotation.y=a+Math.PI/4; p.castShadow=true; g.add(p);
 }
+/* ----- the railway station of 1870: long wings, end pavilions and the great arched entrance ----- */
+function pArchTex(){ return canvasTex(128,128,(c,w,h)=>{ c.fillStyle="#e6c98f"; c.fillRect(0,0,w,h); c.fillStyle="#f4ead2"; c.fillRect(0,0,w,9); c.fillRect(0,h-6,w,6); c.fillRect(0,0,8,h); 
+  const win=(x,y,ww,hh)=>{ c.beginPath(); c.moveTo(x,y+hh); c.lineTo(x,y+ww/2); c.arc(x+ww/2,y+ww/2,ww/2,Math.PI,0); c.lineTo(x+ww,y+hh); c.closePath(); c.fill(); };
+  c.fillStyle="#f7efdc"; win(32,24,64,90); c.fillStyle="#34404c"; win(40,32,48,78); c.fillStyle="#f7efdc"; c.fillRect(62,34,4,78); c.fillRect(40,70,48,4); }); }
+function pHipRoof(g,x,y,z,ang,l,w,rh,mat){ const c=Math.cos(ang), s=Math.sin(ang), P=(u,v,h)=>[x+c*u-s*v, y+h, -(z+s*u+c*v)], a=l/2, b=w/2, r=Math.max(0,a-b), Q=[];
+  const q=(...v)=>{ for(const p of v) Q.push(...p); };
+  q(P(-a,-b,0),P(a,-b,0),P(r,0,rh), P(-a,-b,0),P(r,0,rh),P(-r,0,rh), P(a,b,0),P(-a,b,0),P(-r,0,rh), P(a,b,0),P(-r,0,rh),P(r,0,rh), P(a,-b,0),P(a,b,0),P(r,0,rh), P(-a,b,0),P(-a,-b,0),P(-r,0,rh)); pMesh(g,Q,null,mat); }
+function pStation(x0,z0,g,L){
+  const b=L.plots[0]; if(!b) return; const R=lkRect(b); let ux=R.ux, uz=R.uz; if(ux<0){ ux=-ux; uz=-uz; }
+  let ulo=1e9,uhi=-1e9,vlo=1e9,vhi=-1e9; for(let i=0;i<b.n;i++){ const u=b.xs[i]*ux+b.zs[i]*uz, v=-b.xs[i]*uz+b.zs[i]*ux; ulo=Math.min(ulo,u); uhi=Math.max(uhi,u); vlo=Math.min(vlo,v); vhi=Math.max(vhi,v); }
+  const len=uhi-ulo, dep=Math.min(17,vhi-vlo), um=(ulo+uhi)/2, vm=(vlo+vhi)/2, ang=Math.atan2(uz,ux), y=b.gy||0;
+  const at=(u,v)=>[(um+u)*ux-(vm+v)*uz, (um+u)*uz+(vm+v)*ux];
+  const tex=pArchTex(); tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  const roof=pMat(0x8a3f30), trim=pMat(0xf4ead2), glass=pMat(0x3b5266,{metalness:.5,roughness:.15});
+  const body=(u,v,l,w,h,rh)=>{ const C=[[-l/2,-w/2],[l/2,-w/2],[l/2,w/2],[-l/2,w/2]].map(([a,c])=>at(u+a,v+c));
+    for(let i=0;i<4;i++){ const a=C[i], c=C[(i+1)%4], n=Math.max(1,Math.round(Math.hypot(c[0]-a[0],c[1]-a[1])/3.6)), rows=Math.max(1,Math.round(h/4.2)); pMesh(g,[a[0],y-1,-a[1], c[0],y-1,-c[1], c[0],y+h,-c[1], a[0],y-1,-a[1], c[0],y+h,-c[1], a[0],y+h,-a[1]],[0,0,n,0,n,rows,0,0,n,rows,0,rows],pMat(0xffffff,{map:tex})); }
+    const m=at(u,v); pBox(g,l+.8,.5,w+.8,trim,m[0],y+h,m[1],ang); pHipRoof(g,m[0],y+h+.2,m[1],ang,l+.9,w+.9,rh,roof); };
+  body(0,0,len,dep,11,4);
+  for(const s of [-1,1]) body(s*(len/2-9),0,18,dep+5,13.5,5);
+  body(0,0,30,dep+7,16,5);
+  // the entrance on the town side: a tall arch of glass, a clock over it
+  const front=at(0,-(dep+7)/2).concat(), other=at(0,(dep+7)/2), south=front[1]<other[1]?-1:1, face=south*((dep+7)/2+.15);
+  const sh=new THREE.Shape(); sh.moveTo(-6,0); sh.lineTo(-6,8); sh.absarc(0,8,6,Math.PI,0,true); sh.lineTo(6,0);
+  const p=at(0,face), arch=new THREE.Mesh(new THREE.ShapeGeometry(sh,24),glass); arch.position.set(p[0],y,-p[1]); arch.rotation.y=ang+(south<0?0:Math.PI); g.add(arch);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(6.2,.35,8,32,Math.PI),trim); ring.position.set(p[0],y+8,-p[1]); ring.rotation.y=ang; g.add(ring);
+  for(const du of [-6.2,-2,2,6.2]){ const q=at(du,face+south*.1); pBox(g,.3,Math.abs(du)>5?8:13.4,.3,trim,q[0],y+(Math.abs(du)>5?4:6.7),q[1],ang); }
+  const k=at(0,face+south*.2), clock=new THREE.Mesh(new THREE.CircleGeometry(.9,24),pMat(0xffffff)); clock.position.set(k[0],y+15,-k[1]); clock.rotation.y=ang+(south<0?0:Math.PI); g.add(clock);
+  const t=at(0,face+south*1.2); pSign(g,"CLUJ-NAPOCA","#3a2f28",11,1.6,t[0],y+4.4,t[1],ang+(south<0?0:Math.PI));
+}
+/* ----- Dedeman: the big hall with its car park in front ----- */
+function pDedeman(x,z,g,L){
+  for(const b of L.plots){ pBlock(g,b,{gh:4.5,floors:1,fh:5,style:"band",fin:0xe8731e,signs:[{t:"DEDEMAN",c:"#e0660f",w:30},{t:"DEDEMAN",c:"#e0660f",w:24}]});
+    const e=pEdges(b).filter(q=>q.nz<-.7).sort((p,q)=>q.L-p.L)[0];      // the front looks south, to the street
+    if(e) pParking(g,e.mx+e.nx*24,e.mz+e.nz*24,160,L.plots); }
+}
+/* ----- Opera Maghiară: the dome over the house on Emil Isac ----- */
+function pOpera(x,z,g){
+  let b=null,bd=40; for(const q of OW.cb){ const d=Math.hypot(q.cx-x,q.cz-z); if(!q.hidden&&d<bd){ b=q; bd=d; } } if(!b) return;
+  const cx=cjInPoly(b,b.cx,b.cz)?b.cx:x, cz=cjInPoly(b,b.cx,b.cz)?b.cz:z, y=(b.gy||0)+(b.h||13);      // the roof is built later, so the height is taken from the map entry
+  const wall=pMat(0xeedfbd), trim=pMat(0xf7f0de), copper=pMat(0x5f8f7e,{metalness:.45,roughness:.45}), dark=pMat(0x2e3238), gold=pMat(0xd8b04a,{metalness:.8,roughness:.3});
+  const part=(geo,mat,h)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(cx,y+h,-cz); m.castShadow=true; g.add(m); };
+  part(new THREE.CylinderGeometry(9,9.4,5,24),wall,2.5); part(new THREE.CylinderGeometry(9.6,9.6,.6,24),trim,5.2);
+  for(let k=0;k<12;k++){ const a=k/12*Math.PI*2; pBox(g,1.4,2.6,.3,dark,cx+Math.sin(a)*9.25,y+2.6,cz+Math.cos(a)*9.25,Math.atan2(Math.sin(a),-Math.cos(a))); }
+  part(new THREE.SphereGeometry(9,32,16,0,6.283,0,1.5708),copper,5.4); part(new THREE.CylinderGeometry(1.6,1.9,2.6,12),trim,15.5); part(new THREE.SphereGeometry(1.7,16,8,0,6.283,0,1.5708),copper,16.8); part(new THREE.CylinderGeometry(.1,.1,2.4,6),gold,19.6);
+}
+/* ----- Podul Elisabeta: the arched footbridge from Splaiul Independenței to Dragalina ----- */
+function pFootbridge(x,z,g){
+  const near=(name)=>{ let best=null,bd=1e9; for(const r of OW.roads){ if(r.name!==name) continue; const T=r.T; for(let i=0;i<T.n;i++){ const d=Math.hypot(T.x[i]-x,T.z[i]-z); if(d<bd){ bd=d; best={x:T.x[i],z:T.z[i],hw:r.hw}; } } } return best; };
+  const A=near("Strada General Dragalina"), B=near("Splaiul Independenței"); if(!A||!B) return;
+  let dx=B.x-A.x, dz=B.z-A.z; const D=Math.hypot(dx,dz); dx/=D; dz/=D;
+  const a=[A.x-dx*(A.hw+3),A.z-dz*(A.hw+3)], b=[B.x+dx*(B.hw+3),B.z+dz*(B.hw+3)], L=Math.hypot(b[0]-a[0],b[1]-a[1]), ya=CITY.terr(a[0],a[1]), yb=CITY.terr(b[0],b[1]);
+  const deck=pMat(0x8d8a84), rail=pMat(0x2f5d57,{metalness:.5,roughness:.45}), ry=Math.atan2(dz,dx), N=36, nx=-dz, nz=dx;
+  const at=t=>[a[0]+(b[0]-a[0])*t, ya+(yb-ya)*t+5.6*Math.min(1,Math.sin(Math.PI*t)*2.2), a[1]+(b[1]-a[1])*t];
+  const rod=(p,q,r)=>{ const P=new THREE.Vector3(p[0],p[1],-p[2]), Q=new THREE.Vector3(q[0],q[1],-q[2]), d=Q.clone().sub(P), m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),6),rail); m.position.copy(P).addScaledVector(d,.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); m.castShadow=true; g.add(m); };
+  for(let i=0;i<N;i++){ const p=at(i/N), q=at((i+1)/N), P=[]; const c=(o,s,h)=>[o[0]+nx*s, o[1]+(h||0), -(o[2]+nz*s)];
+    for(const v of [c(p,-1.8),c(q,-1.8),c(q,1.8), c(p,-1.8),c(q,1.8),c(p,1.8)]) P.push(...v); pMesh(g,P,null,deck);
+    for(const s of [-1.8,1.8]){ rod([p[0]+nx*s,p[1]+1.1,p[2]+nz*s],[q[0]+nx*s,q[1]+1.1,q[2]+nz*s],.07); rod([p[0]+nx*s,p[1],p[2]+nz*s],[p[0]+nx*s,p[1]+1.1,p[2]+nz*s],.05); rod([p[0]+nx*s,p[1],p[2]+nz*s],[q[0]+nx*s,q[1],q[2]+nz*s],.16); } }
+  // the two arches over the water, with their hangers
+  const arch=t=>{ const p=at(.14+.72*t); return [p[0],p[1]+Math.sin(Math.PI*t)*7,p[2]]; };
+  for(const s of [-2,2]){ const S=p=>[p[0]+nx*s,p[1],p[2]+nz*s]; for(let i=0;i<24;i++){ rod(S(arch(i/24)),S(arch((i+1)/24)),.28); if(i%2===0&&i) rod(S(at(.14+.72*i/24)),S(arch(i/24)),.06); } }
+}
 /* ----- the church on Regele Ferdinand gets its tower, at the end of the nave nearest the street ----- */
 function pChurchTower(x,z,g){
   let b=null, bd=40; for(const q of OW.cb){ const d=Math.hypot(q.cx-x,q.cz-z); if(!q.hidden&&d<bd&&q.kind===5){ b=q; bd=d; } } if(!b) return;
@@ -15371,16 +15442,23 @@ function pChurchTower(x,z,g){
   add("Turnul Pompierilor",46.773494,23.590827,7,100,35,pFireTower);
   add("Centru comercial cu supermarket",46.774424,23.593427,30,3000,17,pSora);
   add("Banca Transilvania",46.773192,23.587765,18,500,26,pBT);
-  add("Biserică cu turlă",46.771368,23.590123,0,1e9,44,pChurchTower); }
+  add("Biserică cu turlă",46.771368,23.590123,0,1e9,44,pChurchTower);
+  add("Gara Cluj-Napoca",46.784305,23.586409,30,1500,21,pStation);
+  add("Dedeman",46.785804,23.584179,40,8000,10,pDedeman);
+  add("Opera Maghiară",46.772587,23.584268,0,1e9,32,pOpera);
+  add("Pasarela pietonală (Podul Elisabeta)",46.772502,23.582146,0,1e9,13,pFootbridge); }
 /* clear the plots, remembering them so a new building can stand on the old outline */
 const _cityClear=CITY.clear;
 CITY.clear=function(){ _cityClear(); for(const L of CITY.landmarks) L.plots=OW.cb.filter(b=>b.landmark===L); };
 CITY.addLandmarks=function(S){ for(const L of CITY.landmarks){ const g=new THREE.Group(); g.name=L.name; try{ L.build(L.x,L.z,g,L); }catch(e){ console.error(L.name,e); } S.add(g); L.grp=g; } };
 
 /* ----- heights told to us by someone who knows the place ----- */
-const CITY_FIX=[{lat:46.771472,lon:23.576177,h:26}];       // Strada Octavian Goga: eight storeys
+const CITY_FIX=[{lat:46.771472,lon:23.576177,h:26},        // Strada Octavian Goga: eight storeys
+  {lat:46.772587,lon:23.584268,h:13}];                          // Opera Maghiară, under its dome
+/* bridges known to pass over a street, though they also cross water */
+CITY.forced=r=>r.name==="Podul Locomotivei";
 const _fixIndex=CITY.index;
-CITY.index=function(){ for(const f of CITY_FIX){ const [x,z]=PXZ(f.lat,f.lon); let b=null,bd=25; for(const q of OW.cb){ const d=Math.hypot(q.cx-x,q.cz-z); if(d<bd){ b=q; bd=d; } } if(b){ b.h=f.h; b.styled=false; b.lk=null; } } _fixIndex(); };
+CITY.index=function(){ for(const q of OW.cb) q.h0=q.h; for(const f of CITY_FIX){ const [x,z]=PXZ(f.lat,f.lon); let b=null,bd=25; for(const q of OW.cb){ const d=Math.hypot(q.cx-x,q.cz-z); if(d<bd){ b=q; bd=d; } } if(b){ b.h=f.h; b.h0=f.h; b.styled=false; b.lk=null; } } _fixIndex(); };
 
 /* ---------- CLUJ VIEWER ("god mode"): the city alone, a free camera, and a way to say "this one is wrong".
    No cars, no physics. Appended after the game, it takes over the two per-frame calls of the open world ---------- */
@@ -15575,7 +15653,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 6"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 7"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
