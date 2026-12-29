@@ -7123,7 +7123,7 @@ function cjTower(b,G_,roof,tint,F){
   let best=-1e9, ex=0, ez=0; for(let i=0;i<b.n;i++){ const p=(b.xs[i]-b.cx)*ux+(b.zs[i]-b.cz)*uz; if(p>best){ best=p; } }
   const A=Math.abs(cjArea(b)), sz=b.tsc?2.8:b.cath?Math.max(4,Math.min(8.5,Math.sqrt(A)*.26)):Math.max(3.2,Math.min(5,Math.sqrt(A)*.17)), back=best-sz*.6;
   ex=b.cx+ux*back; ez=b.cz+uz*back; if(!cjInPoly(b,ex,ez)){ ex=b.cx; ez=b.cz; }
-  const h=b.tsc?b.ht+1.2:b.cath?Math.min(62,b.ht*2.3+8):b.ht+2.5, y0=b.ht*.6, vx=-uz, vz=ux, c=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([a,q])=>[ex+(ux*a+vx*q)*sz/2, ez+(uz*a+vz*q)*sz/2]);
+  const h=b.tsc?b.ht+1.2:b.cath?Math.min(62,b.ht*2.3+8):b.ht+2.5+(b.tx||0), y0=b.ht*.6, vx=-uz, vz=ux, c=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([a,q])=>[ex+(ux*a+vx*q)*sz/2, ez+(uz*a+vz*q)*sz/2]);
   if(cjArea({n:4,xs:c.map(p=>p[0]),zs:c.map(p=>p[1])})<0) c.reverse();
   const fl=Math.max(1,Math.round((h-y0)/F.fh));
   for(let i=0;i<4;i++){ const a=c[i], d=c[(i+1)%4], n=G_.n; G_.pos.push(a[0],y0,-a[1], d[0],y0,-d[1], d[0],h,-d[1], a[0],h,-a[1]); G_.uv.push(0,0,.25,0,.25,fl/8,0,fl/8);
@@ -15679,7 +15679,8 @@ function pNewPark(x,z,g){
 /* ----- a church whose tower was said to be three times too big ----- */
 const _tscIndex=CITY.index;
 CITY.index=function(){ _tscIndex(); const b=cityNearest(...PXZ(46.766170,23.580529),8); if(b) b.tsc=true;
-  const c=cityNearest(...PXZ(46.769330,23.592600),12); if(c) c.cath=true; };      // Catedrala Greco-Catolică keeps its height
+  const c=cityNearest(...PXZ(46.769330,23.592600),12); if(c) c.cath=true;
+  const d=cityNearest(...PXZ(46.765317,23.588953),8); if(d) d.tx=4; };      // Catedrala Greco-Catolică keeps its height
 
 /* ----- the two great old palaces: rusticated ground floor, tall arched windows, cornices, tiled roofs ----- */
 function pPalaceTex(wall,trim,ground){
@@ -16523,7 +16524,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 15"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 16"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
