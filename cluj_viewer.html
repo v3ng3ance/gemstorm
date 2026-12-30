@@ -7123,7 +7123,7 @@ function cjTower(b,G_,roof,tint,F){
   let best=-1e9, ex=0, ez=0; for(let i=0;i<b.n;i++){ const p=(b.xs[i]-b.cx)*ux+(b.zs[i]-b.cz)*uz; if(p>best){ best=p; } }
   const A=Math.abs(cjArea(b)), sz=b.tsc?2.8:b.cath?Math.max(4,Math.min(8.5,Math.sqrt(A)*.26)):Math.max(3.2,Math.min(5,Math.sqrt(A)*.17)), back=best-sz*.6;
   ex=b.cx+ux*back; ez=b.cz+uz*back; if(!cjInPoly(b,ex,ez)){ ex=b.cx; ez=b.cz; }
-  let rise=0; for(const t of cityRoof(b,b.kind===5?(b.cath?11:5):7,b.kind===5?1.1:.85)) for(const q of t.p) rise=Math.max(rise,q[1]);
+  let rise=0; for(const t of (typeof cityRoof==="function"?cityRoof(b,b.kind===5?(b.cath?11:5):7,b.kind===5?1.1:.85):[])) for(const q of t.p) rise=Math.max(rise,q[1]);
   const h=b.ht+rise+(b.tsc?.8:b.cath?9:2.4)+(b.tx||0), y0=b.ht*.6, vx=-uz, vz=ux, c=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([a,q])=>[ex+(ux*a+vx*q)*sz/2, ez+(uz*a+vz*q)*sz/2]);
   if(cjArea({n:4,xs:c.map(p=>p[0]),zs:c.map(p=>p[1])})<0) c.reverse();
   const fl=Math.max(1,Math.round((h-y0)/F.fh));
