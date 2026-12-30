@@ -15096,10 +15096,10 @@ function lkClearRoads(){
     for(let v=0;v<b.n;v++){ let x=b.xs[v], z=b.zs[v]; const gx=Math.floor(x/24), gz=Math.floor(z/24);
       for(let a=-1;a<=1;a++) for(let c=-1;c<=1;c++){ const l=OW.hash.get((gx+a+1000)*4096+(gz+c+1000)); if(!l) continue;
         for(let k=0;k<l.length;k+=2){ const r=OW.roads[l[k]], i=l[k+1], T=r.T; if(T.y[i]>1.5) continue;
-          const dx=x-T.x[i], dz=z-T.z[i], h=T.hd[i], nx=Math.cos(h), nz=-Math.sin(h), lat=dx*nx+dz*nz, al=Math.abs(dx*Math.sin(h)+dz*Math.cos(h)), min=r.hw+.45;
+          const dx=x-T.x[i], dz=z-T.z[i], h=T.hd[i], nx=Math.cos(h), nz=-Math.sin(h), lat=dx*nx+dz*nz, al=Math.abs(dx*Math.sin(h)+dz*Math.cos(h)), min=r.hw+(r.sw?2.3:.8);
           if(al>STEP*.75||Math.abs(lat)>=min) continue;
           const side=((b.cx-T.x[i])*nx+(b.cz-T.z[i])*nz)>=0?1:-1, push=side*min-lat;
-          if(Math.abs(push)>4.5) continue;
+          if(Math.abs(push)>5.5) continue;
           x+=nx*push; z+=nz*push; hit=true; } }
       b.xs[v]=x; b.zs[v]=z; }
     if(hit){ moved++; let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for(let v=0;v<b.n;v++){ x0=Math.min(x0,b.xs[v]); x1=Math.max(x1,b.xs[v]); z0=Math.min(z0,b.zs[v]); z1=Math.max(z1,b.zs[v]); } b.x0=x0; b.x1=x1; b.z0=z0; b.z1=z1; }
@@ -15112,7 +15112,7 @@ cjRibbons=function(runs,jn,mruns){
   if(mruns){ const cut=[];
     for(const [mi,i0,i1] of mruns){ const T=OW.minor[mi].T; let a=-1;
       for(let i=i0;i<=i1+1;i++){ let ok=i<=i1;
-        if(ok){ const x=T.x[i], z=T.z[i]; for(const q of OW.cgrid.get(Math.floor(x/40)*100000+Math.floor(z/40))||[]) if(!q.hidden&&cjInPoly(q,x,z)){ ok=false; break; } }
+        if(ok){ const x=T.x[i], z=T.z[i]; for(const q of OW.cgrid.get(Math.floor(x/40)*100000+Math.floor(z/40))||[]) if(!q.hidden&&(cjInPoly(q,x,z)||cjNearEdge(q,x,z).d<OW.minor[mi].hw*.8)){ ok=false; break; } }
         if(ok&&a<0) a=i;
         if(!ok&&a>=0){ if(i-1>a) cut.push([mi,a,i-1]); a=-1; } } }
     mruns=cut; }
@@ -15780,6 +15780,32 @@ function pOrthodox(x,z,g,L){
   const ux=R?R.ux:1, uz=R?R.uz:0, du=r*1.25, dv=r*.95;
   for(const [a,c] of [[1,1],[1,-1],[-1,1],[-1,-1]]){ const px=b.cx+ux*du*a-uz*dv*c, pz=b.cz+uz*du*a+ux*dv*c; if(cjInPoly(b,px,pz)) dome(px,pz,r*.33,P.top+1,4.5); }
 }
+
+/* ----- houses drawn one inside another: the smaller one goes ----- */
+const _ovClear=CITY.clear;
+CITY.clear=function(){ _ovClear(); const gone=new Set();
+  const all=OW.cb.filter(b=>!b.hidden&&!b.landmark&&!b.tower&&!b.towers).sort((p,q)=>Math.abs(cjArea(p))-Math.abs(cjArea(q)));
+  for(const b of all){ const A=Math.abs(cjArea(b)), near=new Set();
+    for(let gx=Math.floor(b.x0/40);gx<=Math.floor(b.x1/40);gx++) for(let gz=Math.floor(b.z0/40);gz<=Math.floor(b.z1/40);gz++) for(const q of OW.cgrid.get(gx*100000+gz)||[])
+      if(q!==b&&!q.hidden&&!gone.has(q)&&q.x0<b.x1&&q.x1>b.x0&&q.z0<b.z1&&q.z1>b.z0&&Math.abs(cjArea(q))>=A) near.add(q);
+    if(!near.size) continue;
+    let t=0,h=0; const s=Math.max(.7,Math.sqrt(A)/8);
+    for(let x=b.x0+s/2;x<b.x1;x+=s) for(let z=b.z0+s/2;z<b.z1;z+=s){ if(!cjInPoly(b,x,z)) continue; t++; for(const q of near) if(cjInPoly(q,x,z)){ h++; break; } }
+    if(t&&h/t>.45){ b.hidden=1; gone.add(b); } }
+  for(const t of OW.tiles.values()) t.blds=t.blds.filter(b=>!b.hidden);
+};
+
+/* ----- no trees or bushes on a street or a lane ----- */
+const _decor=CITYDECOR;
+CITYDECOR=function(o){ const ok=_decor(o); if(ok&&o.kind!=="lamp"&&(cjOnAnyRoad(o.x,o.z,2.2)||cjOnMinor(o.x,o.z,1.4))) return false; return ok; };
+
+/* ----- a brook one square wide, running slantwise, touched only at the corners: join it up ----- */
+const _paint=cityPaint;
+cityPaint=function(){ const M=CJ.meta, W=M.GW, H=M.GH, L=CJ.LU, add=[];
+  for(let r=0;r<H-1;r++) for(let c=0;c<W-1;c++){ const k=r*W+c, a=L[k]===6, b=L[k+1]===6, d=L[k+W]===6, e=L[k+W+1]===6;
+    if(a&&e&&!b&&!d) add.push(k+1,k+W); else if(b&&d&&!a&&!e) add.push(k,k+W+1); }
+  for(const k of add) L[k]=6;
+  return _paint(); };
 
 /* ---------- CLUJ VIEWER ("god mode"): the city alone, a free camera, and a way to say "this one is wrong".
    No cars, no physics. Appended after the game, it takes over the two per-frame calls of the open world ---------- */
@@ -16526,7 +16552,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 17"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 18"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
