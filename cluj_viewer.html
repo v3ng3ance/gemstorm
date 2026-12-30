@@ -2728,7 +2728,7 @@ function initRenderer(){
 /* graphics quality: Auto (the game steps down by itself when frames run slow), or fixed Low / Medium / High */
 let GFX="auto"; try{ GFX=localStorage.getItem("apex_gfx")||"auto"; }catch(e){}
 function gfxPixelRatio(){ const d=window.devicePixelRatio||1;
-  return GFX==="low"?Math.min(d,.8):GFX==="med"?Math.min(d,1.1):GFX==="high"?Math.min(d,2):Math.min(d,COARSE?1.35:1.75); }
+  return GFX==="low"?Math.min(d,.8):GFX==="med"?Math.min(d,1.1):GFX==="high"?Math.min(d,2):Math.min(d,1.35); }
 function gfxShadow(){ return GFX==="low"?1024:GFX==="med"?2048:GFX==="high"?4096:(COARSE?1024:4096); }
 function applyGfx(){
   window.__noProbe = GFX==="low";
@@ -8744,15 +8744,16 @@ function drawMiniMap(){
 let last=performance.now();
 const PERF={t:0,n:0,step:0};
 function adapt(dt){
-  if(G.mode!=="race"||!G.started||!W3.renderer||GFX!=="auto"){ PERF.t=0; PERF.n=0; return; }      // a fixed quality is left alone
+  const city=typeof APEX!=="undefined"&&APEX.mode==="drive"&&!(APEX.busy&&APEX.busy());
+  if(!(city||(G.mode==="race"&&G.started))||!W3.renderer||GFX!=="auto"||dt>.5){ PERF.t=0; PERF.n=0; return; }      // a fixed quality is left alone
   PERF.t+=dt; PERF.n++;
-  if(PERF.t<3) return;
+  if(PERF.t<2) return;
   const avg=PERF.t/PERF.n; PERF.t=0; PERF.n=0;
   if(avg>1/44){
     PERF.step++;
-    if(POST.on && COARSE){ POST.on=false; }
-    else if(W3.pixelRatio>.75){ W3.pixelRatio=Math.max(.7,W3.pixelRatio-.2); W3.renderer.setPixelRatio(W3.pixelRatio); resizeGL(); }
-    else if(W3.sun && W3.sun.shadow.mapSize.x>1024){ const s=W3.sun.shadow; s.mapSize.set(s.mapSize.x/2,s.mapSize.y/2); if(s.map){ s.map.dispose(); s.map=null; } }   // cheaper shadows, never none
+    if(POST.on && (COARSE||W3.pixelRatio<=1)){ POST.on=false; }
+    else if(W3.pixelRatio>(COARSE?.75:1)){ W3.pixelRatio=Math.max(COARSE?.7:1,W3.pixelRatio-.25); W3.renderer.setPixelRatio(W3.pixelRatio); resizeGL(); }
+    else if(W3.sun && W3.sun.shadow.mapSize.x>1024){ const s=W3.sun.shadow; s.mapSize.set(s.mapSize.x/2,s.mapSize.y/2); if(s.map){ s.map.dispose(); s.map=null; } W3.shadowCap=s.mapSize.x; }   // cheaper shadows, never none
     else if(G.ow && W3.E && W3.E.fogF>1150){ W3.E.fogF*=.78; if(W3.scene.fog) W3.scene.fog.far=W3.E.fogF; }   // the city: see less far
   }
 }
@@ -14693,13 +14694,20 @@ function cityLevel(){
     for(let i=0;i<T.n;i++){ let s=0,n=0; for(let d=-6;d<=6;d++){ const k=i+d; if(k>=0&&k<T.n){ s+=mid[k]; n++; } }
       const q={x:T.x[i],z:T.z[i],y:s/n,full:r.hw+4}, k=Math.floor(q.x/G)*100000+Math.floor(q.z/G); let l=seg.get(k); if(!l) seg.set(k,l=[]); l.push(q);
       if(i%3===0){ const a=Math.round((q.x-M.X0)/C), b=Math.round((q.z-M.Z0)/C); for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const x=a+u, z=b+v; if(x>=0&&z>=0&&x<W&&z<TH && Math.hypot(M.X0+x*C-q.x,M.Z0+z*C-q.z)<C) low[z*W+x]=1; } } } }
-  CITY.terr=function(x,z){
+  const exact=function(x,z){
     const a=Math.floor(x/G), b=Math.floor(z/G); let s=0, n=0, most=0;
     for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const l=seg.get((a+u)*100000+b+v); if(!l) continue;
       for(const q of l){ const d=Math.hypot(q.x-x,q.z-z); if(d>=q.full+6) continue; const m=d<=q.full?1:(q.full+6-d)/6, w=m/Math.pow(d+1,6); s+=q.y*w; n+=w; if(m>most) most=m; } }
     if(!n) return land(x,z);
     return most>=1 ? s/n : land(x,z)*(1-most)+s/n*most;
   };
+  // the sum above is slow and the ground is asked for all the time (every vertex of a tile, every car, every frame):
+  // it is worked out once on a 2 m grid, a patch at a time when first needed, and read between the points after that
+  const S=2, P=32, patches=new Map();
+  const at=(i,j)=>{ const a=Math.floor(i/P), b=Math.floor(j/P), k=(a+4096)*8192+(b+4096); let q=patches.get(k); if(!q){ q=new Float32Array(P*P).fill(NaN); patches.set(k,q); }
+    const m=(j-b*P)*P+(i-a*P); let v=q[m]; if(v!==v) v=q[m]=exact(i*S,j*S); return v; };
+  CITY.terr=function(x,z){ const u=x/S, v=z/S, i=Math.floor(u), j=Math.floor(v), fx=u-i, fz=v-j;
+    return (at(i,j)*(1-fx)+at(i+1,j)*fx)*(1-fz)+(at(i,j+1)*(1-fx)+at(i+1,j+1)*fx)*fz; };
 }
 const _cityData=buildOWData;
 buildOWData=function(){ const had=OW.ready; _cityData(); if(!had){ cityLevel(); CITY.index(); CITY.clear(); } };
@@ -15208,7 +15216,7 @@ const _lkSun=sunFollow;
 sunFollow=function(B,cam){
   const h=Math.max(2,cam.position.y-B.y), e=COARSE?Math.max(50,Math.min(160,40+h)):Math.max(80,Math.min(420,70+h*1.9)), sh=W3.sun.shadow, c=sh.camera;
   if(Math.abs(c.right-e)>e*.12){ Object.assign(c,{left:-e,right:e,top:e,bottom:-e,far:1200}); c.updateProjectionMatrix();
-    const sm=COARSE?2048:4096; if(sh.mapSize.x!==sm){ sh.mapSize.set(sm,sm); if(sh.map){ sh.map.dispose(); sh.map=null; } }
+    const sm=Math.min(W3.shadowCap||4096,COARSE?2048:4096); if(sh.mapSize.x!==sm){ sh.mapSize.set(sm,sm); if(sh.map){ sh.map.dispose(); sh.map=null; } }
     sh.normalBias=Math.max(.04,e/2200); CJ.shR=e*.85; if(CJM.shadow&&CJM.shadow.userData.sh) CJM.shadow.userData.sh.uniforms.uNear.value=CJ.shR; }
   if(CJM.shadow) CJM.shadow.opacity=.34;
   // the box sits round the spot you are looking at
