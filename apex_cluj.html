@@ -6034,7 +6034,7 @@ function pedGeometries(){
 }
 function buildPedMeshes(S){
   const G2=pedGeometries(), mat=()=>new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8});
-  const N=COARSE?16:28; PEDS.n=N;
+  const N=COARSE?8:13; PEDS.n=N;
   const mk=(geo)=>{ const m=new THREE.InstancedMesh(geo,mat(),N); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.castShadow=true; m.receiveShadow=false; m.frustumCulled=false; S.add(m); return m; };
   PEDS.parts={torso:mk(G2.torso), hips:mk(G2.hips), skirt:mk(G2.skirt), head:mk(G2.head), hairS:mk(G2.hairS), hairL:mk(G2.hairL),
@@ -6578,7 +6578,18 @@ function cjDecode(){
     // the side streets: drawn, drivable on, but no traffic, no routes (the race network stays the main roads)
     const ME=[]; if(p<raw.length){ const nm=uv(); let x=0,z=0; for(let i=0;i<nm;i++){ const b0=raw[p++], hw=(b0&63)/10, kind=b0>>6, n=uv(), pts=new Float32Array(n*2);
         for(let k=0;k<n;k++){ x+=sv(); z+=sv(); pts[k*2]=x/2; pts[k*2+1]=z/2; } ME.push({hw:hw,pts:pts,kind:kind}); } }
-    Object.assign(CJ,{meta:meta, J:J, E:E, B:{n:nb,kind:kind,h:hgt,off:off,xy:new Float32Array(xy)}, LU:LU, ME:ME, ready:true});
+    // Podul Garibaldi (under works on the map, so the data left it out): a road of the network from the junction on
+    // Splaiul Independentei to the start of Strada Garibaldi, built like the other bridges
+    let J2=J; { let ja=-1, bd=6; for(let i=0;i<nj;i++){ const d=Math.hypot(J[i*2]+1576.75,J[i*2+1]+253); if(d<bd){ bd=d; ja=i; } }
+      if(ja>=0){ J2=new Float32Array(nj*2+2); J2.set(J); J2[nj*2]=-1619; J2[nj*2+1]=-187;
+        E.push({c:6,hwq:4.4,ow:0,bridge:1,tunnel:0,rb:0,lanes:2,name:"Podul Garibaldi",ja:ja,jb:nj,pts:new Float32Array([J[ja*2],J[ja*2+1],-1588,-235,-1614,-193,-1619,-187])});
+        // the side-street pieces that lay along the same line go
+        const near=(x,z)=>{ const ax=-1588,az=-235,bx=-1619,bz=-187,dx=bx-ax,dz=bz-az, u=Math.max(-.35,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz))); return Math.hypot(x-ax-dx*u,z-az-dz*u)<7; };
+        for(let i=ME.length-1;i>=0;i--){ const P=ME[i].pts; let all=true; for(let k=0;k<P.length;k+=2) if(!near(P[k],P[k+1])){ all=false; break; } if(all) ME.splice(i,1); } } }
+    // streets reported from the ground: the service lanes along both sides of Calea Florești (only pavements on the map)
+    ME.push({hw:2.8,kind:0,pts:new Float32Array([-2708,-1125,-2690,-1101,-2653,-1086,-2561,-1055,-2531,-1045,-2516,-1040,-2505,-1020])});
+    ME.push({hw:2.8,kind:0,pts:new Float32Array([-2697,-1130,-2669,-1132,-2559,-1100,-2536,-1095,-2523,-1093])});
+    Object.assign(CJ,{meta:meta, J:J2, E:E, B:{n:nb,kind:kind,h:hgt,off:off,xy:new Float32Array(xy)}, LU:LU, ME:ME, ready:true});
     return CJ;
   })();
   return CJ.promise;
@@ -6684,8 +6695,6 @@ function buildOWData(){
     for(const [x,z] of [[-4528,-2051],[-4511,-2064],[-4528,-2078],[-4532,-2077],[-4550,-2077]]){ const d=Math.hypot(x-cx,z-cz); if(d>R+1) CJ.ME.push({pts:[x+(x-cx)*2/d,z+(z-cz)*2/d,cx+(x-cx)*R/d,cz+(z-cz)*R/d],hw:2.55,kind:0}); } }
   // reported from the ground: a street that carries on where the data breaks it off
   if(!CJ.gapFix){ CJ.gapFix=true; CJ.ME.push({pts:[-6691,-3281,-6702,-3283],hw:3.2,kind:0}); }
-  // Podul Garibaldi was only a picture: a street now runs over it, from one bank to the other
-  if(!CJ.gariFix){ CJ.gariFix=true; CJ.ME.push({pts:[-1585.3,-236.5,-1620.7,-184.5],hw:4.4,kind:0}); }
   (CJ.ME||[]).forEach(e=>{ const T=cjCenterline(e.pts,e.hw); if(T.n<2) return; const mi=OW.minor.length; OW.minor.push({hw:e.hw,T:T,kind:e.kind||0});
     for(let i=0;i<T.n;i++){ const k=(Math.floor(T.x[i]/24)+1000)*4096+(Math.floor(T.z[i]/24)+1000); let l=OW.mhash.get(k); if(!l) OW.mhash.set(k,l=[]); l.push(mi,i); }
     let cur=null, st=0; for(let i=0;i<T.n;i++){ const k=tk(T.x[i],T.z[i]); if(k!==cur){ if(cur!==null) (tile(cur).mruns=tile(cur).mruns||[]).push([mi,st,i]); cur=k; st=Math.max(0,i-1); } }
@@ -6835,12 +6844,21 @@ function owGround(B){
 }
 /* ---------- collisions: building outlines, scenery, the edge of the map, the river ---------- */
 const CJSEEN=new Set();
+/* is this spot on the asphalt of another road at the same height? (where ramps fork off a deck) */
+function cjOnDeck(x,z,y,not){
+  const gx=Math.floor(x/24), gz=Math.floor(z/24);
+  for(let a=-1;a<=1;a++) for(let c=-1;c<=1;c++){ const l=OW.hash.get((gx+a+1000)*4096+(gz+c+1000)); if(!l) continue;
+    for(let k=0;k<l.length;k+=2){ const r=OW.roads[l[k]]; if(r===not) continue; const i=l[k+1], T=r.T; if(Math.abs(T.y[i]-y)>1.6) continue;
+      const h=T.hd[i], dx=x-T.x[i], dz=z-T.z[i]; if(Math.abs(dx*Math.cos(h)-dz*Math.sin(h))<=r.hw+.8 && Math.abs(dx*Math.sin(h)+dz*Math.cos(h))<=STEP) return true; } }
+  return false;
+}
 /* the parapets of bridges and overpasses hold you on the deck: you scrape along them, you don't fly off */
 function cjParapet(B){
   const q=onrCore(B.x,B.z,20,B._ly||0); if(!q) return; const r=q.r; if(!(r.raised||r.bridge)) return; const T=r.T, i=q.i;
   if(T.y[i]<.6 && !r.bridge) return; if(Math.abs((B._ly||0)-T.y[i])>1.6) return;
   const h=T.hd[i], cx=Math.cos(h), cz=-Math.sin(h), lat=(B.x-T.x[i])*cx+(B.z-T.z[i])*cz, lim=r.hw+.25;
   if(Math.abs(lat)<=lim || Math.abs(lat)>lim+3) return;
+  if(cjOnDeck(B.x,B.z,B._ly||0,r)) return;       // at a fork: the car is on the other branch, there is no wall there
   const sg=Math.sign(lat), pen=Math.abs(lat)-lim; B.x-=cx*sg*pen; B.z-=cz*sg*pen;
   // the speed into the wall goes; along it you keep most of it
   const sy=Math.sin(B.yaw), cy=Math.cos(B.yaw), vx=B.u*sy+B.w*cy, vz=B.u*cy-B.w*sy, vn=vx*cx*sg+vz*cz*sg;
@@ -7058,7 +7076,7 @@ function pedRespawn(p,dmin,dmax){
     p.r=r; p.s=clamp(q.i*STEP,4,T.len-4); p.dir=Math.random()<.5?1:-1;
     p.home=(Math.random()<.5?-1:1)*(r.hw+.9+Math.random()*1.6); p.off=p.home; p.dodge=0; p.s=clamp(p.s,r.pe0||4,r.pe1||T.len-4);
     pedPlace(p); if(cjOnAnyRoad(p.x,p.z,.4)||cjOnMinor(p.x,p.z,.4)){ p.r=null; continue; }
-    if(PEDS.list.some(o=>o!==p&&o.r&&Math.abs(o.x-p.x)<22&&Math.abs(o.z-p.z)<22)){ p.r=null; continue; }     /* spread out, not in clumps */
+    if(PEDS.list.some(o=>o!==p&&o.r&&Math.abs(o.x-p.x)<45&&Math.abs(o.z-p.z)<45)){ p.r=null; continue; }     /* spread out, not in clumps */
     p.px=null; p.ry=p.yaw; return true; }
   return false;
 }
@@ -16636,17 +16654,7 @@ function pIng(x,z,g){
   pBox(g,8,1.4,6,pMat(0x8a8d90),x,y+19,z,ry);
   for(const side of [-1,1]) pSign(g,"ING BANK","#ff6200",13,2.4,x+uz*side*11.5,y+16,z-ux*side*11.5,side>0?ry:ry+Math.PI);
 }
-/* Podul Garibaldi over the Someș, between the two road ends on either bank */
-function pGaribaldi(x,z,g){
-  const ax=-1587, az=-234, bx=-1619, bz=-187, L=Math.hypot(bx-ax,bz-az), ux=(bx-ax)/L, uz=(bz-az)/L, ry=Math.atan2(uz,ux), nx=-uz, nz=ux;
-  const ya=CITY.terr(ax,az), yb=CITY.terr(bx,bz), deck=pMat(0x44464a,{roughness:.9}), stone=pMat(0xb8b2a4,{roughness:.85}), steel=pMat(0x3f4c55,{metalness:.6}), n=Math.ceil(L/3);
-  const Y=t=>CITY.terr(ax+ux*L*t,az+uz*L*t)-.06;     // level with the street: the car drives on it
-  for(let i=0;i<n;i++){ const t=(i+.5)/n, px=ax+ux*L*t, pz=az+uz*L*t, y=Y(t), l=L/n+.15;
-    pBox(g,l,.5,10,deck,px,y-.2,pz,ry); pBox(g,l,.9,.5,stone,px+nx*5.1,y-.3,pz+nz*5.1,ry); pBox(g,l,.9,.5,stone,px-nx*5.1,y-.3,pz-nz*5.1,ry);
-    for(const s of [-1,1]){ pBox(g,l,.12,.12,steel,px+nx*s*5.1,y+1.2,pz+nz*s*5.1,ry); pBox(g,.1,1.1,.1,steel,px+nx*s*5.1,y+.65,pz+nz*s*5.1,ry); } }
-  for(const t of [.33,.67]){ const px=ax+ux*L*t, pz=az+uz*L*t; pBox(g,2.2,6,9,stone,px,Y(t)-3.4,pz,ry); }
-}
-for(const [name,lat,lon,r,h,build] of [["Sala Polivalentă",46.767155,23.570538,0,22,pSala],["Standuri de vânzare",46.767350,23.571282,8,3,pStands],["Stație de autobuz",46.767955,23.570366,4,3,pBusStop],["Panou publicitar",46.767869,23.570474,3,9,pBillboard],["ING Bank",46.768813,23.583768,32,20,pIng],["Podul Garibaldi",46.767554,23.568967,0,4,pGaribaldi]])
+for(const [name,lat,lon,r,h,build] of [["Sala Polivalentă",46.767155,23.570538,0,22,pSala],["Standuri de vânzare",46.767350,23.571282,8,3,pStands],["Stație de autobuz",46.767955,23.570366,4,3,pBusStop],["Panou publicitar",46.767869,23.570474,3,9,pBillboard],["ING Bank",46.768813,23.583768,32,20,pIng]])
   CITY.landmarks.push({name,lat,lon,r,minA:r?0:1e9,h,build});
 
 /* a filling station: canopy on pillars, pumps, the kiosk behind and the price board */
@@ -17770,7 +17778,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 7</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 8</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
