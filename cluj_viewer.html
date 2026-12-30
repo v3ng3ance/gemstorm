@@ -5878,7 +5878,7 @@ function lowCarGeo(type){
   return (LOWCAR[type]=mergeGeos(parts));
 }
 function trafficModelsChanged(trafficOnly){ if(W3.scene && OWS.traffic && OWS.traffic.length && W3.trafficMeshes) buildTrafficMeshes();
-  if(!trafficOnly && typeof OW!=="undefined" && OW.tiles && W3.scene && typeof cjDropTile==="function" && G.ow){ for(const t of OW.tiles.values()) if(t.built && !t.hasParkedGlb) cjDropTile(t); } }   // rebuilt with the models parked along the streets
+  if(!trafficOnly && !(window.APEX&&APEX.busy&&APEX.busy()) && typeof OW!=="undefined" && OW.tiles && W3.scene && typeof cjDropTile==="function" && G.ow){ for(const t of OW.tiles.values()) if(t.built && !t.hasParkedGlb) cjDropTile(t); } }   // rebuilt with the models parked along the streets
 function buildTrafficMeshes(){
   if(!W3.scene) return;
   if(W3.trafficMeshes) W3.trafficMeshes.forEach(m=>W3.scene.remove(m));
@@ -7574,19 +7574,46 @@ function cjDropTile(t){
   t.grp=null; t.built=false; t.objs=null; t.tileEntries=null;
 }
 /* build what comes into range (a little each frame), drop what is left far behind */
+/* a tile's buildings are the slow part: they are made a few at a time over several frames, then the tile is put together
+   in one short step, so driving into new streets doesn't stall the picture */
+function cjMergeGeos(list){
+  if(list.length===1) return list[0];
+  const out=new THREE.BufferGeometry(), first=list[0]; let nv=0, ni=0;
+  for(const g of list){ nv+=g.attributes.position.count; if(g.index) ni+=g.index.count; }
+  for(const k in first.attributes){ const a=first.attributes[k], arr=new a.array.constructor(nv*a.itemSize); let o=0;
+    for(const g of list){ arr.set(g.attributes[k].array,o); o+=g.attributes[k].array.length; } out.setAttribute(k,new THREE.BufferAttribute(arr,a.itemSize,a.normalized)); }
+  if(first.index){ const idx=new Uint32Array(ni); let o=0, base=0; for(const g of list){ const I=g.index.array; for(let i=0;i<g.index.count;i++) idx[o++]=I[i]+base; base+=g.attributes.position.count; } out.setIndex(new THREE.BufferAttribute(idx,1)); }
+  Object.assign(out.userData,first.userData); for(const g of list) g.dispose();
+  return out;
+}
+function cjSlice(ms){
+  const J=CJ.job; if(!J) return;
+  const t=J.t; if(t.built){ CJ.job=null; return; }
+  const t0=performance.now();
+  while(J.i<t.blds.length){ const g=cjBuildingGeos(t.blds.slice(J.i,J.i+10)); J.i+=10; if(g) J.parts.push(g); if(performance.now()-t0>ms) return; }
+  const by={}; for(const g of J.parts) for(const k in g) if(g[k]) (by[k]=by[k]||[]).push(g[k]);
+  const all={}; for(const k in by) all[k]=cjMergeGeos(by[k]);
+  const whole=cjBuildingGeos; cjBuildingGeos=()=>all;
+  try{ cjBuildTile(t); } finally{ cjBuildingGeos=whole; CJ.job=null; }
+}
 function cjStream(force){
   if(!OW.tiles||!W3.scene) return;
   { const c=W3.camera&&W3.camera.position; if(c && (CJ.sf||0)%2===0) for(const t of OW.tiles.values()){ if(!t.built||!t.lod) continue; const near=Math.hypot(t.mx-c.x,t.mz+c.z)<300;
       if(t.lodNear!==near){ t.lodNear=near; for(const q of t.lod){ if(q.his){ for(const h of q.his) h.visible=near; if(q.lo) q.lo.visible=!near; } else { if(q.hi) q.hi.visible=near; if(q.lo) q.lo.visible=!near||!q.hi; } } } } }
+  if(!force && CJ.job){ cjSlice(COARSE?7:6); CJ.sf=(CJ.sf||0)+1; return; }
   CJ.sf=(CJ.sf||0)+1; if(!force && CJ.sf%4) return;
-  const cam=W3.camera.position, cx=cam.x, cz=-cam.z, LOAD=CJ.load||(COARSE?700:1050), DROP=LOAD+260;
+  const held=CJ.hold&&CJ.hold();             // in a race the city along the route is already standing: nothing is torn down, and only a wrong turn builds
+  const cam=W3.camera.position, cx=cam.x, cz=-cam.z, LOAD=held?120:CJ.load||(COARSE?700:1050), DROP=held?1e9:LOAD+260;
   const need=[];
   OW.tiles.forEach(t=>{ const d=Math.hypot(t.mx-cx,t.mz-cz)-CJ_TILE*.7;
     if(!t.built && d<LOAD) need.push([d,t]); else if(t.built && d>DROP) cjDropTile(t); });
   need.sort((p,q)=>p[0]-q[0]);
-  let budget=force?need.length:(need.length&&need[0][0]<60?2:1);
-  const t0=performance.now();
-  for(const [d,t] of need){ if(budget--<=0) break; cjBuildTile(t); if(!force && performance.now()-t0>7) break; }
+  if(force){ for(const [d,t] of need) cjBuildTile(t); CJ.job=null; }
+  else if(need.length){
+    // what lies ahead of the camera comes first
+    const e=W3.camera.matrixWorld.elements, fx=-e[8], fz=e[10];
+    let best=null, bs=1e9; for(const [d,t] of need){ const l=Math.hypot(t.mx-cx,t.mz-cz)||1, s=d-150*((t.mx-cx)*fx+(t.mz-cz)*fz)/l; if(s<bs){ bs=s; best=t; } }
+    CJ.job={t:best,i:0,parts:[]}; cjSlice(COARSE?7:6); }
   if(W3.tlamps){ const im=W3.tlamps.im; if(im.count<W3.tlamps.list.length){ /* grow the lens pool */ W3.scene.remove(im); im.geometry.dispose();
       const n2=Math.max(256,W3.tlamps.list.length*2), im2=new THREE.InstancedMesh(new THREE.SphereGeometry(.12,8,6),im.material,n2); im2.frustumCulled=false; im2.instanceMatrix.setUsage(THREE.DynamicDrawUsage); W3.scene.add(im2); W3.tlamps.im=im2; }
     W3.tlamps.im.count=W3.tlamps.list.length; }
@@ -14430,7 +14457,7 @@ CITY.load=async function(){
   CJ.B={n:nb,kind:kind,h:hgt,off:off,xy:new Float32Array(xy)}; CITY.col=col;
   const many=f=>{ const n=uv(), a=[]; for(let i=0;i<n;i++) a.push(f()); return a; };
   CITY.areas=many(()=>({t:raw[p++],p:ring()})); CITY.benches=many(ring); CITY.stops=many(ring); CITY.hedges=many(ring);
-  CJ.load=COARSE?750:1250; CITY.ready=true;
+  CJ.load=COARSE?480:1250; CITY.ready=true;
 };
 /* height of the ground: the same two triangles per cell as the mesh that is drawn */
 CITY.terr=function(x,z){
@@ -14598,7 +14625,7 @@ function cityFar(t){
   return new THREE.Mesh(g,cityFarMat||(cityFarMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));
 }
 CITY.farUpdate=function(cam){
-  let budget=6;
+  let budget=COARSE?1:6;
   for(const t of OW.tiles.values()){ if(!t.blds.length) continue;
     const d=Math.hypot(t.mx-cam.position.x,t.mz+cam.position.z), show=!t.built && d<3200;
     if(t.far && t.farScene!==W3.scene){ t.far=null; }
@@ -16748,10 +16775,10 @@ CITY.landmarks.push({name:"Pasajul VIVO",lat:46.75360,lon:23.53100,r:0,minA:1e9,
 /* the corner map, turning with you; CJMarkers is where missions will be pinned: {x,z,color,label} */
 window.CJMarkers=window.CJMarkers||[];
 (function(){
-const V=CJV.V, SIZE=190, K=.5;                       // K: pixels of the base picture per metre
+const V=CJV.V, SIZE=190, K=matchMedia("(pointer:coarse)").matches?.22:.5;                       // K: pixels of the base picture per metre
 const cv=document.createElement("canvas"); cv.width=cv.height=SIZE*2; cv.id="vwMini";
 const coarse=matchMedia("(pointer:coarse)").matches;
-cv.style.cssText="position:fixed;z-index:59;width:"+(coarse?130:SIZE)+"px;height:"+(coarse?130:SIZE)+"px;border-radius:50%;border:3px solid rgba(8,14,24,.85);box-shadow:0 2px 12px rgba(0,0,0,.45);cursor:pointer;display:none;"+(coarse?"left:8px;bottom:92px":"left:12px;bottom:14px");
+cv.style.cssText="position:fixed;z-index:59;width:"+(coarse?108:SIZE)+"px;height:"+(coarse?108:SIZE)+"px;border-radius:50%;border:3px solid rgba(8,14,24,.85);box-shadow:0 2px 12px rgba(0,0,0,.45);cursor:pointer;display:none;"+(coarse?"left:8px;top:8px":"left:12px;bottom:14px");
 document.body.appendChild(cv);
 let base=null, B=null;
 function build(){
@@ -16761,17 +16788,18 @@ function build(){
   const g=base.getContext("2d"); g.fillStyle="#232b33"; g.fillRect(0,0,base.width,base.height);
   g.fillStyle="#2f6f9f"; for(let x=a;x<b;x+=12) for(let z=c;z<d;z+=12) if(cjLU(x,z)===6) g.fillRect((x-a)*K,(d-z)*K-6,7,7);
   g.lineCap="round"; g.lineJoin="round";
-  const line=(r,w,col)=>{ g.strokeStyle=col; g.lineWidth=w; g.beginPath(); const T=r.T; for(let i=0;i<T.n;i+=2) i?g.lineTo((T.x[i]-a)*K,(d-T.z[i])*K):g.moveTo((T.x[i]-a)*K,(d-T.z[i])*K); g.lineTo((T.x[T.n-1]-a)*K,(d-T.z[T.n-1])*K); g.stroke(); };
+  const line=(r,w,col)=>{ g.strokeStyle=col; g.lineWidth=w*Math.min(1,K*2.6); g.beginPath(); const T=r.T; for(let i=0;i<T.n;i+=2) i?g.lineTo((T.x[i]-a)*K,(d-T.z[i])*K):g.moveTo((T.x[i]-a)*K,(d-T.z[i])*K); g.lineTo((T.x[T.n-1]-a)*K,(d-T.z[T.n-1])*K); g.stroke(); };
   for(const r of OW.minor||[]) line(r,2,"#66727e");
   for(const r of OW.roads) line(r,r.hw>=6?7:4.5,r.hw>=6?"#eef2f6":"#aab4be");
 }
 function draw(){
+  if(coarse && (draw.n=(draw.n||0)+1)%3) return;
   if(!V.ready||document.getElementById("ldr")) return;
   if(!base) build();
   // in Apex Cluj: hidden behind the menu, bottom left while driving
-  const am=window.APEX&&APEX.mode; cv.style.display=am==="menu"||am==="result"?"none":"block";
+  const am=window.APEX&&APEX.mode; cv.style.display=am==="menu"||am==="result"||(coarse&&innerHeight>innerWidth)?"none":"block";
   const D=window.CJDrive&&CJDrive.D, S0=window.APEX&&APEX.mapState&&APEX.mapState(), on=!!(S0||(D&&D.on)), Q=S0||(on?D:V), x=Q.x, z=Q.z, yaw=Q.yaw;
-  const g=cv.getContext("2d"), S=cv.width, h=S/2, zoom=on?1.25:.85;          // canvas pixels per base pixel
+  const g=cv.getContext("2d"), S=cv.width, h=S/2, zoom=(on?1.25:.85)*.5/K;          // canvas pixels per base pixel
   g.setTransform(1,0,0,1,0,0); g.fillStyle="#232b33"; g.fillRect(0,0,S,S);
   g.translate(h,h); g.rotate(-yaw); g.scale(zoom,zoom); g.drawImage(base,-(x-B.a)*K,-(B.d-z)*K);
   if(S0&&S0.route){ const T=S0.route; g.strokeStyle="#ff3bd2"; g.lineWidth=7; g.beginPath(); for(let i=0;i<T.n;i+=3) i?g.lineTo((T.x[i]-x)*K,(z-T.z[i])*K):g.moveTo((T.x[i]-x)*K,(z-T.z[i])*K); g.stroke(); }
