@@ -15952,10 +15952,11 @@ function pickAt(cx,cy){
   pickBox.innerHTML="<b></b><div></div><div style='opacity:.7'>"+V.pick.lat+", "+V.pick.lon+"</div><div>Compară: <a target=_blank href='"+g+"'>Street View</a> · <a target=_blank href='"+m+"'>satelit</a></div>"+
     "<input placeholder='ce e greșit? (ex: are 10 etaje)' style='width:calc(100% - 20px)'><br><button id=vwAdd>➕ Adaugă în raport</button><button id=vwX>Închide</button>";
   pickBox.querySelector("b").textContent=V.pick.title; pickBox.querySelector("div").textContent=V.pick.rows.join(" · ");
-  pickBox.querySelector("#vwX").onclick=()=>{ pickBox.style.display="none"; };
-  pickBox.querySelector("#vwAdd").onclick=()=>{ const note=pickBox.querySelector("input").value.trim();
-    V.notes.push(V.pick.lat+","+V.pick.lon+" | "+V.pick.title+" | "+V.pick.rows.join(", ")+" | "+(note||"(greșit)")); save(); pickBox.style.display="none"; };
+  pickBox.querySelector("#vwX").onclick=closePick;
+pickBox.querySelector("#vwAdd").onclick=()=>{ const note=pickBox.querySelector("input").value.trim();
+    V.notes.push(V.pick.lat+","+V.pick.lon+" | "+V.pick.title+" | "+V.pick.rows.join(", ")+" | "+(note||"(greșit)")); save(); closePick(); };
 }
+function closePick(){ if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); pickBox.style.display="none"; V.keys={}; drag=null; }
 function save(){ try{ localStorage.setItem("cluj_notes",JSON.stringify(V.notes)); }catch(e){} bRep.textContent="📋 Copiază raportul ("+report().length+")"; }
 function report(){ return V.notes.concat(window.CJEdit?CJEdit.lines():[], window.CJBuild?CJBuild.lines():[]); }
 bRep.onclick=()=>{ bRep.blur(); if(!report().length){ bRep.textContent="Raportul e gol: click pe ceva greșit"; setTimeout(save,2000); return; }
@@ -15967,7 +15968,8 @@ save();
 
 /* ----- input: ours comes first, so the game's own keys (map, garage, pause) stay quiet ----- */
 const keyName=e=>e.key.toLowerCase();
-addEventListener("keydown",e=>{ if(e.target.tagName==="INPUT"){ e.stopImmediatePropagation(); return; } const k=keyName(e); e.stopImmediatePropagation();
+addEventListener("keydown",e=>{ if(e.target.tagName==="INPUT"){ e.stopImmediatePropagation(); const box=e.target.closest("#vwPick"); if(!box) return;
+    if(box.style.display==="none") e.target.blur(); else { if(e.key==="Enter"){ e.preventDefault(); box.querySelector("#vwAdd").click(); } else if(e.key==="Escape") closePick(); return; } } const k=keyName(e); e.stopImmediatePropagation();
   if(["w","a","s","d"," ","c","shift","arrowup","arrowdown","arrowleft","arrowright"].includes(k)){ V.keys[k]=true; e.preventDefault(); }
   if(window.CJDrive) CJDrive.key(k); if(window.CJEdit) CJEdit.key(k); if(window.CJBuild) CJBuild.key(k); if(window.CJFacade) CJFacade.key(k); if(k==="m") toggleMap(); if(k==="v") bWx.click(); if(k==="g") bWalk.click(); if(k==="escape"){ mapBox.style.display="none"; pickBox.style.display="none"; } },true);
 addEventListener("keyup",e=>{ V.keys[keyName(e)]=false; if(e.target.tagName!=="INPUT") e.stopImmediatePropagation(); },true);
@@ -15993,6 +15995,8 @@ updateOW=function(dt){
   else { V.y+=((K[" "]?1:0)-(K.c?1:0))*sp; V.y=Math.max(gy+2,Math.min(gy+900,V.y)); }
   if(G.P){ G.P.x=V.x; G.P.z=V.z; G.P.y=G.P._ly=gy; }       // the sun, the signals and the people follow you
 };
+// the viewer has no pause screen: the game underneath must not freeze it when you switch to another tab
+pause=function(){};
 renderOW=function(dt){
   if(!W3.ok||!W3.scene) return;
   W3.clock+=dt;
@@ -16593,7 +16597,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 19"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 20"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
