@@ -15096,10 +15096,10 @@ function lkClearRoads(){
     for(let v=0;v<b.n;v++){ let x=b.xs[v], z=b.zs[v]; const gx=Math.floor(x/24), gz=Math.floor(z/24);
       for(let a=-1;a<=1;a++) for(let c=-1;c<=1;c++){ const l=OW.hash.get((gx+a+1000)*4096+(gz+c+1000)); if(!l) continue;
         for(let k=0;k<l.length;k+=2){ const r=OW.roads[l[k]], i=l[k+1], T=r.T; if(T.y[i]>1.5) continue;
-          const dx=x-T.x[i], dz=z-T.z[i], h=T.hd[i], nx=Math.cos(h), nz=-Math.sin(h), lat=dx*nx+dz*nz, al=Math.abs(dx*Math.sin(h)+dz*Math.cos(h)), min=r.hw+(r.sw?2.3:.8);
+          const dx=x-T.x[i], dz=z-T.z[i], h=T.hd[i], nx=Math.cos(h), nz=-Math.sin(h), lat=dx*nx+dz*nz, al=Math.abs(dx*Math.sin(h)+dz*Math.cos(h)), min=r.hw+(r.sw?3.45:.8);
           if(al>STEP*.75||Math.abs(lat)>=min) continue;
           const side=((b.cx-T.x[i])*nx+(b.cz-T.z[i])*nz)>=0?1:-1, push=side*min-lat;
-          if(Math.abs(push)>5.5) continue;
+          if(Math.abs(push)>6.5) continue;
           x+=nx*push; z+=nz*push; hit=true; } }
       b.xs[v]=x; b.zs[v]=z; }
     if(hit){ moved++; let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for(let v=0;v<b.n;v++){ x0=Math.min(x0,b.xs[v]); x1=Math.max(x1,b.xs[v]); z0=Math.min(z0,b.zs[v]); z1=Math.max(z1,b.zs[v]); } b.x0=x0; b.x1=x1; b.z0=z0; b.z1=z1; }
@@ -15799,13 +15799,54 @@ CITY.clear=function(){ _ovClear(); const gone=new Set();
 const _decor=CITYDECOR;
 CITYDECOR=function(o){ const ok=_decor(o); if(ok&&o.kind!=="lamp"&&(cjOnAnyRoad(o.x,o.z,2.2)||cjOnMinor(o.x,o.z,1.4))) return false; return ok; };
 
-/* ----- a brook one square wide, running slantwise, touched only at the corners: join it up ----- */
+/* ----- brooks: the map gives them as a string of single squares; draw each as one smooth channel instead ----- */
+function cityBrooks(){
+  const M=CJ.meta, W=M.GW, H=M.GH, L=CJ.LU, C=M.CELL, wet=k=>L[k]===6, block=new Uint8Array(W*H), thin=new Set();
+  for(let r=0;r<H-1;r++) for(let c=0;c<W-1;c++){ const k=r*W+c; if(wet(k)&&wet(k+1)&&wet(k+W)&&wet(k+W+1)) block[k]=block[k+1]=block[k+W]=block[k+W+1]=1; }
+  for(let r=1;r<H-1;r++) for(let c=1;c<W-1;c++){ const k=r*W+c; if(wet(k)&&!block[k]&&!(block[k-1]||block[k+1]||block[k-W]||block[k+W])) thin.add(k); }
+  const nb=k=>[-1,1,-W,W,-W-1,-W+1,W-1,W+1].map(d=>k+d), seen=new Set(), chains=[];
+  const walk=s=>{ const p=[s]; seen.add(s); let k=s; for(;;){ const n=nb(k).find(q=>thin.has(q)&&!seen.has(q)); if(n===undefined) break; seen.add(n); p.push(n); k=n; } return p; };
+  for(const k of thin) if(!seen.has(k) && nb(k).filter(q=>thin.has(q)).length<=1) chains.push(walk(k));
+  for(const k of thin) if(!seen.has(k)) chains.push(walk(k));
+  const xz=k=>[M.X0+(k%W+.5)*C, M.Z1-(Math.floor(k/W)+.5)*C], out=[], used=new Set();
+  // the two ends reach into the water or the brook they touch
+  const lines=chains.map(p=>{ const q=p.map(xz); for(const end of [0,1]){ const k=end?p[p.length-1]:p[0], n=nb(k).find(o=>(wet(o)&&!thin.has(o))||(thin.has(o)&&!p.includes(o))); if(n!==undefined){ if(end) q.push(xz(n)); else q.unshift(xz(n)); } } return {p:p,q:q}; }).filter(l=>l.q.length>=4);
+  // gaps of a few squares (a footbridge, a tree over the water) are closed
+  const ends=[]; lines.forEach((l,i)=>{ ends.push([i,0,l.q[0]],[i,1,l.q[l.q.length-1]]); });
+  for(let a=0;a<ends.length;a++){ if(used.has(a)) continue; let best=-1,bd=C*4.5; for(let b=a+1;b<ends.length;b++){ if(used.has(b)||ends[b][0]===ends[a][0]) continue; const d=Math.hypot(ends[a][2][0]-ends[b][2][0],ends[a][2][1]-ends[b][2][1]); if(d<bd){ bd=d; best=b; } }
+    if(best>=0){ used.add(a); used.add(best); if(bd>1) out.push([ends[a][2],ends[best][2]]); } }
+  for(const l of lines){ let q=l.q; for(let it=0;it<3;it++) q=q.map((v,i)=>i&&i<q.length-1?[(q[i-1][0]+2*v[0]+q[i+1][0])/4,(q[i-1][1]+2*v[1]+q[i+1][1])/4]:v); out.push(q); for(const k of l.p) L[k]=3; }
+  CITY.brooks=out.map(q=>{ const r=[q[0]]; for(let i=1;i<q.length;i++){ const [ax,az]=q[i-1],[bx,bz]=q[i], n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/3)); for(let k=1;k<=n;k++) r.push([ax+(bx-ax)*k/n,az+(bz-az)*k/n]); } return r; });
+  CITY.brookCells=new Set(); for(const q of CITY.brooks) for(const [x,z] of q) CITY.brookCells.add(Math.floor(x/6)+","+Math.floor(z/6));
+}
 const _paint=cityPaint;
-cityPaint=function(){ const M=CJ.meta, W=M.GW, H=M.GH, L=CJ.LU, add=[];
-  for(let r=0;r<H-1;r++) for(let c=0;c<W-1;c++){ const k=r*W+c, a=L[k]===6, b=L[k+1]===6, d=L[k+W]===6, e=L[k+W+1]===6;
-    if(a&&e&&!b&&!d) add.push(k+1,k+W); else if(b&&d&&!a&&!e) add.push(k,k+W+1); }
-  for(const k of add) L[k]=6;
-  return _paint(); };
+cityPaint=function(){ cityBrooks(); return _paint(); };
+const _brookDecor=CITYDECOR;
+CITYDECOR=function(o){ if(CITY.brookCells&&CITY.brookCells.has(Math.floor(o.x/6)+","+Math.floor(o.z/6))) return false; return _brookDecor(o); };
+const _brookAdd=CITY.addLandmarks;
+CITY.addLandmarks=function(S){ _brookAdd(S);
+  const strip=(hw,lift,mat,order)=>{ const P=[];
+    for(const q of CITY.brooks){ const side=q.map((v,i)=>{ const a=q[Math.max(0,i-2)], b=q[Math.min(q.length-1,i+2)], dx=b[0]-a[0], dz=b[1]-a[1], l=Math.hypot(dx,dz)||1; return [[v[0]-dz/l*hw,v[1]+dx/l*hw],[v[0]+dz/l*hw,v[1]-dx/l*hw]]; });
+      const pt=p=>[p[0],CITY.terr(p[0],p[1])+lift,-p[1]];
+      for(let i=1;i<q.length;i++){ const [x,z]=q[i]; if(cjOnAnyRoad(x,z,hw*.6)||pInBuilding(x,z)) continue; const [a,b]=side[i-1], [c,d]=side[i];
+        P.push(...pt(a),...pt(b),...pt(d), ...pt(a),...pt(d),...pt(c)); } }
+    if(!P.length) return; const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); g.computeVertexNormals(); if(g.attributes.normal.getY(0)<0){ mat.side=THREE.DoubleSide; const n=g.attributes.normal; for(let i=0;i<n.count;i++) n.setXYZ(i,0,1,0); }
+    mat.side=THREE.DoubleSide; mat.polygonOffset=true; mat.polygonOffsetFactor=-2; mat.polygonOffsetUnits=-order; const m=new THREE.Mesh(g,mat); m.receiveShadow=true; m.frustumCulled=false; S.add(m); };
+  strip(4.6,.09,new THREE.MeshStandardMaterial({color:0x8e877a,roughness:.95}),6);
+  strip(3.1,.17,new THREE.MeshStandardMaterial({color:0x3f6f78,roughness:.12,metalness:.35}),12);
+};
+
+/* ----- places reported by hand: one old house stands in front of its neighbours' line, one small wing runs into the roof next door ----- */
+const _fixClear=CITY.clear;
+CITY.clear=function(){ const r=_fixClear.apply(this,arguments);
+  const at=(la,lo,dx,dz)=>{ const x=(lo-23.5897)*76353.5+(dx||0), z=(la-46.7697)*111167.5+(dz||0); return OW.cb.find(b=>!b.hidden&&!b.landmark&&cjInPoly(b,x,z)); };
+  const redo=b=>{ b.cx=0; b.cz=0; for(let i=0;i<b.n;i++){ b.cx+=b.xs[i]/b.n; b.cz+=b.zs[i]/b.n; } b.x0=Math.min(...Array.from(b.xs).slice(0,b.n)); b.x1=Math.max(...Array.from(b.xs).slice(0,b.n)); b.z0=Math.min(...Array.from(b.zs).slice(0,b.n)); b.z1=Math.max(...Array.from(b.zs).slice(0,b.n)); };
+  const h=at(46.761790,23.566959);
+  if(h&&!h.setBack){ let best=1e9,px=0,pz=0; for(const rd of OW.roads) for(let i=0;i<rd.T.n;i++){ const d=Math.hypot(rd.T.x[i]-h.cx,rd.T.z[i]-h.cz); if(d<best){ best=d; px=rd.T.x[i]; pz=rd.T.z[i]; } }
+    const ux=(h.cx-px)/best, uz=(h.cz-pz)/best; for(let i=0;i<h.n;i++){ h.xs[i]+=ux*5; h.zs[i]+=uz*5; } h.setBack=true; redo(h); }
+  const w=at(46.764700,23.574553,-15,17);
+  if(w&&!w.shrunk){ for(let i=0;i<w.n;i++){ w.xs[i]=w.cx+(w.xs[i]-w.cx)*.8; w.zs[i]=w.cz+(w.zs[i]-w.cz)*.8; } w.shrunk=true; redo(w); }
+  return r; };
 
 /* ---------- CLUJ VIEWER ("god mode"): the city alone, a free camera, and a way to say "this one is wrong".
    No cars, no physics. Appended after the game, it takes over the two per-frame calls of the open world ---------- */
@@ -16552,7 +16593,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 18"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 19"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
