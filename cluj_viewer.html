@@ -7235,7 +7235,7 @@ function cjSameDeck(ri,x,z,y){ const gx=Math.floor(x/24), gz=Math.floor(z/24), u
 /* road surfaces, markings and sidewalks for the stretches of road in a tile, merged by material */
 function cjWide(d,hw,dw){ return Math.abs(d)>=hw-.5 ? d+Math.sign(d)*dw : d*(1+dw/hw); }
 function cjRibbons(runs,jn,mruns){
-  const A={pad:{p:[],u:[],i:[],n:0}, road:{p:[],u:[],i:[],n:0}, gravel:{p:[],u:[],i:[],n:0}, pave:{p:[],u:[],i:[],n:0}, mark:{p:[],u:[],i:[],n:0}, walk:{p:[],u:[],i:[],n:0}, side:{p:[],u:[],i:[],n:0}, brg:{p:[],u:[],i:[],n:0}, msol:{p:[],u:[],i:[],n:0}, mdash:{p:[],u:[],i:[],n:0}};
+  const A={pad:{p:[],u:[],i:[],n:0}, road:{p:[],u:[],i:[],n:0}, gravel:{p:[],u:[],i:[],n:0}, pave:{p:[],u:[],i:[],n:0}, mark:{p:[],u:[],i:[],n:0}, walk:{p:[],u:[],i:[],n:0}, walkA:{p:[],u:[],i:[],n:0}, walkS:{p:[],u:[],i:[],n:0}, kerb:{p:[],u:[],i:[],n:0}, side:{p:[],u:[],i:[],n:0}, brg:{p:[],u:[],i:[],n:0}, msol:{p:[],u:[],i:[],n:0}, mdash:{p:[],u:[],i:[],n:0}};
   // heights are on top of the road's own (ramps, overpasses); abs: the second edge is at that height above the ground
   const strip=(B,T,i0,i1,d0,d1,y0,y1,u0,u1,vLen,abs)=>{ if(i1<=i0) return; const base=B.n;
     for(let i=i0;i<=i1;i++){ const h=T.hd[i], nx=Math.cos(h), nz=-Math.sin(h), s=i*STEP, ty=T.y[i];
@@ -7257,6 +7257,8 @@ function cjRibbons(runs,jn,mruns){
       else { const k=r.mkK||Math.max(1,r.lanes?Math.floor(r.lanes/2):(r.hw>=6.5?2:1));
         if(k>=2){ L(-.14,A.msol); L(.14,A.msol); } else L(0,A.mdash);
         for(let j=1;j<k;j++){ L(r.hw*j/k,A.mdash); L(-r.hw*j/k,A.mdash); } } }
+    // not every pavement is the same: pavers or stone slabs in the centre, mostly asphalt further out
+    const mT=T.n>>1, hn=[...(r.name||"")].reduce((a,c)=>(a*31+c.charCodeAt(0))%997,7), inner=Math.hypot(T.x[mT],T.z[mT])<900, WK=inner?(hn%3===0?A.walkS:A.walk):(hn%4===0?A.walk:hn%4===1?A.walkS:A.walkA);
     if(r.sw && j1>j0) for(const sg of [-1,1]){
       // the pavement stops wherever another street crosses it (a slip road, a junction mouth at an angle)
       let a=-1;
@@ -7265,8 +7267,8 @@ function cjRibbons(runs,jn,mruns){
         if(ok){ const h=T.hd[i], nx=Math.cos(h)*sg, nz=-Math.sin(h)*sg;
           ok=!cjOnAnyRoad(T.x[i]+nx*(r.hw+.6),T.z[i]+nz*(r.hw+.6),-.3) && !cjOnAnyRoad(T.x[i]+nx*(r.hw+3),T.z[i]+nz*(r.hw+3),-.3) && !cjOnMinor(T.x[i]+nx*(r.hw+1.5),T.z[i]+nz*(r.hw+1.5),.4); }
         if(ok && a<0) a=i;
-        if(!ok && a>=0){ const b=i-1; if(b>a){ if(sg<0){ strip(A.walk,T,a,b,-r.hw-3,-r.hw,.16,.16,0,1,8); strip(A.walk,T,a,b,-r.hw,-r.hw,0,.16,0,.05,8); }
-            else { strip(A.walk,T,a,b,r.hw,r.hw+3,.16,.16,1,0,8); strip(A.walk,T,a,b,r.hw,r.hw,.16,0,0,.05,8); } } a=-1; } } } }
+        if(!ok && a>=0){ const b=i-1; if(b>a){ if(sg<0){ strip(WK,T,a,b,-r.hw-3,-r.hw-.3,.16,.16,0,.89,8); strip(A.kerb,T,a,b,-r.hw-.3,-r.hw,.21,.21,0,1,1); strip(A.kerb,T,a,b,-r.hw-.3,-r.hw-.3,.16,.21,0,1,1); strip(A.kerb,T,a,b,-r.hw,-r.hw,0,.21,0,1,1); }
+            else { strip(WK,T,a,b,r.hw+.3,r.hw+3,.16,.16,.89,0,8); strip(A.kerb,T,a,b,r.hw,r.hw+.3,.21,.21,0,1,1); strip(A.kerb,T,a,b,r.hw+.3,r.hw+.3,.21,.16,0,1,1); strip(A.kerb,T,a,b,r.hw,r.hw,.21,0,0,1,1); } } a=-1; } } } }
   // bridges: wherever a road runs over water it gets a deck with sides, an underside and parapets (the river runs 2 m below)
   for(const [ri,i0,i1] of runs){ const r=OW.roads[ri], T=r.T, lift=.03; let a=-1;
     for(let i=i0;i<=i1+1;i++){ const w=i<=i1 && (cjLU(T.x[i],T.z[i])===6 || (r.bridge && cjLU(T.x[Math.max(0,i-3)],T.z[Math.max(0,i-3)])===6) || (r.bridge && cjLU(T.x[Math.min(T.n-1,i+3)],T.z[Math.min(T.n-1,i+3)])===6));
@@ -7486,7 +7488,7 @@ function cjInst(key,mkGeo,mat,list,mx,mz,place){
 function cjBuildTile(t){
   const S=W3.scene, grp=new THREE.Group(), M=cjMaterials(), t0=W3.tiles.length;
   const rb=cjRibbons(t.runs,t.junc,t.mruns);
-  for(const k in rb){ const m=new THREE.Mesh(rb[k],k==="pad"||k==="side"?M.road:M[k]); if(k==="brg") m.castShadow=true; m.receiveShadow=true; m.renderOrder={side:.5,pad:1,road:2,gravel:2,pave:2,mark:3,msol:4,mdash:4,walk:0,brg:0}[k]; grp.add(m); }
+  for(const k in rb){ const m=new THREE.Mesh(rb[k],k==="pad"||k==="side"?M.road:M[k]); if(k==="brg") m.castShadow=true; m.receiveShadow=true; m.renderOrder={side:.5,pad:1,road:2,gravel:2,pave:2,mark:3,msol:4,mdash:4,walk:0,walkA:0,walkS:0,kerb:0,brg:0}[k]; grp.add(m); }
   if(t.blds.length){ const bg=cjBuildingGeos(t.blds);
     for(const k in bg){ if(!bg[k]) continue; const m=new THREE.Mesh(bg[k],k==="roof"?M.roof:M.fac[k]); m.castShadow=true; m.receiveShadow=true; grp.add(m); }
     // their shadows, laid on the ground for the whole city (the sun's shadow map only reaches 60 m round the car)
@@ -14833,6 +14835,7 @@ function lkStyle(b){
     else if(A<1500 && q<.3){ K.shape="hip"; roofIt("metal"); }
     else { K.top=Math.floor(lkH(b,94)*4); K.memb=pick([[1,1,1],[.6,.66,.78],[1.25,.72,.55],[.7,.98,.78],[1.25,1.18,1],[.52,.52,.55]],95); K.par=pick([[.6,.58,.55],[.68,.3,.22],[.3,.4,.55],[.82,.76,.62],[.35,.36,.38],[.4,.52,.42]],96); }
   }
+  if(b.plain){ K.wall="panel"; K.tint=[1,.97,.9]; K.shape="flat"; K.roof="flat"; K.rtint=[1,1,1]; K.low=undefined; K.top=0; K.balc=1; K.round=0; K.vault=false; K.tint2=null; K.cornice=false; K.shops=false; K.memb=[.55,.55,.58]; K.par=[.6,.58,.55]; }
   // modern buildings outside the old centre, and anything with a rounded corner, have flat roofs
   if(dC>=1500 && !b.paint && !b.towers && ((b.ht>=8 && ["newres","ribbon","glass","modern","office"].includes(K.wall)) || (K.round && b.ht>=8))){ K.shape="flat"; K.roof="flat"; K.rtint=[1,1,1]; K.low=undefined; K.top=b.ht>20?3:0; K.memb=pick([[.52,.52,.55],[.6,.6,.62],[.45,.45,.48],[.72,.7,.66]],95); K.par=K.par||[.6,.58,.55]; }
   b.pitch=false; b.hip=K.shape!=="flat"; b.tint=K.tint;
@@ -14962,6 +14965,9 @@ cjMaterials=function(){
   const M=_lkMat(); const L=lkMats();
   if(!M.lk){ M.lk=true;
     const wt=lkWalkTex(); M.walk.map=wt; M.walk.normalMap=normalFromHeight(wt.image,2.2); if(!(W3.E&&W3.E.snow)) M.walk.color.set(0xffffff); M.walk.needsUpdate=true;
+    const snow=W3.E&&W3.E.snow, mk=(t,rough)=>new THREE.MeshStandardMaterial({map:t,normalMap:normalFromHeight(t.image,1.4),roughness:rough,color:snow?0xffffff:0xffffff,side:THREE.DoubleSide});
+    M.walkA=mk(lkSideTex("asphalt"),.96); M.walkS=mk(lkSideTex("slab"),.88);
+    M.kerb=new THREE.MeshStandardMaterial({color:snow?0xf2f4f8:0xd9d5ca,roughness:.8,side:THREE.DoubleSide});
     for(const k in L) M.fac["lk_"+k]=L[k];
     for(const k of ["panel","panel2","panel3","shop","glass","office","modern"]){ const m=M.fac[k].clone(); m.side=THREE.DoubleSide; M.fac["lk_"+k]=m; }
     const gt=grassTuftTexture(); gt.__keep=true; M.grass=new THREE.MeshLambertMaterial({map:gt,alphaTest:.45,vertexColors:true,side:THREE.DoubleSide});
@@ -15076,6 +15082,17 @@ function lkWalkTex(){
   g.fillStyle="#3a3734"; g.fillRect(346,0,5,1024);
   g.fillStyle="#d6d3ca"; g.fillRect(351,0,33,1024); for(let y=0;y<1024;y+=128){ g.fillStyle="#6a665f"; g.fillRect(351,y,33,4); }
   return (LKWALK=lkTex(cv));
+}
+/* the other two pavements: worn asphalt with patches, and large stone slabs (same size as the pavers: 3 m by 8 m) */
+function lkSideTex(kind){
+  const cv=lkCanvas(384,1024), g=cv.getContext("2d"), R=rng(kind==="slab"?31:57);
+  if(kind==="slab"){ g.fillStyle="#6d6961"; g.fillRect(0,0,384,1024);
+    for(let r=0;r<12;r++) for(let c=0;c<5;c++){ const v=R()*30, x=c*96-(r%2)*48, y=r*85.34; g.fillStyle=`rgb(${160+v|0},${155+v|0},${143+v|0})`; g.fillRect(x+2,y+2,92,81); } }
+  else { g.fillStyle="#6b6a68"; g.fillRect(0,0,384,1024);
+    for(let i=0;i<7;i++){ g.fillStyle=`rgba(${R()<.5?"40,40,42":"120,118,112"},.45)`; g.fillRect(R()*330,R()*960,40+R()*130,30+R()*110); }
+    g.strokeStyle="rgba(35,35,36,.55)"; g.lineWidth=2; for(let i=0;i<9;i++){ let x=R()*384, y=R()*1024; g.beginPath(); g.moveTo(x,y); for(let k=0;k<6;k++){ x+=R()*44-22; y+=R()*44-10; g.lineTo(x,y); } g.stroke(); } }
+  for(let i=0;i<14000;i++){ g.fillStyle=`rgba(${R()<.5?"0,0,0":"255,255,255"},${R()*.13})`; g.fillRect(R()*384,R()*1024,3,3); }
+  return lkTex(cv);
 }
 /* ----- paint on the road: zebra crossings and stop lines at junctions, arrows before them ----- */
 let LKPAINT=null;
@@ -15378,11 +15395,24 @@ function pTree(g,kind,x,z,s,n){ const m=new THREE.Mesh(cjTreeVariant(kind,n||0,f
   m.position.set(x,CITY.terr(x,z),-z); m.scale.setScalar(s||1); m.rotation.y=(x*7+z*3)%6.28; m.castShadow=true; g.add(m); }
 /* paint the ground cell by cell, leaving out whatever "no" says */
 function pPaint(g,x0,z0,x1,z1,inside,mat,lift){
-  const P=[], c=1.5; for(let x=x0;x<x1;x+=c) for(let z=z0;z<z1;z+=c){ const mx=x+c/2, mz=z+c/2; if(!inside(mx,mz)||cjOnAnyRoad(mx,mz,1.2)||pInBuilding(mx,mz)) continue;
+  const P=[], c=1.5; for(let x=x0;x<x1;x+=c) for(let z=z0;z<z1;z+=c){ const mx=x+c/2, mz=z+c/2; if(!inside(mx,mz)||cjOnAnyRoad(mx,mz,1.2)||cjOnMinor(mx,mz,.8)||pInBuilding(mx,mz)) continue;
     cityDrape(P,x,z,x+c,z,x+c,z+c,lift,0); cityDrape(P,x,z,x+c,z+c,x,z+c,lift,0); }
   // drawn over the paved square of the map, which lies only a few centimetres below
   mat.polygonOffset=true; mat.polygonOffsetFactor=-3; mat.polygonOffsetUnits=-10;
   if(P.length){ const m=pMesh(g,P,null,mat); m.castShadow=false; m.renderOrder=.6; } }
+/* a rectangular lawn (length l along the angle a, width w) with a stone edge and a low iron fence, open in the middle of each side */
+function pLawn(g,cx,cz,l,w,a,mat){
+  const c=Math.cos(a), s=Math.sin(a), P=(u,v)=>[cx+u*c-v*s, cz+u*s+v*c], V=[];
+  for(let u=-l/2;u<l/2-.01;u+=2) for(let v=-w/2;v<w/2-.01;v+=2){ const A=P(u,v), B=P(u+2,v), C=P(u+2,v+2), D=P(u,v+2); cityDrape(V,...A,...B,...C,.08,0); cityDrape(V,...A,...C,...D,.08,0); }
+  mat.polygonOffset=true; mat.polygonOffsetFactor=-3; mat.polygonOffsetUnits=-10; mat.side=THREE.DoubleSide; const m=pMesh(g,V,null,mat); m.castShadow=false; m.renderOrder=.6;
+  const stone=pMat(0xd2cdc0), iron=pMat(0x2b2f31,{metalness:.5,roughness:.5});
+  for(const [A,B] of [[P(-l/2,-w/2),P(l/2,-w/2)],[P(l/2,-w/2),P(l/2,w/2)],[P(l/2,w/2),P(-l/2,w/2)],[P(-l/2,w/2),P(-l/2,-w/2)]]){
+    const L=Math.hypot(B[0]-A[0],B[1]-A[1]), n=Math.round(L/2), ry=-Math.atan2(B[1]-A[1],B[0]-A[0]);
+    for(let k=0;k<n;k++){ const t=(k+.5)/n, x=A[0]+(B[0]-A[0])*t, z=A[1]+(B[1]-A[1])*t, y=CITY.terr(x,z);
+      pBox(g,L/n+.02,.24,.34,stone,x,y+.12,z,-ry);
+      if(Math.abs(t-.5)*L<2.2) continue;                    // the way in
+      pBox(g,L/n,.06,.06,iron,x,y+.66,z,-ry); for(const d of [-.33,.33]) pBox(g,.05,.5,.05,iron,x+(B[0]-A[0])/L*d*L/n,y+.45,z+(B[1]-A[1])/L*d*L/n,-ry); } }
+}
 const pEll=(cx,cz,rx,rz,ang)=>(x,z)=>{ const c=Math.cos(ang||0), s=Math.sin(ang||0), u=(x-cx)*c+(z-cz)*s, v=-(x-cx)*s+(z-cz)*c; return u*u/(rx*rx)+v*v/(rz*rz)<1; };
 
 /* a horseman on a stone pedestal; faces "head" (0 = north, clockwise) */
@@ -15411,16 +15441,16 @@ function pUnirii(cx,cz,g){
   const grass=pMat(0x5f8a3a,{side:THREE.FrontSide}), path=pMat(0xb7b0a2,{side:THREE.FrontSide}), bed=pMat(0xa8433a,{side:THREE.FrontSide});
   const [sx,sz]=PXZ(46.769539,23.589831), [kx,kz]=PXZ(46.769953,23.589574), ca=Math.cos(.17), sa=Math.sin(.17);
   const church=(x,z,m)=>{ const u=(x-kx)*ca+(z-kz)*sa, v=-(x-kx)*sa+(z-kz)*ca; return (u>-35-m&&u<36+m&&Math.abs(v)<14+m)||(Math.abs(u+4)<7+m&&v>0&&v<26+m); };
-  const plaza=pEll(sx,sz,13,13), a=pEll(kx,kz+1,52,33,.45), south=pEll(20,-68,34,19,.5);
+  const plaza=pEll(sx,sz,13,13), a=pEll(kx,kz+1,52,33,.45), SA=.5, sc=Math.cos(SA), ss=Math.sin(SA), SC=[22,-68], south=(x,z)=>Math.abs((x-SC[0])*sc+(z-SC[1])*ss)<23&&Math.abs(-(x-SC[0])*ss+(z-SC[1])*sc)<12;
   pPaint(g,kx-60,kz-45,kx+60,kz+45,(x,z)=>a(x,z)&&!church(x,z,5)&&!plaza(x,z)&&!cjOnAnyRoad(x,z,4.5),grass,.07);
-  pPaint(g,-25,-100,65,-40,(x,z)=>south(x,z)&&!plaza(x,z)&&!cjOnAnyRoad(x,z,4.5),grass,.07);
+  pLawn(g,SC[0],SC[1],46,24,SA,grass);
   pPaint(g,sx-13,sz-13,sx+13,sz+13,plaza,path,.08);
   for(const s of [-1,1]) pPaint(g,sx+s*9-3,sz-9,sx+s*9+3,sz+5,pEll(sx+s*9,sz-2,2.2,6),bed,.12);
   pMatia(g,sx,sz,Math.PI);
   const kinds=["linden","maple","linden","tree","birch"]; let n=0;
   const plant=(x,z,s)=>{ if(church(x,z,8)||Math.hypot(x-sx,z-sz)<17||cjOnAnyRoad(x,z,6)||pInBuilding(x,z)) return; pTree(g,kinds[n%5],x,z,s,n%4); n++; };
   for(let i=0;i<22;i++){ const t=i/22*Math.PI*2; const c=Math.cos(.45), s=Math.sin(.45), u=Math.cos(t)*45, v=Math.sin(t)*27; plant(kx+u*c-v*s,kz+1+u*s+v*c,.85+.25*((i*7)%5)/5); }
-  for(let i=0;i<26;i++){ const t=i*2.4, r=Math.sqrt((i+.5)/26), c=Math.cos(.5), s=Math.sin(.5), u=Math.cos(t)*r*30, v=Math.sin(t)*r*16; plant(20+u*c-v*s,-68+u*s+v*c,.8+.3*((i*3)%4)/4); }
+  for(let i=0;i<26;i++){ const t=i*2.4, r=Math.sqrt((i+.5)/26), u=Math.cos(t)*r*20, v=Math.sin(t)*r*10; plant(SC[0]+u*sc-v*ss,SC[1]+u*ss+v*sc,.8+.3*((i*3)%4)/4); }
   for(let i=0;i<40;i++){ const t=i/40*Math.PI*2, x=sx+Math.cos(t)*14.5, z=sz+Math.sin(t)*14.5; if(!church(x,z,3)&&!cjOnAnyRoad(x,z,1.5)&&i%10>1) pTree(g,"bush",x,z,.8,i%3); }
 }
 /* ----- Piața Mihai Viteazu: the voivode on horseback and the pool in front of him ----- */
@@ -15696,6 +15726,7 @@ CITY.index=function(){ _towerIndex();
   add("Gara Cluj-Napoca",46.784305,23.586409,30,1500,21,pStation);
   add("Dedeman",46.785804,23.584179,40,8000,10,pDedeman);
   add("Opera Maghiară",46.772587,23.584268,25,1500,16,pOpera);
+  add("Monumentul Memorandiștilor",46.769303,23.591100,0,1e9,20,pMemo);
   add("Casa Radio",46.768659,23.547901,25,1000,38,pRadio);
   add("Monumentul Rezistenței Anticomuniste",46.771650,23.583910,0,1e9,8,pResistance);
   add("Platinia",46.763678,23.571358,40,4000,32,pPlatinia);
@@ -15714,6 +15745,7 @@ CITY.addLandmarks=function(S){ for(const L of CITY.landmarks){ const g=new THREE
 const CITY_FIX=[{lat:46.771472,lon:23.576177,h:26},        // Strada Octavian Goga: eight storeys
   {lat:46.772587,lon:23.584268,h:13},
   {lat:46.768711,lon:23.585421,h:13},
+  {lat:46.768934,lon:23.549240,h:14,kind:2,plain:true},
   {lat:46.768529,lon:23.590181,h:12},                          // south side of Piata Unirii: fewer floors, no turrets
   {lat:46.768294,lon:23.589624,h:18,kind:7,paint:[.97,.94,.86]}];                          // Opera Maghiară, under its dome
 /* bridges known to pass over a street, though they also cross water */
@@ -15721,7 +15753,7 @@ CITY.forced=r=>r.name==="Podul Locomotivei";
 const _fixIndex=CITY.index;
 CITY.index=function(){ for(const q of OW.cb) q.h0=q.h;
   for(const [x,z] of CITY_TOWERS){ let b=null,at=-1,bd=4; for(const q of OW.cb){ if(q.hidden) continue; for(let i=0;i<q.n;i++){ const d=Math.hypot(q.xs[i]-x,q.zs[i]-z); if(d<bd){ bd=d; b=q; at=i; } } }
-    if(b){ (b.towers=b.towers||[]).push(at); b.h=b.h0=x>50?13:16; b.styled=false; b.lk=null; } } for(const f of CITY_FIX){ const [x,z]=PXZ(f.lat,f.lon); let b=null,bd=25; for(const q of OW.cb){ const d=Math.hypot(q.cx-x,q.cz-z); if(d<bd){ b=q; bd=d; } } if(b){ b.h=f.h; b.h0=f.h; b.styled=false; if(f.kind) b.kind=f.kind; if(f.paint) b.paint=f.paint; b.lk=null; } } _fixIndex(); };
+    if(b){ (b.towers=b.towers||[]).push(at); b.h=b.h0=x>50?13:16; b.styled=false; b.lk=null; } } for(const f of CITY_FIX){ const [x,z]=PXZ(f.lat,f.lon); let b=null,bd=25; for(const q of OW.cb){ const d=Math.hypot(q.cx-x,q.cz-z); if(d<bd){ b=q; bd=d; } } if(b){ b.h=f.h; b.h0=f.h; b.styled=false; if(f.kind) b.kind=f.kind; if(f.paint) b.paint=f.paint; if(f.plain) b.plain=true; b.lk=null; } } _fixIndex(); };
 
 /* ----- the Anti-Communist Resistance monument: a white marble cube, the prisons named in black on its sides ----- */
 function pResistance(x,z,g){
@@ -15735,8 +15767,25 @@ function pResistance(x,z,g){
   m.position.set(x,y+.3+H/2,-z); m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true; g.add(m);
   pBox(g,H+2.4,.3,H+2.4,pMat(0x8f8b83),x,y+.15,z,ry);
 }
+/* the Memorandists' monument, 18.8 m: two tall stone pillars on a stepped base, a bronze bell hung between them,
+   its rope, the eternal flame and the words spoken at the trial */
+function pMemo(x,z,g){
+  const q=owNearestRoad(x,z,120), ry=q?q.r.T.hd[q.i]:0, y=CITY.terr(x,z), S=new THREE.Group(); S.position.set(x,y,-z); S.rotation.y=-ry; g.add(S);      // local z runs along the boulevard
+  const stone=pMat(0xd6d0c2), stone2=pMat(0xb5ae9e), bronze=pMat(0x5a4a2c,{metalness:.7,roughness:.4}), dark=pMat(0x26221d), flame=pMat(0xff8a20,{emissive:0xff6a00,emissiveIntensity:1});
+  const add=(geo,mat,px,py,pz)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(px,py,pz); m.castShadow=true; m.receiveShadow=true; S.add(m); return m; };
+  const box=(w,h,l,mat,px,py,pz)=>add(new THREE.BoxGeometry(w,h,l),mat,px,py,pz);
+  for(let k=0;k<3;k++) box(8-k*.9,.3,5.6-k*.8,stone2,0,.15+k*.3,0);
+  for(const s of [-1,1]){ box(1.25,17.2,1.1,stone,s*1.55,9.5,0); box(1.45,.35,1.3,stone2,s*1.55,18.25,0); box(.75,.45,.7,stone,s*1.55,18.6,0); }
+  box(1.9,.45,.55,dark,0,13.4,0);                                                                     // the yoke
+  add(new THREE.CylinderGeometry(.38,.85,1.35,16),bronze,0,12.45,0); add(new THREE.SphereGeometry(.4,12,8,0,6.283,0,1.5708),bronze,0,13.1,0); add(new THREE.TorusGeometry(.85,.07,8,20),bronze,0,11.78,0).rotation.x=Math.PI/2;
+  add(new THREE.CylinderGeometry(.035,.035,10.3,6),dark,0,6.6,0);
+  add(new THREE.CylinderGeometry(.55,.4,.45,14),bronze,0,1.2,1.4); add(new THREE.ConeGeometry(.3,.85,8),flame,0,1.85,1.4);
+  const t=canvasTex(512,160,(c,w,h)=>{ c.fillStyle="#3a352c"; c.fillRect(0,0,w,h); c.fillStyle="#e8ddc0"; c.textAlign="center"; c.font="bold 34px Georgia,serif"; c.fillText("„Existența unui popor nu se",w/2,62); c.fillText("discută, se afirmă!”",w/2,112); });
+  const pl=pMat(0xffffff,{map:t});
+  for(const s of [-1,1]){ const m=add(new THREE.PlaneGeometry(3.8,1.15),pl,0,.9+.6,s*2.35); m.rotation.y=s>0?0:Math.PI; box(4,1.3,.3,stone2,0,1.5,s*2.18); }
+}
 /* places kept free of benches and trees: [latitude, longitude, radius in metres] */
-const CITY_KEEPOUT=[[46.771650,23.583910,14]];
+const CITY_KEEPOUT=[[46.771650,23.583910,14],[46.769303,23.591100,7]];
 function cityKept(x,z){ for(const k of CITY_KEEPOUT){ const [cx,cz]=PXZ(k[0],k[1]); if(Math.hypot(x-cx,z-cz)<k[2]) return {x:cx,z:cz,r:k[2]}; } return null; }
 
 /* ----- domed corner towers (east metres, north metres of the corner): the twin palaces at the mouth of Iuliu Maniu,
@@ -16179,6 +16228,34 @@ cjDecode().then(()=>CITY.load()).then(()=>{
   wait();
 }).catch(e=>{ const l=document.querySelector("#ldr span"); if(l) l.textContent="Eroare: "+e.message; console.error(e); });
 window.CJV={V,goTo,pickAt,toggleMap,buildingAt,save};
+})();
+
+/* ----- low fences in front of the houses with yards: posts, two rails and pickets, along the wall that faces the street ----- */
+(function(){
+  const prev=cityExtras; let mats=null;
+  cityExtras=function(t,grp){
+    prev(t,grp);
+    if(!mats) mats=[0x6b4a33,0x2f3436,0xd9d4c8,0x3f5a45].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.75,side:THREE.DoubleSide}));
+    const V=mats.map(()=>[]);
+    const quad=(P,a,b,c,d)=>P.push(...a,...b,...c,...a,...c,...d);
+    for(const b of t.blds){
+      if(b.hidden||b.landmark||b.tower||b.paint) continue;
+      if(Math.hypot(b.cx,b.cz)<1200 || !(b.kind===1 || (b.kind===0 && Math.abs(cjArea(b))<230 && b.ht<9.5))) continue;     // houses outside the centre
+      // the wall that looks at the nearest street, four to fourteen metres away
+      let best=null;
+      for(let i=0;i<b.n;i++){ const j=(i+1)%b.n, ax=b.xs[i], az=b.zs[i], bx=b.xs[j], bz=b.zs[j], L=Math.hypot(bx-ax,bz-az); if(L<4) continue;
+        const ux=(bx-ax)/L, uz=(bz-az)/L, nx=uz, nz=-ux, mx=(ax+bx)/2, mz=(az+bz)/2;
+        for(let d=3;d<=14;d+=1) if(cjOnAnyRoad(mx+nx*d,mz+nz*d,0)||cjOnMinor(mx+nx*d,mz+nz*d,0)){ if(!best||d<best.d) best={d:d,ux:ux,uz:uz,nx:nx,nz:nz,mx:mx,mz:mz,L:L}; break; } }
+      if(!best||best.d<4) continue;
+      const k=(b.i*7)%4, off=Math.min(best.d-2.2,5), half=best.L/2+1.6, P=V[k];
+      const at=s=>[best.mx+best.ux*s+best.nx*off, best.mz+best.uz*s+best.nz*off];
+      const bar=(p,q,y0,y1)=>{ const gp=CITY.terr(p[0],p[1]), gq=CITY.terr(q[0],q[1]); quad(P,[p[0],gp+y0,-p[1]],[q[0],gq+y0,-q[1]],[q[0],gq+y1,-q[1]],[p[0],gp+y1,-p[1]]); };
+      for(let s=-half;s<half-.1;s+=.22){ const p=at(s), q=at(s+.11); if(cjOnAnyRoad(p[0],p[1],.3)||cjOnMinor(p[0],p[1],.3)||pInBuilding(p[0],p[1])) continue;
+        if(Math.abs(s)<.8) continue;                 // the gate
+        bar(p,q,.1,1.15); bar(p,at(s+.22),.3,.38); bar(p,at(s+.22),.88,.96); }
+    }
+    V.forEach((P,k)=>{ if(!P.length) return; const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); g.computeVertexNormals(); const m=new THREE.Mesh(g,mats[k]); m.receiveShadow=true; grp.add(m); });
+  };
 })();
 
 /* ----- street and landmark names over the picture, as on a map; drawn on their own canvas so the text stays sharp ----- */
@@ -16790,7 +16867,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 24"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 25"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
