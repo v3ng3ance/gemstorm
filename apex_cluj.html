@@ -6034,7 +6034,7 @@ function pedGeometries(){
 }
 function buildPedMeshes(S){
   const G2=pedGeometries(), mat=()=>new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8});
-  const N=COARSE?30:60; PEDS.n=N;
+  const N=COARSE?16:28; PEDS.n=N;
   const mk=(geo)=>{ const m=new THREE.InstancedMesh(geo,mat(),N); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.castShadow=true; m.receiveShadow=false; m.frustumCulled=false; S.add(m); return m; };
   PEDS.parts={torso:mk(G2.torso), hips:mk(G2.hips), skirt:mk(G2.skirt), head:mk(G2.head), hairS:mk(G2.hairS), hairL:mk(G2.hairL),
@@ -6620,6 +6620,7 @@ function owBuildings(){ return []; }
 function owRoadEnds(){ return []; }
 function owNatural(){ return 0; }
 function owH(x,z){ if(!(CJ.ready && cjLU(x,z)===6)) return 0; const C=CJ.meta.CELL; for(const [a,b] of [[C,0],[-C,0],[0,C],[0,-C]]) if(cjLU(x+a,z+b)!==6) return 0;     // a pool or the edge of the bank: solid ground
+  if(cjOnMinor(x,z,1)) return 0;                                // a side street or a small bridge over it
   const q=onrCore(x,z,14); return (q&&q.dist<q.hw+1)?0:-5.6; }   // water, except under the bridges
 function cityElev(){ return 0; }
 function buildOWData(){
@@ -6683,6 +6684,8 @@ function buildOWData(){
     for(const [x,z] of [[-4528,-2051],[-4511,-2064],[-4528,-2078],[-4532,-2077],[-4550,-2077]]){ const d=Math.hypot(x-cx,z-cz); if(d>R+1) CJ.ME.push({pts:[x+(x-cx)*2/d,z+(z-cz)*2/d,cx+(x-cx)*R/d,cz+(z-cz)*R/d],hw:2.55,kind:0}); } }
   // reported from the ground: a street that carries on where the data breaks it off
   if(!CJ.gapFix){ CJ.gapFix=true; CJ.ME.push({pts:[-6691,-3281,-6702,-3283],hw:3.2,kind:0}); }
+  // Podul Garibaldi was only a picture: a street now runs over it, from one bank to the other
+  if(!CJ.gariFix){ CJ.gariFix=true; CJ.ME.push({pts:[-1585.3,-236.5,-1620.7,-184.5],hw:4.4,kind:0}); }
   (CJ.ME||[]).forEach(e=>{ const T=cjCenterline(e.pts,e.hw); if(T.n<2) return; const mi=OW.minor.length; OW.minor.push({hw:e.hw,T:T,kind:e.kind||0});
     for(let i=0;i<T.n;i++){ const k=(Math.floor(T.x[i]/24)+1000)*4096+(Math.floor(T.z[i]/24)+1000); let l=OW.mhash.get(k); if(!l) OW.mhash.set(k,l=[]); l.push(mi,i); }
     let cur=null, st=0; for(let i=0;i<T.n;i++){ const k=tk(T.x[i],T.z[i]); if(k!==cur){ if(cur!==null) (tile(cur).mruns=tile(cur).mruns||[]).push([mi,st,i]); cur=k; st=Math.max(0,i-1); } }
@@ -7030,7 +7033,10 @@ function updateTraffic(dt0){
         if(!t.r.ow && T.len>30){ const ns2=clamp(t.s-t.dir*14,4,T.len-4); startTurn(t,t.r,ns2,-t.dir,0,true); t.turn.uturn=true; continue; }
         if(!cjInView(t.x,t.z) && trafficRespawn(t,180,440,true)) continue; t.v=0; tgt=0; }
     }
-    t.v=t.v<tgt?Math.min(tgt,t.v+3*dt):Math.max(tgt,t.v-7*dt);
+    // the wanted speed changes smoothly (quicker down than up), so a car in a queue doesn't surge and brake by turns
+    t.ts=t.ts===undefined?tgt:t.ts+(tgt-t.ts)*Math.min(1,dt*(tgt<t.ts?5:1.2));
+    const want=tgt<.3?tgt:t.ts;
+    t.v=t.v<want?Math.min(want,t.v+2.5*dt):Math.max(want,t.v-7*dt);
     t.s=clamp(t.s+t.v*dt*t.dir,0,T.len);
     placeOnRoad(t);
   }
@@ -7043,7 +7049,7 @@ function updateTraffic(dt0){
           // t is behind u if u lies ahead along t's heading
           const uAhead=dx*Math.sin(t.yaw)+dz*Math.cos(t.yaw)>0, tAhead=-dx*Math.sin(u.yaw)-dz*Math.cos(u.yaw)>0;
           // crossing paths: one of them goes first, not both waiting for ever
-          if(uAhead && (!tAhead || L.indexOf(t)>L.indexOf(u))){ t.v=Math.min(t.v,(u.v||0)*.5); t.stop=Math.max(t.stop||0,.4); } } } } }     // it waits; no jerking back along its lane
+          if(uAhead && (!tAhead || L.indexOf(t)>L.indexOf(u))){ const hard=d<need-1.4; t.v=Math.min(t.v,Math.max(hard?0:(u.v||0)*.85,t.v-(hard?30:9)*dt0)); if(hard) t.stop=Math.max(t.stop||0,.4); } } } } }     // it waits; no jerking back along its lane
 }
 function pedRespawn(p,dmin,dmax){
   const B=G.P; if(!B||!OW.roads) return false;
@@ -7051,7 +7057,9 @@ function pedRespawn(p,dmin,dmax){
     if(!q||!q.r.sw) continue; const r=q.r, T=r.T; if(T.len<20) continue;
     p.r=r; p.s=clamp(q.i*STEP,4,T.len-4); p.dir=Math.random()<.5?1:-1;
     p.home=(Math.random()<.5?-1:1)*(r.hw+.9+Math.random()*1.6); p.off=p.home; p.dodge=0; p.s=clamp(p.s,r.pe0||4,r.pe1||T.len-4);
-    pedPlace(p); if(cjOnAnyRoad(p.x,p.z,.4)||cjOnMinor(p.x,p.z,.4)){ p.r=null; continue; } p.px=null; p.ry=p.yaw; return true; }
+    pedPlace(p); if(cjOnAnyRoad(p.x,p.z,.4)||cjOnMinor(p.x,p.z,.4)){ p.r=null; continue; }
+    if(PEDS.list.some(o=>o!==p&&o.r&&Math.abs(o.x-p.x)<22&&Math.abs(o.z-p.z)<22)){ p.r=null; continue; }     /* spread out, not in clumps */
+    p.px=null; p.ry=p.yaw; return true; }
   return false;
 }
 
@@ -8733,7 +8741,7 @@ function adapt(dt){
 const FRAMEDT=[];
 function loop(now){
   requestAnimationFrame(loop);          // keep the loop alive even if a frame throws
-  let dt=Math.max(0,now-last)/1000; last=now;      // the frame's time stamp can be older than a clock reset made during it: never run time backwards
+  let dt=Math.max(1,now-last)/1000; last=now;      // the frame's time stamp can be older than a clock reset made during it: never run time backwards
   // the browser's frame times wobble (a late frame, then a short one) while the screen still shows frames evenly:
   // stepping the world by the raw wobble made everything jump forward and back. A short running average follows a
   // real change of frame rate within a few frames but irons out the wobble
@@ -14518,7 +14526,7 @@ float nz(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); vec4 h=fract(s
   const w=M.X1-M.X0, h=M.Z1-M.Z0;
   for(let cj=0;cj<TH-1;cj+=CH) for(let ci=0;ci<W-1;ci+=CH){
     const nx=Math.min(CH,W-1-ci), nz=Math.min(CH,TH-1-cj), P=[], U=[], I=[], WP=[], WI=[]; let wn=0;
-    for(let j=0;j<=nz;j++) for(let i=0;i<=nx;i++){ const x=M.X0+(ci+i)*C, z=M.Z0+(cj+j)*C; P.push(x,H[(cj+j)*W+ci+i]/10-.04,-z); U.push((x-M.X0)/w,1-(M.Z1-z)/h); }
+    for(let j=0;j<=nz;j++) for(let i=0;i<=nx;i++){ const x=M.X0+(ci+i)*C, z=M.Z0+(cj+j)*C; P.push(x,H[(cj+j)*W+ci+i]/10-.04-(CITY.low&&CITY.low[(cj+j)*W+ci+i]?.25:0),-z); U.push((x-M.X0)/w,1-(M.Z1-z)/h); }
     for(let j=0;j<nz;j++) for(let i=0;i<nx;i++){ const a=j*(nx+1)+i, b=a+1, c=a+nx+1, d=c+1; I.push(a,b,c, b,d,c);
       // water where the map has it, a little below the banks
       const x=M.X0+(ci+i)*C, z=M.Z0+(cj+j)*C; let wet=false; for(let u=0;u<=C&&!wet;u+=8) for(let v=0;v<=C;v+=8) if(cjLU(x+u,z+v)===6){ wet=true; break; }
@@ -14633,15 +14641,47 @@ CITY.farUpdate=function(cam){
     if(show && !t.far && budget>0){ budget--; t.far=cityFar(t); t.farScene=W3.scene; W3.scene.add(t.far); }
     if(t.far) t.far.visible=show; }
 };
-/* reported from the ground: the car stood askew here, the street followed the slope sideways. The grid points around it
-   take the height of its middle, so the ground, the road and the car are all level across */
-const CITY_LEVEL=["Strada General Dragalina"];
+/* reported from the ground: streets on the river bank and others stood askew. The height data dips into the river bed
+   and follows every slope across a street, while real streets are built level from side to side. So the grid points by the
+   water take their height from the land further back, and those along a street take the height of its middle */
 function cityLevel(){
   if(CITY.levelled) return; CITY.levelled=true;
-  const M=CJ.meta, C=CITY.TC, W=CITY.TW, pts=[];
-  for(const r of OW.roads){ if(!CITY_LEVEL.includes(r.name)) continue; for(let i=0;i<r.T.n;i++) pts.push([r.T.x[i],r.T.z[i],CITY.terr(r.T.x[i],r.T.z[i])]); }
-  if(!pts.length) return;
-  for(let j=0;j<CITY.TH;j++) for(let i=0;i<W;i++){ const x=M.X0+i*C, z=M.Z0+j*C; let bd=2304, y=null; for(const p of pts){ const d=(p[0]-x)*(p[0]-x)+(p[1]-z)*(p[1]-z); if(d<bd){ bd=d; y=p[2]; } } if(y!==null) CITY.H[j*W+i]=Math.round(y*10); }
+  const M=CJ.meta, C=CITY.TC, W=CITY.TW, TH=CITY.TH, H=CITY.H;
+  const wet=new Uint8Array(W*TH);
+  for(let j=0;j<TH;j++) for(let i=0;i<W;i++){ const x=M.X0+i*C, z=M.Z0+j*C; for(let u=-32;u<=32&&!wet[j*W+i];u+=8) for(let v=-32;v<=32;v+=8) if(cjLU(x+u,z+v)===6){ wet[j*W+i]=1; break; } }
+  // fill inwards from the dry side, one ring at a time
+  const todo=Uint8Array.from(wet), F=Float32Array.from(H);
+  for(let ring=0;ring<12;ring++){ const set=[];
+    for(let j=1;j<TH-1;j++) for(let i=1;i<W-1;i++){ const k=j*W+i; if(!todo[k]) continue; let s=0,n=0; for(const q of [k-1,k+1,k-W,k+W,k-W-1,k-W+1,k+W-1,k+W+1]) if(!todo[q]){ s+=F[q]; n++; } if(n) set.push([k,s/n]); }
+    if(!set.length) break; for(const [k,v] of set){ F[k]=Math.max(v,F[k]); todo[k]=0; } }
+  for(let pass=0;pass<6;pass++){ const S=Float32Array.from(F); for(let j=1;j<TH-1;j++) for(let i=1;i<W-1;i++){ const k=j*W+i; if(wet[k]) F[k]=(S[k-1]+S[k+1]+S[k-W]+S[k+W]+4*S[k])/8; } }
+  for(let k=0;k<W*TH;k++) H[k]=Math.round(F[k]);
+  // bring the grid close to the streets' heights first, so the ground beside them agrees
+  const cell=40, hash=new Map(), key=(x,z)=>Math.floor(x/cell)*100000+Math.floor(z/cell);
+  for(let it=0;it<3;it++){
+    hash.clear();
+    for(const r of OW.roads){ const T=r.T; for(let i=0;i<T.n;i+=2){ const k=key(T.x[i],T.z[i]); let l=hash.get(k); if(!l) hash.set(k,l=[]); l.push(T.x[i],T.z[i],CITY.terr(T.x[i],T.z[i])); } }
+    const out=Int16Array.from(H);
+    for(let j=0;j<TH;j++) for(let i=0;i<W;i++){ const x=M.X0+i*C, z=M.Z0+j*C, a=Math.floor(x/cell), b=Math.floor(z/cell); let s=0, n=0;
+      for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const l=hash.get((a+u)*100000+b+v); if(!l) continue; for(let p=0;p<l.length;p+=3){ const d=(l[p]-x)*(l[p]-x)+(l[p+1]-z)*(l[p+1]-z); if(d>1600) continue; const w=1/((d+40)*(d+40)); s+=l[p+2]*w; n+=w; } }
+      if(n) out[j*W+i]=Math.round(s/n*10); }
+    H.set(out);
+  }
+  /* then exactly: on a street and its pavements the height is that of the street's middle, so it is dead level from one
+     side to the other and only climbs along its length. Beyond the pavements it eases into the land; where streets meet
+     they are blended. The drawn ground is set a little lower round the streets so it can't come up through them */
+  const G=16, seg=new Map(), low=CITY.low=new Uint8Array(W*TH), land=CITY.terr;
+  for(const r of OW.roads){ const T=r.T, mid=[]; for(let i=0;i<T.n;i++) mid.push(land(T.x[i],T.z[i]));
+    for(let i=0;i<T.n;i++){ let s=0,n=0; for(let d=-6;d<=6;d++){ const k=i+d; if(k>=0&&k<T.n){ s+=mid[k]; n++; } }
+      const q={x:T.x[i],z:T.z[i],y:s/n,full:r.hw+4}, k=Math.floor(q.x/G)*100000+Math.floor(q.z/G); let l=seg.get(k); if(!l) seg.set(k,l=[]); l.push(q);
+      if(i%3===0){ const a=Math.round((q.x-M.X0)/C), b=Math.round((q.z-M.Z0)/C); for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const x=a+u, z=b+v; if(x>=0&&z>=0&&x<W&&z<TH && Math.hypot(M.X0+x*C-q.x,M.Z0+z*C-q.z)<C) low[z*W+x]=1; } } } }
+  CITY.terr=function(x,z){
+    const a=Math.floor(x/G), b=Math.floor(z/G); let s=0, n=0, most=0;
+    for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const l=seg.get((a+u)*100000+b+v); if(!l) continue;
+      for(const q of l){ const d=Math.hypot(q.x-x,q.z-z); if(d>=q.full+6) continue; const m=d<=q.full?1:(q.full+6-d)/6, w=m/Math.pow(d+1,6); s+=q.y*w; n+=w; if(m>most) most=m; } }
+    if(!n) return land(x,z);
+    return most>=1 ? s/n : land(x,z)*(1-most)+s/n*most;
+  };
 }
 const _cityData=buildOWData;
 buildOWData=function(){ const had=OW.ready; _cityData(); if(!had){ cityLevel(); CITY.index(); CITY.clear(); } };
@@ -16600,7 +16640,7 @@ function pIng(x,z,g){
 function pGaribaldi(x,z,g){
   const ax=-1587, az=-234, bx=-1619, bz=-187, L=Math.hypot(bx-ax,bz-az), ux=(bx-ax)/L, uz=(bz-az)/L, ry=Math.atan2(uz,ux), nx=-uz, nz=ux;
   const ya=CITY.terr(ax,az), yb=CITY.terr(bx,bz), deck=pMat(0x44464a,{roughness:.9}), stone=pMat(0xb8b2a4,{roughness:.85}), steel=pMat(0x3f4c55,{metalness:.6}), n=Math.ceil(L/3);
-  const Y=t=>ya+(yb-ya)*t+.25+Math.sin(Math.PI*t)*.9;
+  const Y=t=>CITY.terr(ax+ux*L*t,az+uz*L*t)-.06;     // level with the street: the car drives on it
   for(let i=0;i<n;i++){ const t=(i+.5)/n, px=ax+ux*L*t, pz=az+uz*L*t, y=Y(t), l=L/n+.15;
     pBox(g,l,.5,10,deck,px,y-.2,pz,ry); pBox(g,l,.9,.5,stone,px+nx*5.1,y-.3,pz+nz*5.1,ry); pBox(g,l,.9,.5,stone,px-nx*5.1,y-.3,pz-nz*5.1,ry);
     for(const s of [-1,1]){ pBox(g,l,.12,.12,steel,px+nx*s*5.1,y+1.2,pz+nz*s*5.1,ry); pBox(g,.1,1.1,.1,steel,px+nx*s*5.1,y+.65,pz+nz*s*5.1,ry); } }
@@ -17512,7 +17552,7 @@ function hillPose(x,z,yaw){
 }
 function liftCar(m,x,z,yaw){
   const p=hillPose(x,z,yaw);
-  m.root.position.y+=p.y; m.root.rotation.order="YXZ"; m.root.rotation.x+=Math.atan(p.up); m.root.rotation.z-=Math.atan(p.over);
+  m.root.position.y+=p.y; m.root.rotation.order="YXZ"; m.root.rotation.x+=Math.atan(p.up); m.root.rotation.z+=Math.atan(p.over);
 }
 /* driving in the city the wheels stay on the road: the racing game throws the car in the air over sharp crests */
 const _susp=suspUpdate;
@@ -17730,7 +17770,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 6</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 7</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
