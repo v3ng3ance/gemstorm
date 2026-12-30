@@ -6025,7 +6025,7 @@ function pedGeometries(){
 }
 function buildPedMeshes(S){
   const G2=pedGeometries(), mat=()=>new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8});
-  const N=COARSE?70:180; PEDS.n=N;
+  const N=COARSE?30:60; PEDS.n=N;
   const mk=(geo)=>{ const m=new THREE.InstancedMesh(geo,mat(),N); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.castShadow=true; m.receiveShadow=false; m.frustumCulled=false; S.add(m); return m; };
   PEDS.parts={torso:mk(G2.torso), hips:mk(G2.hips), skirt:mk(G2.skirt), head:mk(G2.head), hairS:mk(G2.hairS), hairL:mk(G2.hairL),
@@ -6962,6 +6962,7 @@ function updateTraffic(dt0){
       if(F.t>3 && !cjInView(t.x,t.z)){ t.free=null; if(!trafficRespawn(t,180,440,true)) t.hidden=true; }     // towed away once you've looked away
       continue; }
     if(t.mode==="chase"||t.hidden||!t.r) continue;
+    if(!t.x&&!t.z) placeOnRoad(t);     // a car not yet set on its road would "turn" from the middle of the map, through houses
     { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>800*800 && !t.police; if(far){ if((OWS.tfN+ti)&1) continue; dt=dt0*2; } else dt=dt0; }     // half-rate only where nobody can see it stutter
     if(t.lane===undefined||t.lane>1) t.lane=0;
     const T=t.r.T;
@@ -6998,10 +6999,10 @@ function updateTraffic(dt0){
         const nx=cjNextRoad(t);
         if(nx){ const nr=nx.r, nd=nx.start?1:-1, ns=nx.start?Math.min(room+2,nr.T.len*.4):Math.max(nr.T.len-room-2,nr.T.len*.6);
           const nl=(!nr.ow&&nr.hw>5.5&&Math.random()<.5)?1:0; startTurn(t,nr,ns,nd,nl,false); continue; }
-        if(Math.hypot(t.x-B.x,t.z-B.z)>160 && !t.police && trafficRespawn(t,150,380)) continue;
+        if(!cjInView(t.x,t.z) && Math.hypot(t.x-B.x,t.z-B.z)>160 && !t.police && trafficRespawn(t,180,440,true)) continue;
         if(!cjInView(t.x,t.z) && trafficRespawn(t,180,440,true)) continue;      // a dead end: it goes elsewhere out of sight, never a U-turn on the spot in front of you
         if(!t.r.ow && T.len>30){ const ns2=clamp(t.s-t.dir*14,4,T.len-4); startTurn(t,t.r,ns2,-t.dir,0,true); t.turn.uturn=true; continue; }
-        if(trafficRespawn(t,60,380)) continue; t.v=0; tgt=0; }
+        if(!cjInView(t.x,t.z) && trafficRespawn(t,180,440,true)) continue; t.v=0; tgt=0; }
     }
     t.v=t.v<tgt?Math.min(tgt,t.v+3*dt):Math.max(tgt,t.v-7*dt);
     t.s=clamp(t.s+t.v*dt*t.dir,0,T.len);
@@ -7361,13 +7362,15 @@ function cjScenery(t,grp){
     if(l!==4 && R()<(l===3?.55:.45)){ bushes.push({kind:"bush",x:x,z:z,y:0,rot:R()*6.3,sc:.7+R()*.9,r:.5,hit:false,v:R()}); continue; }
     const pine=l===4?R()<.4:l===7?R()<.3:R()<.06, o={kind:pine?"pine":"tree",x:x,z:z,y:0,rot:R()*6.3,sc:.75+R()*.7,r:.45,hit:true,v:R()}; if(typeof CITYDECOR==="function"&&!CITYDECOR(o)) continue; trees.push(o); objs.push(o); }
   // rows of trees along the boulevards (lindens, chestnuts, maples), behind the pavement, clear of the lamps
-  for(const [ri,i0,i1] of t.runs){ const r=OW.roads[ri]; if(r.cls>2) continue; const T=r.T;
-    for(let i=i0;i<=i1;i++){ const sAt=i*STEP; if(sAt%13>=STEP) continue; if(sAt<r.pe0+6||sAt>r.pe1-6) continue; if(Math.abs((sAt%55)-0)<5) continue;
+  for(const [ri,i0,i1] of t.runs){ const r=OW.roads[ri]; if(r.cls>3) continue; const T=r.T;
+    for(let i=i0;i<=i1;i++){ const sAt=i*STEP; if(T.y[i]>1||sAt%9>=STEP) continue; if(sAt<r.pe0+6||sAt>r.pe1-6) continue; if(Math.abs((sAt%55)-0)<5) continue;
       for(const sg of [1,-1]){ const h=T.hd[i], d=sg*(r.hw+(r.sw?3.6:2.6)), x=T.x[i]+Math.cos(h)*d, z=T.z[i]-Math.sin(h)*d, l=cjLU(x,z);
         if(l===6||l===8||l===2) continue;
-        if(TM && !(cjTreeAt(x,z)||cjTreeAt(x+9,z)||cjTreeAt(x-9,z)||cjTreeAt(x,z+9)||cjTreeAt(x,z-9))) continue;
+        if(TM && r.cls>2 && !(cjTreeAt(x,z)||cjTreeAt(x+9,z)||cjTreeAt(x-9,z)||cjTreeAt(x,z+9)||cjTreeAt(x,z-9))) continue;
         if(cjOnAnyRoad(x,z,1.6)||cjOnMinor(x,z,1.2)||inBld(x,z,2.5)) continue;
-        const v=R(), o={kind:"tree",x:x,z:z,y:0,rot:R()*6.3,sc:.8+R()*.35,r:.45,hit:true,v:v,row:["linden","maple","linden","oak"][(ri*7)%4]}; if(typeof CITYDECOR==="function"&&!CITYDECOR(o)) continue; trees.push(o); objs.push(o); } } }
+        const v=R(), o={kind:"tree",x:x,z:z,y:0,rot:R()*6.3,sc:.8+R()*.35,r:.45,hit:true,v:v,row:["linden","maple","linden","oak"][(ri*7)%4]}; if(typeof CITYDECOR==="function"&&!CITYDECOR(o)) continue; trees.push(o); objs.push(o);
+        const bx=x+Math.sin(h)*4.5, bz=z+Math.cos(h)*4.5;                 // a shrub between two trees
+        if(!(cjOnAnyRoad(bx,bz,1.4)||cjOnMinor(bx,bz,1)||inBld(bx,bz,1.5))) bushes.push({kind:"bush",x:bx,z:bz,y:0,rot:R()*6.3,sc:.7+R()*.5,r:.5,hit:false,v:R()}); } } }
   for(const [ri,i0,i1] of t.runs){ const r=OW.roads[ri]; if(r.cls>1||!r.sw&&r.cls>0) continue; const T=r.T;
     for(let i=i0;i<=i1;i++){ if((i*STEP)%55>=STEP) continue; if(i*STEP<15||(T.n-1-i)*STEP<15) continue;
       for(const sg of [((i*STEP/55|0)%2)?1:-1]){      // one lamp every 55 m, sides taking turns
@@ -16717,7 +16720,7 @@ function draw(){
   if(!base) build();
   // in Apex Cluj: hidden behind the menu, and on the left while driving (the dials are bottom right)
   const am=window.APEX&&APEX.mode; cv.style.display=am==="menu"||am==="result"?"none":"block";
-  if(window.APEX&&!coarse){ cv.style.left=am==="drive"?"12px":"auto"; cv.style.right=am==="drive"?"auto":"12px"; }
+  if(window.APEX&&!coarse){ cv.style.top=am==="drive"?"58px":"auto"; cv.style.bottom=am==="drive"?"auto":"26px"; }
   const D=window.CJDrive&&CJDrive.D, S0=window.APEX&&APEX.mapState&&APEX.mapState(), on=!!(S0||(D&&D.on)), Q=S0||(on?D:V), x=Q.x, z=Q.z, yaw=Q.yaw;
   const g=cv.getContext("2d"), S=cv.width, h=S/2, zoom=on?1.25:.85;          // canvas pixels per base pixel
   g.setTransform(1,0,0,1,0,0); g.fillStyle="#232b33"; g.fillRect(0,0,S,S);
@@ -17337,13 +17340,20 @@ function makeRoutes(){
   for(const d of DEF){ try{ const e=buildRoute(d); if(e) A.routes.push(dress(e)); }catch(err){ console.warn(d[0],err); } }
 }
 /* the start points stand on the map as beacons: drive into one and press E */
+/* a quarter of the old height, fading out towards the top (the light is additive, so black is invisible) */
+function lowBeam(b){
+  const H=15, g=new THREE.CylinderGeometry(6,6,H,24,8,true), P=g.attributes.position, c=[];
+  for(let i=0;i<P.count;i++){ const k=Math.pow(1-(P.getY(i)/H+.5),1.6); c.push(k,k,k); }
+  g.setAttribute("color",new THREE.Float32BufferAttribute(c,3));
+  b.geometry.dispose(); b.geometry=g; b.position.y=H/2; b.material.vertexColors=true; b.material.opacity=.5; b.material.needsUpdate=true;
+}
 function placeMarkers(){
   for(const m of W3.markers) W3.scene.remove(m.grp); W3.markers=[];
   OW.events=A.routes;
   // routes that start at the same place get their beacons spread along their own line, so each can be read and entered
   const used=[];
   for(const e of A.routes){ let s=e.closed?0:8; while(used.some(q=>Math.hypot(q[0]-e.x,q[1]-e.z)<45) && s<e.T.len*.4){ s+=50; const f=frameAt(e.T,s); e.x=f.x; e.z=f.z; e.y=f.y; }
-    used.push([e.x,e.z]); W3.scene.add(eventMarker(e)); }
+    used.push([e.x,e.z]); W3.scene.add(eventMarker(e)); lowBeam(W3.markers[W3.markers.length-1].beam); }
 }
 
 /* ----- the player's car ----- */
@@ -17372,8 +17382,14 @@ function liftOnce(o){
   if(o.isInstancedMesh){ for(let i=0;i<o.count;i++){ o.getMatrixAt(i,M4); const e=M4.elements; e[13]+=h(e[12],-e[14]); o.setMatrixAt(i,M4); } o.instanceMatrix.needsUpdate=true; o.frustumCulled=false; }
   else o.position.y+=h(o.position.x,-o.position.z);
 }
+/* the car sits on the ground under its four wheels: no wheel goes below it */
 function liftCar(m,x,z,yaw){
-  m.root.position.y+=h(x,z); m.root.rotation.order="YXZ"; m.root.rotation.x+=slope(x,z,yaw,1.4); m.root.rotation.z-=side(x,z,yaw);
+  const fx=Math.sin(yaw), fz=Math.cos(yaw), rx=fz, rz=-fx, A=1.4, W=.85;
+  const w=(a,l)=>h(x+fx*a+rx*l,z+fz*a+rz*l);
+  const FL=w(A,-W), FR=w(A,W), RL=w(-A,-W), RR=w(-A,W), mean=(FL+FR+RL+RR)/4;
+  const up=(FL+FR-RL-RR)/2/(2*A), over=(FR+RR-FL-RL)/2/(2*W);          // rise per metre forwards and to the right
+  let gap=0; for(const q of [[A,-W,FL],[A,W,FR],[-A,-W,RL],[-A,W,RR]]) gap=Math.max(gap,q[2]-(mean+up*q[0]+over*q[1]));
+  m.root.position.y+=Math.max(h(x,z),mean+gap); m.root.rotation.order="YXZ"; m.root.rotation.x+=Math.atan(up); m.root.rotation.z-=Math.atan(over);
 }
 const _present=present;
 present=function(scene,cam){
@@ -17404,6 +17420,43 @@ owSurfY=function(x,z,hy){
   return _surf(x,z,hy);
 };
 
+/* damage in the city: nothing from knocks under 20 km/h, a fifth of the race game's otherwise */
+const _hit=hit;
+hit=function(dmg,v){ _hit(v<5.5?0:dmg*.2,v); };
+/* ----- calm police: only the patrol cars already in the traffic. One that sees you speeding follows the very path you
+   drove, so it never appears from nowhere, never goes through a house and never comes at you head on ----- */
+let COP=null, copWait=0;
+const heat=()=>{ const e=$("owHeat"); if(e) e.style.display="none"; };
+spawnChasers=function(){};
+startPursuit=function(){
+  if(COP||OWS.event||copWait>0) return; const B=G.P;
+  const t=OWS.traffic.filter(t=>t.police&&!t.hidden&&!t.free&&Math.hypot(t.x-B.x,t.z-B.z)<60)[0]; if(!t) return;
+  t.mode="chase"; t.turn=null; t.cv=t.v||8; OWS.heat=1;
+  COP={t:t, trail:[[B.x,B.z]], far:0, stop:0, time:0};
+  owHint("Poliția te urmărește. Oprește ca să primești amenda sau depărtează-te ca să scapi.");
+};
+function copEnd(msgText){
+  const t=COP.t; COP=null; copWait=60; OWS.heat=0; heat();
+  const q=owNearestRoad(t.x,t.z,200); if(q){ t.mode="drive"; t.turn=null; t.jDone=null; t.lane=0; t.r=q.r; t.s=clamp(q.i*STEP,8,q.r.T.len-8); t.dir=q.r.ow||Math.cos(q.r.T.hd[q.i]-t.yaw)>=0?1:-1; }
+  if(msgText) owHint(msgText);
+}
+updatePolice=function(dt){
+  const B=G.P; copWait=Math.max(0,copWait-dt);
+  if(COP && (OWS.event||!OWS.traffic.includes(COP.t)||COP.t.mode!=="chase")){ COP=null; OWS.heat=0; heat(); }
+  if(!COP){ OWS.heat=0; if(!OWS.event&&G.speed>34) startPursuit(); return; }
+  const t=COP.t, L=COP.trail, last=L[L.length-1], d=Math.hypot(B.x-t.x,B.z-t.z); COP.time+=dt;
+  if(Math.hypot(B.x-last[0],B.z-last[1])>4) L.push([B.x,B.z]);
+  // never faster than about 110 km/h, and it holds 14 m behind you
+  const vt=d<14?0:Math.min(30, Math.max(8,G.speed)+(d>30?4:0));
+  t.cv=t.cv<vt?Math.min(vt,t.cv+6*dt):Math.max(vt,t.cv-14*dt);
+  let step=Math.min(t.cv*dt, Math.max(0,d-12));
+  while(step>0 && L.length){ const dx=L[0][0]-t.x, dz=L[0][1]-t.z, l=Math.hypot(dx,dz); if(l<=step){ t.x=L[0][0]; t.z=L[0][1]; step-=l; L.shift(); if(!L.length) L.push([B.x,B.z]); if(l<1e-3) break; }
+    else { t.x+=dx/l*step; t.z+=dz/l*step; let a=Math.atan2(dx,dz)-t.yaw; while(a>Math.PI) a-=2*Math.PI; while(a<-Math.PI) a+=2*Math.PI; t.yaw+=a*Math.min(1,dt*8); step=0; } }
+  t.y=owGroundY(t.x,t.z); t.v=t.cv;
+  COP.far=d>130?COP.far+dt:0; COP.stop=G.speed<2&&d<25?COP.stop+dt:0;
+  if(COP.stop>2.5) copEnd("Ai primit o amendă pentru viteză.");
+  else if(COP.far>5||L.length>120||COP.time>90) copEnd("Ai scăpat de poliție.");
+};
 /* ----- which of the two runs this frame ----- */
 updateOW=function(dt){
   if(A.mode==="view") return VIEW.update(dt);
@@ -17411,15 +17464,19 @@ updateOW=function(dt){
   key.garage=false; key.map=false;
   OW.events=A.free?[]:A.routes;
   G0.update(dt);
+  if(!OWS.event) G.damage=Math.max(0,G.damage-dt*.02);      // strolling, the car slowly mends itself
   if(A.free) freeStep(dt);
 };
 renderOW=function(dt){
   if(!W3.ok||!W3.scene) return;
   if(A.mode==="view") return VIEW.render(dt);
   if(!driving()){ return; }                       // a menu is up: the last picture stays behind it
+  if(W3.camera.near!==.3){ W3.camera.near=.3; W3.camera.updateProjectionMatrix(); }   // the free camera's setting cut the road off under the car
   setCar(); document.body.classList.toggle("apexfree",!OWS.event);
   CITY.farUpdate(W3.camera);
   G0.render(dt);
+  const B=G.P; if(B&&W3.player){ const braking=((key.dn||G.assistBrk)&&!(B.u<-.5))||key.hb;
+    W3.player.lights.emissive.setHex(braking?0xff2010:0x300000); W3.player.lights.emissiveIntensity=braking?2.6:1; revLights(W3.player,B.u<-.25||G.gear===-1); }
 };
 drawOWHUD=function(){ if(driving()) G0.hud(); };
 drawPaceNote=function(){ if(driving()&&OWS.event) G0.pace(); };
@@ -17487,7 +17544,7 @@ function show(mode){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 2</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 3</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
@@ -17506,7 +17563,7 @@ function menu(){
   for(const e of A.routes){ if(tab!=="tt"&&e.type!==tab) continue; btn(grid,e.name+"<small>"+km(e)+"</small>",()=>race(e,tab)); }
   inner.appendChild(el("div",{style:"opacity:.65;margin-top:18px;font-size:13px"},"W/S accelerație și frână · A/D volan · Space frână de mână · C camera · R repune pe drum · E pornește cursa de la un marcaj · Esc meniu<br>© OpenStreetMap, Overture Maps (ODbL) · © ESA WorldCover · Copernicus DEM · ambientCG"));
 }
-function quit(){
+function quit(){ G.damage=0;
   if(OWS.event){ endEvent(); G.quickCluj=null; OWS.heat=0; G.started=true; G.finished=false; placeMarkers(); }
   freeStop(); msg("");
 }
@@ -17522,6 +17579,7 @@ function race(e,type){
   G.quickCluj=ev.id;                               // the rivals drive the same car as you
   show("drive");
   startEvent(ev);
+  owHint((ev.closed?(ev.laps||3)+" tururi. ":"")+"Urmează săgețile galbene de pe drum și linia roz de pe mini-hartă. "+(ev.type==="tt"||/Contratimp/.test(ev.name)?"Fă cel mai bun timp.":"Ajunge primul la FINISH."));
   if(W3.player) W3.player.root.visible=true;
 }
 function result(name,rows,note){
