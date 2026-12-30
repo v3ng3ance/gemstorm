@@ -14805,8 +14805,8 @@ function lkStyle(b){
   const q=lkH(b,80);
   if((K.wall==="newres"||K.wall==="ribbon"||K.wall==="glass"||K.wall==="modern") && q<.7){ K.round=2+lkH(b,81)*3.5; K.curvy=q<.45; }
   else if((K.wall==="oldplain"||K.wall==="secession"||K.wall==="brickface") && q<.3) K.round=1.5+lkH(b,81)*2;
-  if((K.wall==="baroque"||K.wall==="secession") && lkH(b,82)<.3 && !K.round && b.ht>6) K.turret=true;
   if(K.wall==="industrial" && lkH(b,83)<.55) K.vault=true;
+  if(b.paint){ K.wall="baroque"; K.tint=b.paint; K.shape="hip"; K.roof="slate"; K.rtint=[1,1,1]; K.cornice=true; K.shops=true; K.balc=0; K.round=0; K.tint2=null; }
   if(b.towers){ K.round=0; K.turret=false; K.vault=false; }
   // no more bare tops: low and mid-rise get a pitched roof, the tall and the very large one of four kinds of flat roof
   if(K.shape==="flat" && !K.vault){
@@ -15395,13 +15395,13 @@ function pUnirii(cx,cz,g){
   const [sx,sz]=PXZ(46.769539,23.589831), [kx,kz]=PXZ(46.769953,23.589574), ca=Math.cos(.17), sa=Math.sin(.17);
   const church=(x,z,m)=>{ const u=(x-kx)*ca+(z-kz)*sa, v=-(x-kx)*sa+(z-kz)*ca; return (u>-35-m&&u<36+m&&Math.abs(v)<14+m)||(Math.abs(u+4)<7+m&&v>0&&v<26+m); };
   const plaza=pEll(sx,sz,13,13), a=pEll(kx,kz+1,52,33,.45), south=pEll(20,-68,34,19,.5);
-  pPaint(g,kx-60,kz-45,kx+60,kz+45,(x,z)=>a(x,z)&&!church(x,z,5)&&!plaza(x,z),grass,.07);
-  pPaint(g,-25,-100,65,-40,(x,z)=>south(x,z)&&!plaza(x,z),grass,.07);
+  pPaint(g,kx-60,kz-45,kx+60,kz+45,(x,z)=>a(x,z)&&!church(x,z,5)&&!plaza(x,z)&&!cjOnAnyRoad(x,z,4.5),grass,.07);
+  pPaint(g,-25,-100,65,-40,(x,z)=>south(x,z)&&!plaza(x,z)&&!cjOnAnyRoad(x,z,4.5),grass,.07);
   pPaint(g,sx-13,sz-13,sx+13,sz+13,plaza,path,.08);
   for(const s of [-1,1]) pPaint(g,sx+s*9-3,sz-9,sx+s*9+3,sz+5,pEll(sx+s*9,sz-2,2.2,6),bed,.12);
   pStatue(g,sx,sz,Math.PI,{w:4.2,l:6.5,h:6,men:true});
   const kinds=["linden","maple","linden","tree","birch"]; let n=0;
-  const plant=(x,z,s)=>{ if(church(x,z,8)||Math.hypot(x-sx,z-sz)<17||cjOnAnyRoad(x,z,2.5)||pInBuilding(x,z)) return; pTree(g,kinds[n%5],x,z,s,n%4); n++; };
+  const plant=(x,z,s)=>{ if(church(x,z,8)||Math.hypot(x-sx,z-sz)<17||cjOnAnyRoad(x,z,6)||pInBuilding(x,z)) return; pTree(g,kinds[n%5],x,z,s,n%4); n++; };
   for(let i=0;i<22;i++){ const t=i/22*Math.PI*2; const c=Math.cos(.45), s=Math.sin(.45), u=Math.cos(t)*45, v=Math.sin(t)*27; plant(kx+u*c-v*s,kz+1+u*s+v*c,.85+.25*((i*7)%5)/5); }
   for(let i=0;i<26;i++){ const t=i*2.4, r=Math.sqrt((i+.5)/26), c=Math.cos(.5), s=Math.sin(.5), u=Math.cos(t)*r*30, v=Math.sin(t)*r*16; plant(20+u*c-v*s,-68+u*s+v*c,.8+.3*((i*3)%4)/4); }
   for(let i=0;i<40;i++){ const t=i/40*Math.PI*2, x=sx+Math.cos(t)*14.5, z=sz+Math.sin(t)*14.5; if(!church(x,z,3)&&!cjOnAnyRoad(x,z,1.5)&&i%10>1) pTree(g,"bush",x,z,.8,i%3); }
@@ -15581,13 +15581,15 @@ CITY.addLandmarks=function(S){ for(const L of CITY.landmarks){ const g=new THREE
 /* ----- heights told to us by someone who knows the place ----- */
 const CITY_FIX=[{lat:46.771472,lon:23.576177,h:26},        // Strada Octavian Goga: eight storeys
   {lat:46.772587,lon:23.584268,h:13},
-  {lat:46.768711,lon:23.585421,h:13}];                          // Opera Maghiară, under its dome
+  {lat:46.768711,lon:23.585421,h:13},
+  {lat:46.768529,lon:23.590181,h:12},                          // south side of Piata Unirii: fewer floors, no turrets
+  {lat:46.768294,lon:23.589624,h:18,kind:7,paint:[.97,.94,.86]}];                          // Opera Maghiară, under its dome
 /* bridges known to pass over a street, though they also cross water */
 CITY.forced=r=>r.name==="Podul Locomotivei";
 const _fixIndex=CITY.index;
 CITY.index=function(){ for(const q of OW.cb) q.h0=q.h;
   for(const [x,z] of CITY_TOWERS){ let b=null,at=-1,bd=4; for(const q of OW.cb){ if(q.hidden) continue; for(let i=0;i<q.n;i++){ const d=Math.hypot(q.xs[i]-x,q.zs[i]-z); if(d<bd){ bd=d; b=q; at=i; } } }
-    if(b){ (b.towers=b.towers||[]).push(at); b.h=b.h0=x>50?13:16; b.styled=false; b.lk=null; } } for(const f of CITY_FIX){ const [x,z]=PXZ(f.lat,f.lon); let b=null,bd=25; for(const q of OW.cb){ const d=Math.hypot(q.cx-x,q.cz-z); if(d<bd){ b=q; bd=d; } } if(b){ b.h=f.h; b.h0=f.h; b.styled=false; b.lk=null; } } _fixIndex(); };
+    if(b){ (b.towers=b.towers||[]).push(at); b.h=b.h0=x>50?13:16; b.styled=false; b.lk=null; } } for(const f of CITY_FIX){ const [x,z]=PXZ(f.lat,f.lon); let b=null,bd=25; for(const q of OW.cb){ const d=Math.hypot(q.cx-x,q.cz-z); if(d<bd){ b=q; bd=d; } } if(b){ b.h=f.h; b.h0=f.h; b.styled=false; if(f.kind) b.kind=f.kind; if(f.paint) b.paint=f.paint; b.lk=null; } } _fixIndex(); };
 
 /* ----- the Anti-Communist Resistance monument: a white marble cube, the prisons named in black on its sides ----- */
 function pResistance(x,z,g){
@@ -15606,8 +15608,8 @@ const CITY_KEEPOUT=[[46.771650,23.583910,14]];
 function cityKept(x,z){ for(const k of CITY_KEEPOUT){ const [cx,cz]=PXZ(k[0],k[1]); if(Math.hypot(x-cx,z-cz)<k[2]) return {x:cx,z:cz,r:k[2]}; } return null; }
 
 /* ----- domed corner towers (east metres, north metres of the corner): the twin palaces at the mouth of Iuliu Maniu,
-   two on each side so that they mirror each other, and the big house on the south side of Piata Unirii ----- */
-const CITY_TOWERS=[[64,52],[122,78],[70,44],[128,70],[16,-116],[42,-104]];
+   two on each side so that they mirror each other ----- */
+const CITY_TOWERS=[[64,52],[122,78],[70,44],[128,70]];
 
 /* ----- nothing grows or stands inside a house ----- */
 function cityBuildingDist(x,z){ let d=20; const gx=Math.floor(x/40), gz=Math.floor(z/40);
@@ -16524,7 +16526,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 16"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 17"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
