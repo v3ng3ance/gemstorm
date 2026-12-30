@@ -16201,15 +16201,15 @@ save();
 
 /* ----- input: ours comes first, so the game's own keys (map, garage, pause) stay quiet ----- */
 const keyName=e=>e.key.toLowerCase();
-addEventListener("keydown",e=>{ if(e.target.tagName==="INPUT"){ e.stopImmediatePropagation(); const box=e.target.closest("#vwPick"); if(!box) return;
+addEventListener("keydown",e=>{ if(window.APEX&&APEX.quiet()) return; if(e.target.tagName==="INPUT"){ e.stopImmediatePropagation(); const box=e.target.closest("#vwPick"); if(!box) return;
     if(box.style.display==="none") e.target.blur(); else { if(e.key==="Enter"){ e.preventDefault(); box.querySelector("#vwAdd").click(); } else if(e.key==="Escape") closePick(); return; } } const k=keyName(e); e.stopImmediatePropagation();
   if(["w","a","s","d"," ","c","shift","arrowup","arrowdown","arrowleft","arrowright"].includes(k)){ V.keys[k]=true; e.preventDefault(); }
   if(window.CJDrive) CJDrive.key(k); if(window.CJEdit) CJEdit.key(k); if(window.CJBuild) CJBuild.key(k); if(window.CJFacade) CJFacade.key(k); if(k==="m") toggleMap(); if(k==="v") bWx.click(); if(k==="g") bWalk.click(); if(k==="escape"){ mapBox.style.display="none"; pickBox.style.display="none"; } },true);
-addEventListener("keyup",e=>{ V.keys[keyName(e)]=false; if(e.target.tagName!=="INPUT") e.stopImmediatePropagation(); },true);
+addEventListener("keyup",e=>{ if(window.APEX&&APEX.quiet()) return; V.keys[keyName(e)]=false; if(e.target.tagName!=="INPUT") e.stopImmediatePropagation(); },true);
 addEventListener("blur",()=>{ V.keys={}; });
 let drag=null;
 const canvas=document.getElementById("gl");
-canvas.addEventListener("pointerdown",e=>{ drag={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false}; try{ canvas.setPointerCapture(e.pointerId); }catch(x){} if(document.activeElement) document.activeElement.blur(); });
+canvas.addEventListener("pointerdown",e=>{ if(window.APEX&&APEX.quiet()) return; drag={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false}; try{ canvas.setPointerCapture(e.pointerId); }catch(x){} if(document.activeElement) document.activeElement.blur(); });
 canvas.addEventListener("pointermove",e=>{ if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; drag.x=e.clientX; drag.y=e.clientY;
   if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>5) drag.moved=true;
   if(drag.moved){ V.yaw+=dx*.0045; V.pitch=Math.max(-1.5,Math.min(1.2,V.pitch-dy*.004)); } });
@@ -16711,14 +16711,18 @@ function build(){
 }
 function draw(){
   if(!V.ready||document.getElementById("ldr")) return;
-  if(!base){ build(); cv.style.display="block"; }
-  const D=window.CJDrive&&CJDrive.D, on=D&&D.on, x=on?D.x:V.x, z=on?D.z:V.z, yaw=on?D.yaw:V.yaw;
+  if(!base) build();
+  // in Apex Cluj: hidden behind the menu, and on the left while driving (the dials are bottom right)
+  const am=window.APEX&&APEX.mode; cv.style.display=am==="menu"||am==="result"?"none":"block";
+  if(window.APEX&&!coarse){ cv.style.left=am==="drive"?"12px":"auto"; cv.style.right=am==="drive"?"auto":"12px"; }
+  const D=window.CJDrive&&CJDrive.D, S0=window.APEX&&APEX.mapState&&APEX.mapState(), on=!!(S0||(D&&D.on)), Q=S0||(on?D:V), x=Q.x, z=Q.z, yaw=Q.yaw;
   const g=cv.getContext("2d"), S=cv.width, h=S/2, zoom=on?1.25:.85;          // canvas pixels per base pixel
   g.setTransform(1,0,0,1,0,0); g.fillStyle="#232b33"; g.fillRect(0,0,S,S);
   g.translate(h,h); g.rotate(-yaw); g.scale(zoom,zoom); g.drawImage(base,-(x-B.a)*K,-(B.d-z)*K);
+  if(S0&&S0.route){ const T=S0.route; g.strokeStyle="#ff3bd2"; g.lineWidth=7; g.beginPath(); for(let i=0;i<T.n;i+=3) i?g.lineTo((T.x[i]-x)*K,(z-T.z[i])*K):g.moveTo((T.x[i]-x)*K,(z-T.z[i])*K); g.stroke(); }
   g.setTransform(1,0,0,1,0,0);
   const spin=(dx,dz)=>{ const px=dx*K*zoom, py=-dz*K*zoom, c=Math.cos(-yaw), s=Math.sin(-yaw); return [px*c-py*s,px*s+py*c]; };
-  for(const m of CJMarkers){ let [px,py]=spin(m.x-x,m.z-z); const l=Math.hypot(px,py), max=h-20; if(l>max){ px*=max/l; py*=max/l; }
+  for(const m of (S0?CJMarkers.concat(S0.cars.map(c=>({x:c.x,z:c.z,color:c.color})),S0.events.map(e=>({x:e.x,z:e.z,color:e.closed?"#31e5ff":"#ffb400"}))):CJMarkers)){ let [px,py]=spin(m.x-x,m.z-z); const l=Math.hypot(px,py), max=h-20; if(l>max){ px*=max/l; py*=max/l; }
     g.fillStyle=m.color||"#ff4fa0"; g.strokeStyle="#fff"; g.lineWidth=3; g.beginPath(); g.arc(h+px,h+py,11,0,7); g.fill(); g.stroke(); }
   g.fillStyle="#ff3b30"; g.strokeStyle="#fff"; g.lineWidth=3; g.beginPath(); g.moveTo(h,h-17); g.lineTo(h+12,h+13); g.lineTo(h,h+6); g.lineTo(h-12,h+13); g.closePath(); g.fill(); g.stroke();
   const n=[Math.sin(-yaw)*(h-18),-Math.cos(-yaw)*(h-18)];
@@ -17284,11 +17288,11 @@ wait();
 const V=CJV.V;
 const D={on:false,x:0,z:0,yaw:0,v:0,rel:0,y:0,steer:0,mx:0,mz:0,cam:0,camYaw:0,camY:0,pick:0,mesh:null,roll:0};
 const el=(t,a,h)=>{ const e=document.createElement(t); Object.assign(e,a||{}); if(a&&a.style) e.setAttribute("style",a.style); if(h!==undefined) e.innerHTML=h; return e; };
-const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"), sel=el("select",{style:"display:none"});
+const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Apex Cluj (condu)"), sel=el("select",{style:"display:none"});
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 28"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 29"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
@@ -17315,6 +17319,7 @@ function makeMesh(){
   if(D.mesh.blob) D.mesh.blob.visible=false;
 }
 function toggle(){
+  location.href="apex_cluj.html?v=2"; return;      // driving now lives in Apex Cluj: the game's own physics, traffic and races
   if(!V.ready) return;
   D.on=!D.on; btn.textContent=D.on?"✖ Ieși din mașină":"🚗 Test drive"; sel.style.display=D.on?"":"none"; hud.style.display=D.on?"block":"none"; pad.style.display=D.on&&touch?"flex":"none";
   for(const id of ["vwPad","vwHelp"]){ const e=document.getElementById(id); if(e) e.style.display=D.on?"none":""; }

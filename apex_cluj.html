@@ -16714,7 +16714,10 @@ function build(){
 }
 function draw(){
   if(!V.ready||document.getElementById("ldr")) return;
-  if(!base){ build(); cv.style.display="block"; }
+  if(!base) build();
+  // in Apex Cluj: hidden behind the menu, and on the left while driving (the dials are bottom right)
+  const am=window.APEX&&APEX.mode; cv.style.display=am==="menu"||am==="result"?"none":"block";
+  if(window.APEX&&!coarse){ cv.style.left=am==="drive"?"12px":"auto"; cv.style.right=am==="drive"?"auto":"12px"; }
   const D=window.CJDrive&&CJDrive.D, S0=window.APEX&&APEX.mapState&&APEX.mapState(), on=!!(S0||(D&&D.on)), Q=S0||(on?D:V), x=Q.x, z=Q.z, yaw=Q.yaw;
   const g=cv.getContext("2d"), S=cv.width, h=S/2, zoom=on?1.25:.85;          // canvas pixels per base pixel
   g.setTransform(1,0,0,1,0,0); g.fillStyle="#232b33"; g.fillRect(0,0,S,S);
@@ -17466,13 +17469,15 @@ box.appendChild(inner); document.body.append(box,chip,mb);
 const TY={sprint:"Sprint",circuit:"Circuit",tt:"Contratimp"};
 let tab="sprint";
 const km=e=>(e.T.len/1000*(e.closed?e.laps:1)).toFixed(1)+" km"+(e.closed?" · "+e.laps+" ture":"");
+/* the streets right round the car are built before you set off, not under the wheels */
+function nearTiles(){ const B=G.P; if(!driving()||!B) return; for(const t of OW.tiles.values()) if(!t.built&&Math.hypot(t.mx-B.x,t.mz-B.z)<350) cjBuildTile(t); }
 function show(mode){
   A.mode=mode; const d=mode==="drive", view=mode==="view";
   document.body.classList.toggle("apexdrive",!view); document.body.classList.toggle("viewer",!d);
   box.style.display=mode==="menu"||mode==="result"?"block":"none"; mb.style.display=d||view?"block":"none";
   if(!d) chip.style.display="none";
   mb.style.top=view?"auto":"8px"; mb.style.bottom=view?"26px":"auto";
-  if(d){ G.mode="race"; showScreen(null); $("hud").classList.remove("hidden"); $("camBtn").classList.remove("hidden"); if(isTouch) $("touch").style.display="block"; last=performance.now(); if(audioMode!==2) audioInit(); }
+  if(d){ G.mode="race"; showScreen(null); $("hud").classList.remove("hidden"); $("camBtn").classList.remove("hidden"); if(isTouch) $("touch").style.display="block"; last=performance.now(); if(audioMode!==2) audioInit(); setTimeout(nearTiles,0); }
   else { releaseAll(); key.up=key.dn=key.l=key.r=key.hb=false; G.mode=view?"race":"paused"; $("hud").classList.add("hidden"); $("touch").style.display="none"; $("camBtn").classList.add("hidden"); $("owPrompt").style.display="none"; }
   const nav=document.getElementById("cjNav"); if(nav&&!d) nav.style.display="none";
   if(PEDS.parts) for(const k in PEDS.parts){ const m=PEDS.parts[k]; if(m&&m.isObject3D) m.visible=!view; }
@@ -17482,7 +17487,7 @@ function show(mode){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 1</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 2</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
@@ -17545,7 +17550,9 @@ show("menu"); inner.innerHTML="<h1>APEX CLUJ</h1>";
   makeRoutes(); placeMarkers(); setCar();
   putCar(...PXZ(46.7690,23.5899),0); A.cam=false; A.built=true;
   owHint("Condu până la un marcaj colorat și apasă E ca să pornești cursa.");
-  menu();
+  // the loading screen waits for the city to be built, and the city is only built while frames are drawn: a menu
+  // pauses them, so the menu opens after the loading screen is gone
+  show("view"); (function later(){ if(document.getElementById("ldr")) return setTimeout(later,200); putCar(...PXZ(46.7690,23.5899),0); A.cam=false; menu(); })();
 })();
 })();
 
