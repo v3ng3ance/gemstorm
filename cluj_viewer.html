@@ -14833,6 +14833,8 @@ function lkStyle(b){
     else if(A<1500 && q<.3){ K.shape="hip"; roofIt("metal"); }
     else { K.top=Math.floor(lkH(b,94)*4); K.memb=pick([[1,1,1],[.6,.66,.78],[1.25,.72,.55],[.7,.98,.78],[1.25,1.18,1],[.52,.52,.55]],95); K.par=pick([[.6,.58,.55],[.68,.3,.22],[.3,.4,.55],[.82,.76,.62],[.35,.36,.38],[.4,.52,.42]],96); }
   }
+  // modern buildings outside the old centre, and anything with a rounded corner, have flat roofs
+  if(dC>=1500 && !b.paint && !b.towers && ((b.ht>=8 && ["newres","ribbon","glass","modern","office"].includes(K.wall)) || (K.round && b.ht>=8))){ K.shape="flat"; K.roof="flat"; K.rtint=[1,1,1]; K.low=undefined; K.top=b.ht>20?3:0; K.memb=pick([[.52,.52,.55],[.6,.6,.62],[.45,.45,.48],[.72,.7,.66]],95); K.par=K.par||[.6,.58,.55]; }
   b.pitch=false; b.hip=K.shape!=="flat"; b.tint=K.tint;
   return (b.lk=K);
 }
@@ -14908,11 +14910,11 @@ function lkBuild(b,out){
   for(const i of b.towers||[]) lkTurret(b,K,quad,H,base,facKey,per,i);
   // the roof
   if(K.vault){ const R=lkRect(b); if(R&&A/R.A>.75){ lkVault(R,H,K,quad,facKey); return; } }
-  const rk="r_"+K.roof, RT=K.rtint, rect=lkRect(b), boxy=rect&&A/rect.A>.8&&rect.c1-rect.c0<22;
+  const rk="r_"+K.roof, RT=K.rtint, rect=lkRect(b), boxy=rect&&A/rect.A>.94&&!b.rounded&&!K.round&&rect.c1-rect.c0<22;     // only a true rectangle: else the roof follows the walls
   const slope=(a,c,d,e)=>{ const ex=c[0]-a[0], ez=c[2]-a[2], L=Math.hypot(ex,ez)||1, ux=ex/L, uz=ez/L, uv=p=>{ const s=(p[0]-a[0])*ux+(p[2]-a[2])*uz, w=Math.hypot(p[0]-a[0]-ux*s,p[1]-a[1],p[2]-a[2]-uz*s); return [s/4,w/4]; };
     quad(rk,a,c,d,e,[...uv(a),...uv(c),...uv(d),...uv(e)],RT); };
   if(!flat && boxy){
-    const {ux,uz,a0,a1,c0,c1}=rect, o=.45, w=(c1-c0)/2, len=(a1-a0)/2, cu=(a0+a1)/2, cv=(c0+c1)/2, rh=K.low?Math.min(3.6,w*(.32+lkH(b,11)*.2)):Math.min(6.5,w*(.55+lkH(b,11)*.35)), hipd=K.shape==="hip"?Math.min(w,len*.8):0;
+    const {ux,uz,a0,a1,c0,c1}=rect, o=.22, w=(c1-c0)/2, len=(a1-a0)/2, cu=(a0+a1)/2, cv=(c0+c1)/2, rh=K.low?Math.min(3.6,w*(.32+lkH(b,11)*.2)):Math.min(6.5,w*(.55+lkH(b,11)*.35)), hipd=K.shape==="hip"?Math.min(w,len*.8):0;
     const P=(u,v,y)=>[ux*(cu+u)-uz*(cv+v), y, uz*(cu+u)+ux*(cv+v)], ye=H-.12, yr=H+rh, L2=len+o, W2=w+o;
     slope(P(-L2,-W2,ye),P(L2,-W2,ye),P(len-hipd,0,yr),P(-len+hipd,0,yr));
     slope(P(L2,W2,ye),P(-L2,W2,ye),P(-len+hipd,0,yr),P(len-hipd,0,yr));
@@ -15414,7 +15416,7 @@ function pUnirii(cx,cz,g){
   pPaint(g,-25,-100,65,-40,(x,z)=>south(x,z)&&!plaza(x,z)&&!cjOnAnyRoad(x,z,4.5),grass,.07);
   pPaint(g,sx-13,sz-13,sx+13,sz+13,plaza,path,.08);
   for(const s of [-1,1]) pPaint(g,sx+s*9-3,sz-9,sx+s*9+3,sz+5,pEll(sx+s*9,sz-2,2.2,6),bed,.12);
-  pStatue(g,sx,sz,Math.PI,{w:4.2,l:6.5,h:6,men:true});
+  pMatia(g,sx,sz,Math.PI);
   const kinds=["linden","maple","linden","tree","birch"]; let n=0;
   const plant=(x,z,s)=>{ if(church(x,z,8)||Math.hypot(x-sx,z-sz)<17||cjOnAnyRoad(x,z,6)||pInBuilding(x,z)) return; pTree(g,kinds[n%5],x,z,s,n%4); n++; };
   for(let i=0;i<22;i++){ const t=i/22*Math.PI*2; const c=Math.cos(.45), s=Math.sin(.45), u=Math.cos(t)*45, v=Math.sin(t)*27; plant(kx+u*c-v*s,kz+1+u*s+v*c,.85+.25*((i*7)%5)/5); }
@@ -15529,15 +15531,75 @@ function pDedeman(x,z,g,L){
     if(e) pParking(g,e.mx+e.nx*24,e.mz+e.nz*24,160,L.plots); }
 }
 /* ----- Opera Maghiară: the dome over the house on Emil Isac ----- */
-function pOpera(x,z,g){
-  let b=null,bd=40; for(const q of OW.cb){ const d=Math.hypot(q.cx-x,q.cz-z); if(!q.hidden&&d<bd){ b=q; bd=d; } } if(!b) return;
-  const cx=cjInPoly(b,b.cx,b.cz)?b.cx:x, cz=cjInPoly(b,b.cx,b.cz)?b.cz:z, y=(b.gy||0)+(b.h||13);      // the roof is built later, so the height is taken from the map entry
-  const wall=pMat(0xeedfbd), trim=pMat(0xf7f0de), copper=pMat(0x5f8f7e,{metalness:.45,roughness:.45}), dark=pMat(0x2e3238), gold=pMat(0xd8b04a,{metalness:.8,roughness:.3});
-  const part=(geo,mat,h)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(cx,y+h,-cz); m.castShadow=true; g.add(m); };
-  part(new THREE.CylinderGeometry(9,9.4,5,24),wall,2.5); part(new THREE.CylinderGeometry(9.6,9.6,.6,24),trim,5.2);
-  for(let k=0;k<12;k++){ const a=k/12*Math.PI*2; pBox(g,1.4,2.6,.3,dark,cx+Math.sin(a)*9.25,y+2.6,cz+Math.cos(a)*9.25,Math.atan2(Math.sin(a),-Math.cos(a))); }
-  part(new THREE.SphereGeometry(9,32,16,0,6.283,0,1.5708),copper,5.4); part(new THREE.CylinderGeometry(1.6,1.9,2.6,12),trim,15.5); part(new THREE.SphereGeometry(1.7,16,8,0,6.283,0,1.5708),copper,16.8); part(new THREE.CylinderGeometry(.1,.1,2.4,6),gold,19.6);
-  const s=Math.max(.45,Math.min(1,(cjNearEdge(b,cx,cz).d-.8)/9.6)); g.scale.set(s,1,s); g.position.set(cx*(1-s),0,-cz*(1-s));
+/* the Hungarian Theatre and Opera: cream walls under a flat roof, the wide low concrete dome over the round hall
+   and the colonnade of the 1961 front */
+function pOpera(x,z,g,L){
+  const b=L.plots[0]; if(!b) return; const y=b.gy||0, H=13.4;
+  const t=pPalaceTex("#ece0c2","#faf5e6",false); t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  const wall=pMat(0xffffff,{map:t,roughness:.85}), trim=pMat(0xf6efdc), plain=pMat(0xe9ddbd), memb=pMat(0x7f8285,{roughness:.9}), lead=pMat(0x8d9a96,{metalness:.35,roughness:.55}), dark=pMat(0x3a2c22);
+  for(const e of pEdges(b)){ const n=Math.max(1,Math.round(e.L/3.8)), ry=Math.atan2(e.nx,-e.nz);
+    pMesh(g,[e.ax,y-.8,-e.az, e.bx,y-.8,-e.bz, e.bx,y+H,-e.bz, e.ax,y-.8,-e.az, e.bx,y+H,-e.bz, e.ax,y+H,-e.az],[0,0,n,0,n,3,0,0,n,3,0,3],wall);
+    pBox(g,e.L+.3,.5,.5,trim,e.mx+e.nx*.15,y+H,e.mz+e.nz*.15,ry); pBox(g,e.L,1,.35,plain,e.mx,y+H+.75,e.mz,ry); }
+  const ring=[]; for(let i=0;i<b.n;i++) ring.push(new THREE.Vector2(b.xs[i],b.zs[i]));
+  const P=[]; for(const tr of THREE.ShapeUtils.triangulateShape(ring,[])){ const p=tr.map(q=>ring[q]);
+    const up=(p[1].x-p[0].x)*(p[2].y-p[0].y)-(p[1].y-p[0].y)*(p[2].x-p[0].x)>0; for(const k of up?[0,1,2]:[0,2,1]) P.push(p[k].x,y+H+.05,-p[k].y); }
+  pMesh(g,P,null,memb);
+  // the dome: wide and shallow, well inside the walls
+  const cx=cjInPoly(b,b.cx,b.cz)?b.cx:x, cz=cjInPoly(b,b.cx,b.cz)?b.cz:z, R=Math.max(6,Math.min(13,cjNearEdge(b,cx,cz).d-2.5));
+  pRound(g,new THREE.CylinderGeometry(R,R,2.2,32),plain,cx,y+H+1.1,cz); pRound(g,new THREE.CylinderGeometry(R+.3,R+.3,.35,32),trim,cx,y+H+2.3,cz);
+  const d=new THREE.Mesh(new THREE.SphereGeometry(R,32,12,0,6.283,0,1.5708),lead); d.scale.y=.36; d.position.set(cx,y+H+2.45,-cz); d.castShadow=true; g.add(d);
+  // the front: steps, six tall columns, the entablature and a low pediment
+  const e=pFront(b,"Strada Emil Isac")||pEdges(b).sort((p,q)=>q.L-p.L)[0], ry=Math.atan2(e.nx,-e.nz), W=Math.min(24,e.L*.85), ux=(e.bx-e.ax)/e.L, uz=(e.bz-e.az)/e.L;
+  const at=(s,o)=>[e.mx+ux*s+e.nx*o, e.mz+uz*s+e.nz*o], box=(w,h,l,mat,s,o,yy)=>{ const p=at(s,o); pBox(g,w,h,l,mat,p[0],yy,p[1],ry); };
+  for(let k=0;k<3;k++) box(W+2-k*.6,.3,4.6-k*.5,plain,0,2.3-k*.25,y+.15+k*.3);
+  for(let k=0;k<6;k++){ const s=(k/5-.5)*(W-1.4), p=at(s,3); pRound(g,new THREE.CylinderGeometry(.5,.6,9,14),trim,p[0],y+5.4,p[1]); box(1.4,.4,1.4,trim,s,3,y+10.1); }
+  for(let k=0;k<5;k++){ const s=(k/4-.5)*(W-5); box(2.1,3.6,.2,dark,s,.12,y+2.7); box(2.1,2.6,.2,dark,s,.12,y+7.4); }
+  box(W,1.7,4.2,trim,0,1.9,y+11.15); box(W+.6,.35,4.7,plain,0,1.9,y+12.15);
+  const a=at(-W/2,4.05), c=at(W/2,4.05), m=at(0,4.05), y0=y+12.3, y1=y0+2.8;
+  pMesh(g,[a[0],y0,-a[1], c[0],y0,-c[1], m[0],y1,-m[1]],null,trim); pMesh(g,[c[0],y0,-c[1], a[0],y0,-a[1], m[0],y1,-m[1]],null,trim);
+  for(const s of [-1,1]){ const p=at(s*W/4,2), len=Math.hypot(W/2,2.8), q=new THREE.Mesh(new THREE.BoxGeometry(len,.3,4.4),plain); q.position.set(p[0],(y0+y1)/2,-p[1]);
+    q.rotation.order="YXZ"; q.rotation.y=Math.atan2(uz,ux); q.rotation.z=-s*Math.atan2(2.8,W/2); q.castShadow=true; g.add(q); }
+  const sg=at(0,4.15); pSign(g,"TEATRUL ȘI OPERA MAGHIARĂ","#6a5434",W*.8,1.15,sg[0],y+11.15,sg[1],ry);
+}
+/* the radio and television house on Strada Donath: a long low modern building with window bands and a mast */
+function pRadio(x,z,g,L){
+  const b=L.plots[0]; if(!b) return; const y=b.gy||0;
+  pBlock(g,b,{gh:4.2,floors:2,fh:3.4,style:"band",fin:0xece7dc,signs:[]});
+  const top=y+11, cx=b.cx, cz=b.cz, red=pMat(0xc0342b), white=pMat(0xeeeeee), steel=pMat(0x9aa0a6,{metalness:.6});
+  for(let k=0;k<8;k++) pRound(g,new THREE.CylinderGeometry(.45-k*.045,.5-k*.045,3,6),k%2?white:red,cx,top+1.5+k*3,cz);
+  for(const h of [14,19]) pRound(g,new THREE.CylinderGeometry(.8,.8,.5,12),white,cx+.8,top+h,cz);
+  pRound(g,new THREE.CylinderGeometry(.06,.06,4,6),steel,cx,top+26,cz);
+  const e=pFront(b,"Strada Donath")||pEdges(b).sort((p,q)=>q.L-p.L)[0]; pSign(g,"RADIO CLUJ · TVR CLUJ","#8d1f1f",Math.min(16,e.L*.7),1.3,e.mx+e.nx*.8,y+4.4,e.mz+e.nz*.8,Math.atan2(e.nx,-e.nz));
+}
+/* King Matthias: the tall stone base with its stepped terrace and lower wings, two of his captains with their
+   flags on each side, the bronze arms in front and the king on horseback on top; 12 m in all */
+function pMatia(g,x,z,head){
+  const y=CITY.terr(x,z), S=new THREE.Group(); S.position.set(x,y,-z); S.rotation.y=-head; S.userData.edit="statuia"; S.userData.self=true; g.add(S);      // local -z is forward
+  const stone=pMat(0xc9bda3), stone2=pMat(0xb3a68b), bronze=pMat(0x3f5a4a,{metalness:.55,roughness:.5});
+  const add=(geo,mat,px,py,pz)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(px,py,pz); m.castShadow=true; m.receiveShadow=true; S.add(m); return m; };
+  const box=(w,h,l,mat,px,py,pz)=>add(new THREE.BoxGeometry(w,h,l),mat,px,py,pz);
+  const rod=(a,b,r,mat,r2)=>{ const A=new THREE.Vector3(...a), B=new THREE.Vector3(...b), d=B.clone().sub(A), m=add(new THREE.CylinderGeometry(r2===undefined?r*.75:r2,r,d.length(),8),mat,0,0,0); m.position.copy(A).addScaledVector(d,.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); };
+  const ball=(r,mat,p,sx,sy,sz)=>{ add(new THREE.SphereGeometry(r,12,10),mat,...p).scale.set(sx||1,sy||1,sz||1); };
+  for(let k=0;k<4;k++) box(19-k*.9,.25,11-k*.9,stone2,0,.125+k*.25,0);
+  box(15,1.2,5,stone,0,1.6,.4); box(15.4,.25,5.4,stone2,0,2.3,.4);                   // the wings the captains stand on
+  box(6,3.6,6,stone,0,2.8,0); box(6.5,.3,6.5,stone2,0,4.7,0); box(4.6,2.3,5,stone,0,6,0); box(5.1,.35,5.5,stone2,0,7.3,0);
+  for(const s of [-1,1]) for(const [px,pz,lean] of [[4.1,-1.2,1],[6.2,.2,.6]]){ const X=s*px, b=2.42;
+    for(const l of [-.18,.18]) rod([X+l,b,pz],[X+l*.6,b+1.15,pz],.17,bronze);
+    rod([X,b+1.1,pz],[X,b+2.35,pz],.42,bronze,.3); ball(.27,bronze,[X,b+2.65,pz]); rod([X,b+2.1,pz],[X-s*.75,b+1.7,pz-.35],.12,bronze);
+    rod([X-s*.75,b,pz-.4],[X-s*.75-s*lean*.5,b+4.3,pz-.2],.055,bronze);
+    const fl=box(.07,1.5,1.1,bronze,X-s*.75-s*lean*.42,b+3.4,pz+.3); fl.rotation.z=s*lean*.12; }
+  ball(1,bronze,[0,3.6,-3.15],.85,1.05,.18); ball(.4,bronze,[0,4.85,-3.15],1.2,.9,.4);                        // the coat of arms
+  const b=7.48;
+  box(3,.3,4.4,bronze,0,b+.15,0);
+  ball(1,bronze,[0,b+2.15,.1],.72,.82,1.55); ball(.75,bronze,[0,b+2.3,1.05]); ball(.68,bronze,[0,b+2.3,-.85]);
+  for(const [sx,sz,lift] of [[-.45,-1.0,1],[.45,-1.0,0],[-.45,1.15,0],[.45,1.15,0]]){ if(lift){ rod([sx,b+1.9,sz],[sx,b+1.35,sz-.75],.22,bronze); rod([sx,b+1.35,sz-.75],[sx,b+.65,sz-.55],.13,bronze); }
+    else { rod([sx,b+1.9,sz],[sx,b+1,sz+.12],.22,bronze); rod([sx,b+1,sz+.12],[sx,b+.3,sz],.12,bronze); } }
+  rod([0,b+2.45,-1.1],[0,b+3.65,-1.75],.48,bronze,.27); ball(.3,bronze,[0,b+3.7,-2.0],.85,.9,1.75); for(const s of [-.16,.16]) rod([s,b+3.9,-1.8],[s,b+4.2,-1.8],.07,bronze);
+  rod([0,b+2.5,1.6],[0,b+1.9,2.25],.2,bronze); rod([0,b+1.9,2.25],[0,b+.7,2.3],.24,bronze,.06);
+  rod([0,b+2.75,.1],[0,b+4.0,.15],.4,bronze,.3); ball(.3,bronze,[0,b+4.3,.12]); add(new THREE.CylinderGeometry(.28,.24,.22,8),bronze,0,b+4.6,.12);
+  for(const s of [-1,1]) rod([s*.5,b+2.75,0],[s*.8,b+1.5,-.4],.19,bronze);
+  rod([0,b+3.85,.45],[0,b+2.4,1.25],.45,bronze,.2);                                                             // the cloak
+  rod([-.35,b+3.75,.1],[-.6,b+3.1,-.5],.13,bronze); rod([.35,b+3.75,.1],[.9,b+3.35,-.5],.13,bronze); rod([.9,b+3.35,-.5],[1.0,b+4.5,-.8],.07,bronze); ball(.14,bronze,[1.0,b+4.55,-.82]);
 }
 /* ----- Podul Elisabeta: the arched footbridge from Splaiul Independenței to Dragalina ----- */
 function pFootbridge(x,z,g){
@@ -15633,7 +15695,8 @@ CITY.index=function(){ _towerIndex();
   add("Biserică cu turlă",46.771368,23.590123,0,1e9,44,pChurchTower);
   add("Gara Cluj-Napoca",46.784305,23.586409,30,1500,21,pStation);
   add("Dedeman",46.785804,23.584179,40,8000,10,pDedeman);
-  add("Opera Maghiară",46.772587,23.584268,0,1e9,32,pOpera);
+  add("Opera Maghiară",46.772587,23.584268,25,1500,16,pOpera);
+  add("Casa Radio",46.768659,23.547901,25,1000,38,pRadio);
   add("Monumentul Rezistenței Anticomuniste",46.771650,23.583910,0,1e9,8,pResistance);
   add("Platinia",46.763678,23.571358,40,4000,32,pPlatinia);
   add("Parc (în locul clădirilor demolate)",46.763373,23.572751,0,1e9,6,pNewPark);
@@ -15677,8 +15740,8 @@ const CITY_KEEPOUT=[[46.771650,23.583910,14]];
 function cityKept(x,z){ for(const k of CITY_KEEPOUT){ const [cx,cz]=PXZ(k[0],k[1]); if(Math.hypot(x-cx,z-cz)<k[2]) return {x:cx,z:cz,r:k[2]}; } return null; }
 
 /* ----- domed corner towers (east metres, north metres of the corner): the twin palaces at the mouth of Iuliu Maniu,
-   two on each side so that they mirror each other ----- */
-const CITY_TOWERS=[[64,52],[122,78],[70,44],[128,70]];
+   one on each of the two so that they mirror each other ----- */
+const CITY_TOWERS=[[64,52],[70,44]];
 
 /* ----- nothing grows or stands inside a house ----- */
 function cityBuildingDist(x,z){ let d=20; const gx=Math.floor(x/40), gz=Math.floor(z/40);
@@ -16116,6 +16179,56 @@ cjDecode().then(()=>CITY.load()).then(()=>{
   wait();
 }).catch(e=>{ const l=document.querySelector("#ldr span"); if(l) l.textContent="Eroare: "+e.message; console.error(e); });
 window.CJV={V,goTo,pickAt,toggleMap,buildingAt,save};
+})();
+
+/* ----- street and landmark names over the picture, as on a map; drawn on their own canvas so the text stays sharp ----- */
+(function(){
+  const cv=document.createElement("canvas"); cv.style.cssText="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:30"; document.body.appendChild(cv);
+  const g=cv.getContext("2d"), btn=document.createElement("button"); let on=false, streets=null, places=null, last="";
+  try{ on=localStorage.getItem("cjv_names")==="1"; }catch(e){}
+  const paint=()=>{ btn.textContent=on?"🏷 Ascunde numele":"🏷 Nume străzi"; btn.style.background=on?"#1f5a86":""; };
+  btn.onclick=()=>{ on=!on; try{ localStorage.setItem("cjv_names",on?"1":"0"); }catch(e){} paint(); last=""; btn.blur(); }; paint();
+  function collect(){
+    const M=new Map();
+    for(const list of [OW.roads,OW.minor||[]]) for(const r of list){ if(!r.name) continue; let s=M.get(r.name); if(!s) M.set(r.name,s={name:r.name,main:list===OW.roads,pts:[]});
+      const T=r.T; let acc=1e9;
+      for(let i=0;i<T.n;i++){ if(i) acc+=Math.hypot(T.x[i]-T.x[i-1],T.z[i]-T.z[i-1]); if(acc<18&&i<T.n-1) continue; acc=0; s.pts.push([T.x[i],(T.y?T.y[i]:CITY.terr(T.x[i],T.z[i]))+.6,T.z[i],T.hd[i]]); } }
+    streets=[...M.values()];
+    places=(CITY.landmarks||[]).map(l=>({name:l.name.split(" și ")[0].split(":")[0],p:[l.x,CITY.terr(l.x,l.z)+Math.min(l.h||20,45),l.z]}));
+  }
+  const v=new THREE.Vector3();
+  function proj(x,y,z,cam){ v.set(x,y,-z).applyMatrix4(cam.matrixWorldInverse); if(v.z>-2) return null; v.applyMatrix4(cam.projectionMatrix); return [(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]; }
+  function frame(){
+    requestAnimationFrame(frame);
+    const V=window.CJV&&CJV.V, cam=typeof W3!=="undefined"&&W3&&W3.camera;
+    if(!on||!V||!V.ready||!cam||typeof OW==="undefined"||!OW.roads){ if(last!=="off"){ g.clearRect(0,0,cv.width,cv.height); last="off"; } return; }
+    const key=[cam.position.x.toFixed(1),cam.position.y.toFixed(1),cam.position.z.toFixed(1),cam.quaternion.x.toFixed(3),cam.quaternion.y.toFixed(3),innerWidth,innerHeight].join();
+    if(key===last) return; last=key;
+    if(!streets) collect();
+    const dpr=Math.min(2,devicePixelRatio||1); if(cv.width!==Math.round(innerWidth*dpr)||cv.height!==Math.round(innerHeight*dpr)){ cv.width=Math.round(innerWidth*dpr); cv.height=Math.round(innerHeight*dpr); }
+    g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,innerWidth,innerHeight); cam.updateMatrixWorld();
+    const cx=cam.position.x, cz=-cam.position.z, alt=Math.max(2,cam.position.y-CITY.terr(cx,cz)), R=Math.max(220,Math.min(1100,alt*5));
+    const used=[], free=(x,y,w)=>!used.some(u=>Math.abs(u[0]-x)<(u[2]+w)/2+10&&Math.abs(u[1]-y)<22);
+    g.textAlign="center"; g.textBaseline="middle"; g.lineJoin="round";
+    const write=(text,x,y,a,font,fill)=>{ g.save(); g.translate(x,y); g.rotate(a); g.font=font; g.lineWidth=4; g.strokeStyle="rgba(10,16,26,.85)"; g.strokeText(text,0,0); g.fillStyle=fill; g.fillText(text,0,0); g.restore(); };
+    g.font="bold 13px system-ui,sans-serif";
+    for(const l of places){ if(Math.hypot(l.p[0]-cx,l.p[2]-cz)>R*1.3) continue; const s=proj(l.p[0],l.p[1],l.p[2],cam); if(!s||s[0]<0||s[0]>innerWidth||s[1]<0||s[1]>innerHeight) continue;
+      const w=g.measureText(l.name).width; if(!free(s[0],s[1],w)) continue; used.push([s[0],s[1],w]); write(l.name,s[0],s[1],0,"bold 13px system-ui,sans-serif","#ffd76a"); g.font="bold 13px system-ui,sans-serif"; }
+    const list=[];
+    for(const s of streets){ let best=[], bd=1e9;
+      for(const p of s.pts){ const d=Math.hypot(p[0]-cx,p[2]-cz); if(d>R) continue; const q=proj(p[0],p[1],p[2],cam); if(!q||q[0]<20||q[0]>innerWidth-20||q[1]<20||q[1]>innerHeight-20) continue; best.push({p,q,d}); if(d<bd) bd=d; }
+      if(best.length) list.push({s,best,d:bd}); }
+    list.sort((a,b)=>(b.s.main-a.s.main)||(a.d-b.d));
+    for(const {s,best} of list){ const font=(s.main?"600 13px":"500 11.5px")+" system-ui,sans-serif"; g.font=font; const w=g.measureText(s.name).width, done=[];
+      // the point nearest the middle of the screen first; a long street is named again only far from the last time
+      best.sort((a,b)=>Math.hypot(a.q[0]-innerWidth/2,a.q[1]-innerHeight/2)-Math.hypot(b.q[0]-innerWidth/2,b.q[1]-innerHeight/2));
+      for(const c of best){ if(done.length>=2) break; if(done.some(u=>Math.hypot(u[0]-c.q[0],u[1]-c.q[1])<420)||!free(c.q[0],c.q[1],w*.85)) continue;
+        const h=c.p[3], n=proj(c.p[0]+Math.sin(h)*6,c.p[1],c.p[2]+Math.cos(h)*6,cam); if(!n) continue;
+        let a=Math.atan2(n[1]-c.q[1],n[0]-c.q[0]); if(a>Math.PI/2) a-=Math.PI; else if(a<-Math.PI/2) a+=Math.PI;
+        done.push(c.q); used.push([c.q[0],c.q[1],w*.85]); g.font=font; write(s.name,c.q[0],c.q[1],a,font,s.main?"#ffffff":"#dbe6f2"); } }
+  }
+  const put=()=>{ const h=[...document.querySelectorAll(".vw button")].find(b=>b.textContent.includes("Hartă")); if(!h) return setTimeout(put,500); h.after(btn); frame(); };
+  put();
 })();
 
 /* ---------- the edit tool: pick a building or a hand-made piece, turn it round the vertical axis, move it over the
@@ -16677,7 +16790,7 @@ const bar=document.getElementById("vwTop"), btn=el("button",{},"🚗 Test drive"
 CARS.forEach((c,i)=>sel.appendChild(el("option",{value:i},c.name)));
 sel.value=Math.max(0,CARS.findIndex(c=>c.id==="mustang"));
 bar.insertBefore(sel,bar.firstChild); bar.insertBefore(btn,bar.firstChild);
-bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 23"));
+bar.appendChild(el("span",{style:"margin-left:8px;color:#ffd45e"},"versiunea 24"));
 const hud=el("div",{className:"vw",style:"right:8px;top:50%;display:none;text-align:right;font-size:13px"},"<div style='font:bold 34px system-ui'>0</div>km/h<div style='opacity:.75;margin-top:4px'></div>");
 const pad=el("div",{style:"position:fixed;z-index:62;left:0;right:0;bottom:14px;display:none;justify-content:space-between;padding:0 10px;pointer-events:none"});
 [[["◀","a"],["▶","d"]],[["▼","s"],["▲","w"]]].forEach(group=>{ const g=el("div",{className:"vw",style:"position:static;pointer-events:auto;display:flex;gap:6px"});
