@@ -1612,17 +1612,18 @@ function suspUpdate(B,dt){
     vy-=GRAV*dt; ry+=vy*dt; B.air+=dt;
     if(ry<=gy+.10){ const hit=Math.max(0,vg-vy); B.syV-=Math.min(hit,5)*.5; G.shake=Math.max(G.shake||0,Math.min(.35,hit*.04)); B.air=0; vy=Math.max(vy,vg); }
   } else {                                            // on the wheels: the chassis rides on the springs towards the ground line
-    vy+=((gy-ry)*240+(vg-vy)*33)*dt;
-    vy=Math.min(vy,Math.max(vg,0)+1.2);               // springs never fire the car upwards
-    ry+=vy*dt;
+    // in steps of 8 ms: taken in one go on a slow frame, this stiff spring overshoots and shakes the car and the camera
+    for(let i=0,k=Math.ceil(dt/.008);i<k;i++){ const h=dt/k; vy+=((gy-ry)*240+(vg-vy)*33)*h;
+      vy=Math.min(vy,Math.max(vg,0)+1.2);             // springs never fire the car upwards
+      ry+=vy*h; }
     // only when the ground falls away further than the wheels can drop (12 cm) has the car really left it
     if(ry-gy>.3 && (Math.abs(B.u||0)>8 || ry-gy>.5)) B.air=dt; else if(ry-gy>.12) ry=gy+.12+Math.min(.18,(ry-gy-.12)*.5);     // the wheels hang down 30 cm before the car really leaves the ground; a slow roll off an edge still falls
   }
   B.ry=ry; B.vy=vy;
   // a little extra body heave on the springs (landings), with bump stops
-  B.syV+=(-B.sy*170-B.syV*15)*dt; B.sy+=B.syV*dt; B.sy=clamp(B.sy,-.08,.06);
+  for(let i=0,n=Math.ceil(dt/.008);i<n;i++){ B.syV+=(-B.sy*170-B.syV*15)*dt/n; B.sy+=B.syV*dt/n; } B.sy=clamp(B.sy,-.08,.06);
   // the chassis follows the slope and camber of the ground through the springs, not in one frame
-  const sp=(x,v,t,k,c2)=>{ v+=((t-x)*k-v*c2)*dt; return [x+v*dt,v]; };
+  const sp=(x,v,t,k,c2)=>{ for(let i=0,n=Math.ceil(dt/.008);i<n;i++){ v+=((t-x)*k-v*c2)*dt/n; x+=v*dt/n; } return [x,v]; };
   let s=sp(B.gA,B.gAV,gA,200,23); B.gA=clamp(s[0],gA-.05,gA+.05); B.gAV=s[1];
   s=sp(B.bA,B.bAV,bA,190,22); B.bA=clamp(s[0],bA-.05,bA+.05); B.bAV=s[1];
   // the ground under each wheel, so the wheels can follow it on their own (used when the car is drawn)
@@ -8732,7 +8733,7 @@ function adapt(dt){
 const FRAMEDT=[];
 function loop(now){
   requestAnimationFrame(loop);          // keep the loop alive even if a frame throws
-  let dt=(now-last)/1000; last=now;
+  let dt=Math.max(0,now-last)/1000; last=now;      // the frame's time stamp can be older than a clock reset made during it: never run time backwards
   // the browser's frame times wobble (a late frame, then a short one) while the screen still shows frames evenly:
   // stepping the world by the raw wobble made everything jump forward and back. A short running average follows a
   // real change of frame rate within a few frames but irons out the wobble

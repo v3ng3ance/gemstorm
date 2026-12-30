@@ -1612,17 +1612,18 @@ function suspUpdate(B,dt){
     vy-=GRAV*dt; ry+=vy*dt; B.air+=dt;
     if(ry<=gy+.10){ const hit=Math.max(0,vg-vy); B.syV-=Math.min(hit,5)*.5; G.shake=Math.max(G.shake||0,Math.min(.35,hit*.04)); B.air=0; vy=Math.max(vy,vg); }
   } else {                                            // on the wheels: the chassis rides on the springs towards the ground line
-    vy+=((gy-ry)*240+(vg-vy)*33)*dt;
-    vy=Math.min(vy,Math.max(vg,0)+1.2);               // springs never fire the car upwards
-    ry+=vy*dt;
+    // in steps of 8 ms: taken in one go on a slow frame, this stiff spring overshoots and shakes the car and the camera
+    for(let i=0,k=Math.ceil(dt/.008);i<k;i++){ const h=dt/k; vy+=((gy-ry)*240+(vg-vy)*33)*h;
+      vy=Math.min(vy,Math.max(vg,0)+1.2);             // springs never fire the car upwards
+      ry+=vy*h; }
     // only when the ground falls away further than the wheels can drop (12 cm) has the car really left it
     if(ry-gy>.3 && (Math.abs(B.u||0)>8 || ry-gy>.5)) B.air=dt; else if(ry-gy>.12) ry=gy+.12+Math.min(.18,(ry-gy-.12)*.5);     // the wheels hang down 30 cm before the car really leaves the ground; a slow roll off an edge still falls
   }
   B.ry=ry; B.vy=vy;
   // a little extra body heave on the springs (landings), with bump stops
-  B.syV+=(-B.sy*170-B.syV*15)*dt; B.sy+=B.syV*dt; B.sy=clamp(B.sy,-.08,.06);
+  for(let i=0,n=Math.ceil(dt/.008);i<n;i++){ B.syV+=(-B.sy*170-B.syV*15)*dt/n; B.sy+=B.syV*dt/n; } B.sy=clamp(B.sy,-.08,.06);
   // the chassis follows the slope and camber of the ground through the springs, not in one frame
-  const sp=(x,v,t,k,c2)=>{ v+=((t-x)*k-v*c2)*dt; return [x+v*dt,v]; };
+  const sp=(x,v,t,k,c2)=>{ for(let i=0,n=Math.ceil(dt/.008);i<n;i++){ v+=((t-x)*k-v*c2)*dt/n; x+=v*dt/n; } return [x,v]; };
   let s=sp(B.gA,B.gAV,gA,200,23); B.gA=clamp(s[0],gA-.05,gA+.05); B.gAV=s[1];
   s=sp(B.bA,B.bAV,bA,190,22); B.bA=clamp(s[0],bA-.05,bA+.05); B.bAV=s[1];
   // the ground under each wheel, so the wheels can follow it on their own (used when the car is drawn)
@@ -8732,7 +8733,7 @@ function adapt(dt){
 const FRAMEDT=[];
 function loop(now){
   requestAnimationFrame(loop);          // keep the loop alive even if a frame throws
-  let dt=(now-last)/1000; last=now;
+  let dt=Math.max(0,now-last)/1000; last=now;      // the frame's time stamp can be older than a clock reset made during it: never run time backwards
   // the browser's frame times wobble (a late frame, then a short one) while the screen still shows frames evenly:
   // stepping the world by the raw wobble made everything jump forward and back. A short running average follows a
   // real change of frame rate within a few frames but irons out the wobble
@@ -17459,7 +17460,7 @@ function showroom(){
     cv.onpointerdown=e=>{ SHOW.drag=e.clientX; cv.setPointerCapture(e.pointerId); }; cv.onpointerup=cv.onpointercancel=()=>SHOW.drag=null;
     cv.onpointermove=e=>{ if(SHOW.drag!==null){ SHOW.yaw+=(e.clientX-SHOW.drag)*.01; SHOW.drag=e.clientX; } };
     let was=performance.now();
-    const loop=now=>{ requestAnimationFrame(loop); const dt=Math.min(.05,(now-was)/1000); was=now;
+    const loop=now=>{ requestAnimationFrame(loop); const dt=Math.max(0,Math.min(.05,(now-was)/1000)); was=now;
       if(box.style.display==="none"||!cv.isConnected) return;
       showCar(); if(SHOW.drag===null) SHOW.yaw+=dt*.45; if(SHOW.car) SHOW.car.root.rotation.y=SHOW.yaw;
       const w=cv.clientWidth, ht=cv.clientHeight; if(!w||!ht) return;
@@ -17685,6 +17686,16 @@ function lighten(){
   CJ.shR=.1; if(CJM.shadow&&CJM.shadow.userData.sh) CJM.shadow.userData.sh.uniforms.uNear.value=.1;
   OWS.traffic.forEach((t,i)=>{ if(i>=28&&!t.police){ t.hidden=true; } });
 }
+/* full screen on a phone: asked for when you set off (browsers only allow it from a tap), plus a button in the menu.
+   An iPhone's Safari has no full screen for pages: there the page is added to the home screen and opened from the icon */
+const ROOT=document.documentElement, FSREQ=ROOT.requestFullscreen||ROOT.webkitRequestFullscreen;
+const inFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+function goFull(){
+  if(!COARSE||!FSREQ||inFull()) return;
+  try{ const p=FSREQ.call(ROOT,{navigationUI:"hide"}); const turn=()=>{ try{ const q=screen.orientation&&screen.orientation.lock&&screen.orientation.lock("landscape"); if(q&&q.catch) q.catch(()=>{}); }catch(e){} }; if(p&&p.then) p.then(turn,()=>{}); else turn(); }catch(e){}
+}
+for(const [n,v] of [["apple-mobile-web-app-capable","yes"],["mobile-web-app-capable","yes"],["apple-mobile-web-app-status-bar-style","black-translucent"],["apple-mobile-web-app-title","Apex Cluj"]]) document.head.appendChild(Object.assign(document.createElement("meta"),{name:n,content:v}));
+addEventListener("resize",()=>setTimeout(()=>{ if(typeof fit==="function") fit(); },250));
 function show(mode){
   A.mode=mode; const d=mode==="drive", view=mode==="view";
   document.body.classList.toggle("apexdrive",!view); document.body.classList.toggle("viewer",!d);
@@ -17719,10 +17730,13 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 5</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 6</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
+  if(COARSE && !inFull() && !navigator.standalone){
+    if(FSREQ) btn(row(),"⛶ Ecran complet",()=>{ goFull(); setTimeout(menu,600); });
+    else inner.appendChild(el("div",{style:"font-size:13px;opacity:.8;margin:8px 0"},"Pentru ecran complet pe iPhone: butonul Partajare din Safari → „Adaugă pe ecranul principal”, apoi deschide jocul de pe iconiță.")); }
   title("Mașina");
   const r1=row(); setCar(); btn(r1,"🚘 "+(CARS.find(c=>c.id===carId)||CARS[0]).name+" — alege mașina și culoarea",garage);
   const lv=el("select"); LEVELS.forEach((l,i)=>lv.appendChild(el("option",{value:i},"Dificultate: "+l.name))); lv.value=G.level; lv.onchange=()=>setLevel(+lv.value); r1.appendChild(lv);
@@ -17747,6 +17761,7 @@ function toView(){
   A.cam=true; if(W3.player) W3.player.root.visible=false; show("view");
 }
 function race(e,type){
+  goFull();
   quit(); setCar();
   const ev=type==="tt"?Object.assign({},e,{type:"tt",name:e.name+" (contratimp)"}):e;
   A.last=[e,type]; A.cam=false;
@@ -17777,17 +17792,18 @@ function prepare(title,near,R,hold,go){
     if(n<jobs.length){ setTimeout(step,16); return; }
     txt.textContent="Ultimele detalii…";
     setTimeout(()=>{ if(id!==PREP) return;
+      lighten();
       // hand it all to the graphics card now, not the first time each corner comes into view
       const was=[]; W3.scene.traverse(o=>{ if(o.frustumCulled){ was.push(o); o.frustumCulled=false; } });
       try{ W3.renderer.render(W3.scene,W3.camera); }catch(err){ console.warn(err); }
       for(const o of was) o.frustumCulled=true;
-      wait.remove(); go(); lighten(); PREP=0; },50);
+      wait.remove(); go(); PREP=0; },50);
   };
   setTimeout(step,30);
 }
 const prepareRoute=(e,go)=>{ const T=e.T; prepare("Pregătim traseul…",(t,R)=>{ for(let i=0;i<T.n;i+=8) if(Math.hypot(t.mx-T.x[i],t.mz-T.z[i])<R) return true; return false; },430,true,go); };
 /* free roam: the city within a radius of the car is built before you set off; the rest follows as you drive */
-function setOff(then){ quit(); fromCamera(); const B=G.P, R=(CJ.load||900)*(COARSE?1:.6);
+function setOff(then){ goFull(); quit(); fromCamera(); const B=G.P, R=(CJ.load||900)*(COARSE?1:.6);
   prepare("Încărcăm orașul din jur…",(t,r)=>Math.hypot(t.mx-B.x,t.mz-B.z)<r,R+CJ_TILE*.5,false,()=>{ show("drive"); if(then) then(); }); }
 function result(name,rows,note){
   show("result");
