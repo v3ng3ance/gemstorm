@@ -6965,7 +6965,7 @@ function cjPushOut(t,m){ CJSEEN.clear(); cjBldNear(t.x,t.z,CJSEEN);
     if(inside){ t.x+=e.nx*(e.d+m); t.z+=e.nz*(e.d+m); t.cv*=.96; } else if(e.d<m){ t.x+=e.nx*(m-e.d); t.z+=e.nz*(m-e.d); } } }
 (function(){ const up=updatePolice;
   updatePolice=function(dt){ const keep=OW.bgrid; OW.bgrid=new Map(); up(dt); OW.bgrid=keep;
-    for(const t of OWS.traffic) if(t.mode==="chase"){ cjPushOut(t,1.2); t.y=owGroundY(t.x,t.z); } };
+    for(const t of OWS.traffic) if(t.mode==="chase"){ cjPushOut(t,1.2); t.y=owSurfY(t.x,t.z,t.y); } };
 })();
 
 /* ---------- traffic on the real streets ---------- */
@@ -7012,6 +7012,7 @@ function cjNextRoad(t){
     const T=o.r.T, i=o.start?Math.min(3,T.n-1):Math.max(0,T.n-4), h=T.hd[i]+(o.start?0:Math.PI);
     let d=h-hIn; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI;
     if(Math.abs(d)>2.2) continue;
+    if(Math.abs(T.y[o.start?0:T.n-1]-t.r.T.y[t.dir>0?t.r.T.n-1:0])>1.2) continue;
     const far=OW.J[o.start?o.r.jb:o.r.ja], dead=!far||far.deg<2;
     opts.push({o:o, w:(Math.abs(d)<.5?3:1)*(o.r.cls<=3?1.6:1)*(dead?.03:1)}); }
   if(!opts.length) return null;
@@ -7057,7 +7058,7 @@ function updateTraffic(dt0){
   for(const t of OWS.traffic){
     ti++;
     if(t.free){ const F=t.free; F.t+=dt0; t.x+=F.vx*dt0; t.z+=F.vz*dt0; t.yaw+=F.vr*dt0; t.ry=t.yaw; const k=Math.exp(-dt0*1.6); F.vx*=k; F.vz*=k; F.vr*=Math.exp(-dt0*2.5);
-      { const ox=t.x, oz=t.z; cjPushOut(t,1.0); if(Math.hypot(t.x-ox,t.z-oz)>1.5){ t.x=ox-F.vx*dt0; t.z=oz-F.vz*dt0; F.vx=F.vz=0; F.vr*=.3; } } t.y=owGroundY(t.x,t.z);     // stopped by a wall, not thrown through it
+      { const ox=t.x, oz=t.z; cjPushOut(t,1.0); if(Math.hypot(t.x-ox,t.z-oz)>1.5){ t.x=ox-F.vx*dt0; t.z=oz-F.vz*dt0; F.vx=F.vz=0; F.vr*=.3; } } t.y=owSurfY(t.x,t.z,t.y);     // stopped by a wall, not thrown through it
       if(F.t>3 && !cjInView(t.x,t.z)){ t.free=null; if(!trafficRespawn(t,180,440,true)) t.hidden=true; }     // towed away once you've looked away
       continue; }
     if(t.mode==="chase"||t.hidden||!t.r) continue;
@@ -7126,7 +7127,7 @@ function updateTraffic(dt0){
     for(const t of L){ if(t.hidden||!t.r||t.free) continue; const k=(Math.floor(t.x/8)+5000)*10000+Math.floor(t.z/8)+5000; let c=cell.get(k); if(!c) cell.set(k,c=[]); c.push(t); }
     for(const t of L){ if(t.hidden||!t.r||t.free||t.ignore>0) continue; const gx=Math.floor(t.x/8), gz=Math.floor(t.z/8);
       for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){ const c=cell.get((gx+a+5000)*10000+gz+b+5000); if(!c) continue;
-        for(const u of c){ if(u===t) continue; const dx=u.x-t.x, dz=u.z-t.z, d=Math.hypot(dx,dz), need=((t.L||2.1)+(u.L||2.1))*.5+.6; if(d>=need) continue;
+        for(const u of c){ if(u===t||Math.abs(u.y-t.y)>2) continue; const dx=u.x-t.x, dz=u.z-t.z, d=Math.hypot(dx,dz), need=((t.L||2.1)+(u.L||2.1))*.5+.6; if(d>=need) continue;
           // t is behind u if u lies ahead along t's heading
           const uAhead=dx*Math.sin(t.yaw)+dz*Math.cos(t.yaw)>0, tAhead=-dx*Math.sin(u.yaw)-dz*Math.cos(u.yaw)>0;
           // crossing paths: one of them goes first, not both waiting for ever
@@ -17784,7 +17785,7 @@ startPursuit=function(){
 };
 function copEnd(msgText){
   const t=COP.t; COP=null; copWait=60; OWS.heat=0; heat();
-  const q=owNearestRoad(t.x,t.z,200); if(q){ const c=Math.cos(q.r.T.hd[q.i]-t.yaw); t.mode="drive"; t.turn=null; t.jDone=null; t.lane=0; t.r=q.r; t.s=clamp(q.i*STEP,8,q.r.T.len-8); t.dir=q.r.ow||c>=0?1:-1;
+  const q=onrCore(t.x,t.z,200,t.y); if(q){ const c=Math.cos(q.r.T.hd[q.i]-t.yaw); t.mode="drive"; t.turn=null; t.jDone=null; t.lane=0; t.r=q.r; t.s=clamp(q.i*STEP,8,q.r.T.len-8); t.dir=q.r.ow||c>=0?1:-1;
     if(q.dist>q.r.hw||c*t.dir<.8){ t.v=0; t.free={vx:0,vz:0,vr:0,t:0,y:t.yaw}; } }     // not lined up: it stays where it stopped until you've gone
   if(msgText) owHint(msgText);
 }
@@ -17804,7 +17805,7 @@ updatePolice=function(dt){
   if(t.cv>.2){ let a=Math.atan2(L[0][0]-t.x,L[0][1]-t.z)-t.yaw; while(a>Math.PI) a-=2*Math.PI; while(a<-Math.PI) a+=2*Math.PI;
     if(Math.abs(a)>1.2) t.cv=Math.min(t.cv,7);
     const w=Math.min(1.6,t.cv/9); t.yaw+=clamp(a*3,-w,w)*dt; t.x+=Math.sin(t.yaw)*t.cv*dt; t.z+=Math.cos(t.yaw)*t.cv*dt; cjPushOut(t,1.1); }
-  t.y=owGroundY(t.x,t.z); t.v=t.cv;
+  t.y=owSurfY(t.x,t.z,t.y); t.v=t.cv;
   COP.far=d>130?COP.far+dt:0; COP.stop=G.speed<2&&d<25?COP.stop+dt:0;
   if(COP.stop>2.5) copEnd("Ai primit o amendă pentru viteză.");
   else if(COP.far>5||L.length>120||COP.time>90) copEnd("Ai scăpat de poliție.");
@@ -17986,7 +17987,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 26</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 27</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
