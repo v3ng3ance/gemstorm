@@ -2729,7 +2729,7 @@ function initRenderer(){
 let GFX="auto"; try{ GFX=localStorage.getItem("apex_gfx")||"auto"; }catch(e){}
 function gfxPixelRatio(){ const d=window.devicePixelRatio||1;
   return GFX==="low"?Math.min(d,.8):GFX==="med"?Math.min(d,1.1):GFX==="high"?Math.min(d,2):Math.min(d,1.35); }
-function gfxShadow(){ return GFX==="low"?1024:GFX==="med"?2048:GFX==="high"?4096:(COARSE?1024:4096); }
+function gfxShadow(){ return GFX==="low"?1024:GFX==="med"?2048:GFX==="high"?4096:(COARSE?1024:2048); }
 function applyGfx(){
   window.__noProbe = GFX==="low";
   if(typeof POST!=="undefined") POST.on = GFX!=="low";
@@ -7514,7 +7514,7 @@ function cjScenery(t,grp){
       if(cjOnAnyRoad(x,z,1.2)||cjOnMinor(x,z,.6)||inBld(x,z,.8)||(typeof cityKept==="function"&&cityKept(x,z))) continue; tufts.push({x:x,z:z,rot:R()*6.3,sc:1.0+R()*1.2,v:R(),fl:R()<.07}); }
     if(tufts.length){ if(!CJM.grass) CJM.grass=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}); const gm=cjInst("grass",cjGrassGeo,CJM.grass,tufts,mx,mz,(o,ob,col)=>{ ob.position.set(o.x,-.02,-o.z); ob.rotation.set(0,o.rot,0); ob.scale.set(o.sc,o.sc*(.7+o.v*.6),o.sc);
         if(o.fl) col.setRGB([1.6,1.5,1.2][Math.floor(o.v*3)],[1.5,1.0,1.3][Math.floor(o.v*3)],[.6,1.3,1.6][Math.floor(o.v*3)]); else col.setRGB(.75+o.v*.4,.85+o.v*.3,.6+o.v*.25); });
-      gm.castShadow=false; grp.add(gm); gm.visible=false; t.lod.push({hi:gm,lo:null}); } }
+      gm.castShadow=false; grp.add(gm); gm.visible=false; t.lod.push({hi:gm,lo:null,grass:1}); } }
   for(const k in sp) lod("t_"+k,k,sp[k]);
   // traffic lights on the corners of the lit junctions in this tile
   for(const N of OW.J){ if(!N.light) continue; if(N.x<x0||N.x>=x0+CJ_TILE||N.z<z0||N.z>=z0+CJ_TILE) continue;
@@ -7676,8 +7676,9 @@ function cjSlice(ms){
 }
 function cjStream(force){
   if(!OW.tiles||!W3.scene) return;
-  { const c=W3.camera&&W3.camera.position; if(c && (CJ.sf||0)%2===0) for(const t of OW.tiles.values()){ if(!t.built||!t.lod) continue; const near=Math.hypot(t.mx-c.x,t.mz+c.z)<300;
-      if(t.lodNear!==near){ t.lodNear=near; for(const q of t.lod){ if(q.his){ for(const h of q.his) h.visible=near; if(q.lo) q.lo.visible=!near; } else { if(q.hi) q.hi.visible=near; if(q.lo) q.lo.visible=!near||!q.hi; } } } } }
+  { const c=W3.camera&&W3.camera.position; if(c && (CJ.sf||0)%2===0) for(const t of OW.tiles.values()){ if(!t.built||!t.lod) continue; const d=Math.hypot(Math.max(0,Math.abs(t.mx-c.x)-CJ_TILE/2),Math.max(0,Math.abs(t.mz+c.z)-CJ_TILE/2)), near=d<110, gn=d<45, far=d>450, st=near?2:far?0:1;   // to the tile's edge: full trees close by, grass closer still
+      if(t.lodGrass!==gn||t.lodNear===undefined){ t.lodGrass=gn; for(const q of t.lod) if(q.grass) q.hi.visible=gn; }
+      if(t.lodNear!==st){ t.lodNear=st; for(const q of t.lod){ if(q.grass) continue; if(q.his){ for(const h of q.his) h.visible=near; if(q.lo) q.lo.visible=!near&&!far; } else { if(q.hi) q.hi.visible=near; if(q.lo) q.lo.visible=!near||!q.hi; } } } } }
   if(!force && CJ.job){ cjSlice(COARSE?7:6); CJ.sf=(CJ.sf||0)+1; return; }
   CJ.sf=(CJ.sf||0)+1; if(!force && CJ.sf%4) return;
   const held=CJ.hold&&CJ.hold();             // in a race the city along the route is already standing: nothing is torn down, and only a wrong turn builds
@@ -16861,7 +16862,7 @@ CITY.landmarks.push({name:"Pasajul VIVO",lat:46.75360,lon:23.53100,r:0,minA:1e9,
     if(HP.length){ const m=new THREE.Mesh(geo(HP,HU),hedgeM); m.castShadow=true; m.receiveShadow=true; grp.add(m); }
     if(tufts.length&&!COARSE&&!(W3.E&&W3.E.snow)){ const m=new THREE.InstancedMesh(blade,bladeM,Math.min(tufts.length,14000)), o=new THREE.Object3D();
       for(let k=0;k<m.count;k++){ const p=tufts[k]; o.position.set(p[0],CITY.terr(p[0],p[1])+.07,-p[1]); o.rotation.y=p[2]*6.3; o.scale.setScalar(.8+p[2]*.6); o.updateMatrix(); m.setMatrixAt(k,o.matrix); }
-      m.frustumCulled=false; m.receiveShadow=true; m.visible=false; grp.add(m); (t.lod=t.lod||[]).push({hi:m,lo:null}); }
+      m.frustumCulled=false; m.receiveShadow=true; m.visible=false; grp.add(m); (t.lod=t.lod||[]).push({hi:m,lo:null,grass:1}); }
   }
   const prev=cjBuildTile;
   cjBuildTile=function(t){ prev(t); try{ init(); fences(t,t.grp); yards(t,t.grp); }catch(e){ console.error("greens",e); } };
@@ -17761,8 +17762,10 @@ renderOW=function(dt){
   setCar(); document.body.classList.toggle("apexfree",!OWS.event);
   CITY.farUpdate(W3.camera);
   if(A.built && !(A.lmT>performance.now())){ A.lmT=performance.now()+1500; apxLandmarks(); }
+  const t0=performance.now(); if(W3.renderer) W3.renderer.info.autoReset=false;
   G0.render(dt);
-  { const n=performance.now(); A.fn=(A.fn||0)+1; if(!A.ft) A.ft=n; else if(n-A.ft>700){ let e=$("apxFps"); if(!e){ e=el("div",{id:"apxFps",style:"position:fixed;right:8px;top:64px;z-index:20;font:12px monospace;color:#cfe;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:5px;pointer-events:none"}); document.body.append(e); } e.textContent=Math.round(A.fn*1000/(n-A.ft))+" FPS"; A.fn=0; A.ft=n; } }
+  { const n=performance.now(), I=W3.renderer&&W3.renderer.info.render; A.cpu=(A.cpu||0)+n-t0; if(I){ A.tri=I.triangles; A.calls=I.calls; W3.renderer.info.reset(); } A.fn=(A.fn||0)+1; if(!A.ft) A.ft=n; else if(n-A.ft>700){ let e=$("apxFps"); if(!e){ e=el("div",{id:"apxFps",style:"position:fixed;right:8px;top:64px;z-index:20;max-width:42vw;text-align:right;font:11px monospace;color:#cfe;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:5px;pointer-events:none"}); document.body.append(e); } if(!A.gpu){ const gl=W3.renderer.getContext(), x=gl.getExtension("WEBGL_debug_renderer_info"); A.gpu=String(x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):"?").replace(/^ANGLE \(|\)$/g,"").split(" (0x")[0].slice(0,44); }
+      const c=W3.renderer.domElement; e.textContent=Math.round(A.fn*1000/(n-A.ft))+" FPS · desen "+(A.cpu/A.fn).toFixed(0)+" ms · "+(A.tri/1e6).toFixed(1)+"M triunghiuri · "+A.calls+" apeluri · "+c.width+"×"+c.height+" · "+A.gpu; A.cpu=0; A.fn=0; A.ft=n; } }
   const B=G.P; if(B&&W3.player){ const braking=((key.dn||G.assistBrk)&&!(B.u<-.5))||key.hb;
     W3.player.lights.emissive.setHex(braking?0xff2010:0x300000); W3.player.lights.emissiveIntensity=braking?2.6:1; revLights(W3.player,B.u<-.25||G.gear===-1); }
 };
@@ -17915,7 +17918,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 14</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 15</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
