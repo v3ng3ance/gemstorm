@@ -15826,6 +15826,7 @@ function pPodet(x,z,g){
   let dx=0, dz=1, bd=1e9, bx=x, bz=z;
   for(const q of CITY.brooks||[]) for(let i=1;i<q.length;i++){ const d=Math.hypot(q[i][0]-x,q[i][1]-z); if(d<bd){ bd=d; bx=q[i][0]; bz=q[i][1]; const a=q[Math.max(0,i-3)], b=q[Math.min(q.length-1,i+3)], l=Math.hypot(b[0]-a[0],b[1]-a[1])||1; dx=(b[0]-a[0])/l; dz=(b[1]-a[1])/l; } }
   if(bd<30){ x=bx; z=bz; }
+  if(pOnStreet(x,z,7)) return;      // a street crosses here: it is its own bridge, with the stone sides of the brook
   const y=CITY.terr(x,z), wood=pMat(0x8a6a48), rail=pMat(0x4a3626), nx=-dz, nz=dx, ry=Math.atan2(nz,nx);
   pBox(g,9,.25,2.4,wood,x,y+.45,z,ry);
   for(const s of [-1.1,1.1]){ const ox=dx*s, oz=dz*s; pBox(g,9,.1,.1,rail,x+ox,y+1.45,z+oz,ry);
@@ -16175,6 +16176,14 @@ function pUnderRoad(v,dx,dz,hw){ const l=Math.hypot(dx,dz)||1, gx=Math.floor(v[0
     for(let k=0;k<list.length;k+=2){ const r=OW.roads[list[k]], i=list[k+1], d=Math.hypot(r.T.x[i]-v[0],r.T.z[i]-v[1]); if(d>r.hw+3.6+1.5) continue;
       const along=Math.abs((dx*Math.sin(r.T.hd[i])+dz*Math.cos(r.T.hd[i]))/l); if(d<r.hw+.6 || (along<.75 && d<r.hw+3.6)) return true; } }
   return false; }
+/* side streets cross brooks too (they aren't in OW.roads): is this spot on one? */
+function pOnStreet(x,z,pad){
+  let G=CITY.meHash; if(!G){ G=CITY.meHash=new Map(); for(const e of CJ.ME){ if(e.kind!==0) continue; const P=e.pts; for(let k=0;k+3<P.length;k+=2){ const s=[P[k],P[k+1],P[k+2],P[k+3],e.hw];
+        const i0=Math.floor((Math.min(s[0],s[2])-10)/32), i1=Math.floor((Math.max(s[0],s[2])+10)/32), j0=Math.floor((Math.min(s[1],s[3])-10)/32), j1=Math.floor((Math.max(s[1],s[3])+10)/32);
+        for(let i=i0;i<=i1;i++) for(let j=j0;j<=j1;j++){ const key=i+","+j; let l=G.get(key); if(!l) G.set(key,l=[]); l.push(s); } } } }
+  const l=G.get(Math.floor(x/32)+","+Math.floor(z/32)); if(!l) return false;
+  for(const [ax,az,bx,bz,w] of l){ const dx=bx-ax, dz=bz-az, u=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1))); if(Math.hypot(x-ax-dx*u,z-az-dz*u)<w+pad) return true; }
+  return false; }
 function cityBrooks(){
   const M=CJ.meta, W=M.GW, H=M.GH, L=CJ.LU, C=M.CELL, wet=k=>L[k]===6, block=new Uint8Array(W*H), thin=new Set();
   for(let r=0;r<H-1;r++) for(let c=0;c<W-1;c++){ const k=r*W+c; if(wet(k)&&wet(k+1)&&wet(k+W)&&wet(k+W+1)) block[k]=block[k+1]=block[k+W]=block[k+W+1]=1; }
@@ -16203,7 +16212,7 @@ CITY.addLandmarks=function(S){ _brookAdd(S);
   const walls=[], strip=(hw,lift,mat,order)=>{ const P=[];
     for(const q of CITY.brooks){ const side=q.map((v,i)=>{ const a=q[Math.max(0,i-2)], b=q[Math.min(q.length-1,i+2)], dx=b[0]-a[0], dz=b[1]-a[1], l=Math.hypot(dx,dz)||1; return [[v[0]-dz/l*hw,v[1]+dx/l*hw],[v[0]+dz/l*hw,v[1]-dx/l*hw]]; });
       const pt=p=>[p[0],CITY.terr(p[0],p[1])+lift,-p[1]];
-      const open=q.map((v,i)=>{ const u=q[Math.max(0,i-3)], w=q[Math.min(q.length-1,i+3)]; return !pUnderRoad(v,w[0]-u[0],w[1]-u[1],hw)&&!pInBuilding(v[0],v[1]); });
+      const open=q.map((v,i)=>{ const u=q[Math.max(0,i-3)], w=q[Math.min(q.length-1,i+3)]; return !pUnderRoad(v,w[0]-u[0],w[1]-u[1],hw)&&!pOnStreet(v[0],v[1],1.2)&&!pInBuilding(v[0],v[1]); });
       for(let i=1;i<q.length;i++){ if(!open[i]||!open[i-1]){ if(open[i]!==open[i-1]&&order>6){ const k=open[i]?i:i-1; walls.push([q[k],side[k]]); } continue; } const [a,b]=side[i-1], [c,d]=side[i];
         P.push(...pt(a),...pt(b),...pt(d), ...pt(a),...pt(d),...pt(c)); }
       // rounded ends, so two pieces that meet at an angle run into each other
@@ -17786,7 +17795,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 9</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 10</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
