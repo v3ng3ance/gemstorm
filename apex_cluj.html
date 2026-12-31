@@ -6654,6 +6654,7 @@ function buildOWData(){
   for(const r of OW.roads){ r.pe0=Math.min(r.T.len/2-1,OW.J[r.ja].rad+7); r.pe1=Math.max(r.T.len/2+1,r.T.len-OW.J[r.jb].rad-7); }
   cjStreetConsistency();
   cjElevate();
+  cjForks();
   // buildings: polygons, in a 40 m grid
   OW.buildings=[]; OW.bgrid=new Map(); OW.cb=[]; OW.cgrid=new Map();
   const B=CJ.B;
@@ -6726,6 +6727,40 @@ function cjStreetConsistency(){
     for(const r of g){ const n=r.ow?Math.max(1,r.lanes||Math.round(2*r.hw/3.4)):Math.max(1,r.lanes?Math.floor(r.lanes/2):(r.hw>=6.5?2:1)); votes.set(n,(votes.get(n)||0)+r.T.len); }
     let best=1, bv=-1; for(const [n,v] of votes) if(v>bv){ bv=v; best=n; }
     for(const r of g){ r.hw=clamp(med,r.hw-1,r.hw+1); if(r.ow) r.mkN=best; else r.mkK=best; } }
+}
+/* at a fork the deck may only start to climb once the two ways have drawn apart, else its side walls shut the exit:
+   where a raised road still overlaps a ground-level branch that leaves it, it stays on the ground, and climbs after */
+function cjForks(){
+  const G=32, grid=new Map();
+  for(const r of OW.roads){ const T=r.T; for(let i=0;i<T.n;i++){ const k=Math.floor(T.x[i]/G)+","+Math.floor(T.z[i]/G); let l=grid.get(k); if(!l) grid.set(k,l=[]); l.push(r,i); } }
+  const at=(x,z,fn)=>{ const a=Math.floor(x/G), b=Math.floor(z/G); for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const l=grid.get((a+u)+","+(b+v)); if(l) for(let k=0;k<l.length;k+=2) fn(l[k],l[k+1]); } };
+  // the roads that meet at each junction, to know which ground road is a branch of which deck
+  const ends=new Map(); for(const r of OW.roads) for(const j of [r.ja,r.jb]){ let l=ends.get(j); if(!l) ends.set(j,l=[]); l.push(r); }
+  const family=r=>{ const s=new Set([r.ja,r.jb]); for(let step=0;step<2;step++) for(const j of [...s]) for(const o of ends.get(j)||[]){ if(o.T.n*STEP<160){ s.add(o.ja); s.add(o.jb); } } return s; };
+  const low=new Map();
+  for(const r of OW.roads){ const T=r.T; let fam=null;
+    for(let i=0;i<T.n;i++){ if(T.y[i]<.3) continue; let hit=false;
+      at(T.x[i],T.z[i],(o,j)=>{ if(hit||o===r) return; const O=o.T; if(O.y[j]>.3) return; const d=Math.hypot(O.x[j]-T.x[i],O.z[j]-T.z[i]); if(d>r.hw+o.hw+.8) return;
+        if(Math.abs(Math.cos(O.hd[j]-T.hd[i]))<.88) return;                       // a street passing underneath crosses at an angle
+        if(!fam) fam=family(r); if(fam.has(o.ja)||fam.has(o.jb)) hit=true; });
+      if(hit){ let l=low.get(r); if(!l) low.set(r,l=[]); l.push(i); } } }
+  // what must stay high: where the deck crosses a ground road it keeps its clearance, with a ramp of 11% down from there
+  const floor=new Map(); for(const r of low.keys()){ const T=r.T, f=new Float32Array(T.n);
+    for(let i=0;i<T.n;i++){ if(T.y[i]<4.5) continue; let over=false;
+      at(T.x[i],T.z[i],(o,j)=>{ if(!over&&o!==r&&o.T.y[j]<.3&&Math.hypot(o.T.x[j]-T.x[i],o.T.z[j]-T.z[i])<o.hw+1&&Math.abs(Math.cos(o.T.hd[j]-T.hd[i]))<.6) over=true; });
+      if(over){ const top=Math.min(T.y[i],5.6); for(let k=0;k<T.n;k++) f[k]=Math.max(f[k],Math.min(T.y[k],top-.11*STEP*Math.abs(k-i))); } }
+    floor.set(r,f); }
+  for(const [r,l] of low) for(const i of l) r.T.y[i]=0;
+  for(const [r,f] of floor) for(let i=0;i<r.T.n;i++) r.T.y[i]=Math.max(r.T.y[i],f[i]);
+  // then no steeper than 9% away from the places brought down, carrying on across the junctions
+  const slope=.11*STEP, touched=new Set(low.keys());
+  for(let pass=0;pass<8&&touched.size;pass++){ const next=new Set();
+    for(const r of touched){ const y=r.T.y, n=r.T.n; for(let i=1;i<n;i++) if(y[i]>y[i-1]+slope) y[i]=y[i-1]+slope; for(let i=n-2;i>=0;i--) if(y[i]>y[i+1]+slope) y[i]=y[i+1]+slope;
+      for(const [j,h] of [[r.ja,y[0]],[r.jb,y[n-1]]]) for(const o of ends.get(j)||[]){ if(o===r) continue; const k=o.ja===j?0:o.T.n-1; if(o.T.y[k]>h+.05){ o.T.y[k]=h; next.add(o); } } }
+    touched.clear(); next.forEach(o=>touched.add(o)); }
+  // no little humps left over between two places brought down
+  for(const r of low.keys()){ const y=r.T.y; for(let i=1;i<r.T.n;i++){ if(y[i]<=.05||y[i-1]>.05) continue; let k=i, top=0; while(k<r.T.n&&y[k]>.05){ top=Math.max(top,y[k]); k++; } if(k<r.T.n&&top<2) for(let q=i;q<k;q++) y[q]=0; i=k; } }
+  OW.forksLowered=low.size;
 }
 function cjElevate(){
   const H=10, RAMP=140, over=r=>{ const T=r.T; let w=0; for(let i=0;i<T.n;i+=2) if(cjLU(T.x[i],T.z[i])===6) w++; return w>0; };
@@ -17795,7 +17830,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 10</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 11</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
