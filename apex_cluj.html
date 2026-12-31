@@ -6092,7 +6092,7 @@ function updatePeds(dt){
       p.off=clamp(p.off+lat*(2.8-d)*1.2,-lim,lim); p.s=clamp(p.s+along*(2.8-d)*1.2,3,T.len-3); }
     // walk
     const strolling=!p.idle && p.dodge<.6;
-    if(strolling){ const a=p.r.pe0||3, b=p.r.pe1||T.len-3; p.s+=p.v*dt*p.dir; if(p.s>b||p.s<a){ p.dir*=-1; p.s=clamp(p.s,a,b); } }   // turning back before the corner, never walking across a junction
+    if(strolling){ const a=p.r.pe0||3, b=p.r.pe1||T.len-3; const s0=p.s; p.s+=p.v*dt*p.dir; if(p.s>b||p.s<a){ p.dir*=-1; p.s=clamp(p.s,a,b); } if(typeof pedHigh==="function"&&pedHigh(p.r,p.s)){ p.s=s0; p.dir*=-1; } }   // turning back before the corner, never walking across a junction
     pedPlace(p);
     // the legs follow the real motion (walking, side-stepping, being nudged), so nobody glides
     let mv=0, mx=0, mz=0; if(p.px!==null && dt>0){ mx=p.x-p.px; mz=p.z-p.pz; mv=Math.hypot(mx,mz)/dt; } p.px=p.x; p.pz=p.z;
@@ -7104,12 +7104,15 @@ function updateTraffic(dt0){
           // crossing paths: one of them goes first, not both waiting for ever
           if(uAhead && (!tAhead || L.indexOf(t)>L.indexOf(u))){ const hard=d<need-1.4; t.v=Math.min(t.v,Math.max(hard?0:(u.v||0)*.85,t.v-(hard?30:9)*dt0)); if(hard) t.stop=Math.max(t.stop||0,.4); } } } } }     // it waits; no jerking back along its lane
 }
+/* no sidewalk up there: on a bridge or a ramp the walking line would hang in the air past the parapet */
+function pedHigh(r,s){ const T=r.T, i=clamp(Math.round(s/STEP),0,T.n-1), a=Math.max(0,i-2), b=Math.min(T.n-1,i+2); if(r.bridge) return true; for(let k=a;k<=b;k++) if(T.y[k]>.05) return true; return false; }
 function pedRespawn(p,dmin,dmax){
   const B=G.P; if(!B||!OW.roads) return false;
   for(let k=0;k<16;k++){ const a=Math.random()*Math.PI*2, d=dmin+Math.random()*(dmax-dmin), q=onrCore(B.x+Math.sin(a)*d,B.z+Math.cos(a)*d,40);
     if(!q||!q.r.sw) continue; const r=q.r, T=r.T; if(T.len<20) continue;
     p.r=r; p.s=clamp(q.i*STEP,4,T.len-4); p.dir=Math.random()<.5?1:-1;
     p.home=(Math.random()<.5?-1:1)*(r.hw+.9+Math.random()*1.6); p.off=p.home; p.dodge=0; p.s=clamp(p.s,r.pe0||4,r.pe1||T.len-4);
+    if(pedHigh(r,p.s)){ p.r=null; continue; }
     pedPlace(p); if(cjOnAnyRoad(p.x,p.z,.4)||cjOnMinor(p.x,p.z,.4)){ p.r=null; continue; }
     if(PEDS.list.some(o=>o!==p&&o.r&&Math.abs(o.x-p.x)<45&&Math.abs(o.z-p.z)<45)){ p.r=null; continue; }     /* spread out, not in clumps */
     p.px=null; p.ry=p.yaw; return true; }
@@ -17830,7 +17833,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 11</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 12</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
