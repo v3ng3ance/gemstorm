@@ -7093,7 +7093,7 @@ function updateTraffic(dt0){
       if(dEnd<=room+.5){
         const nx=cjNextRoad(t);
         if(nx){ const nr=nx.r, nd=nx.start?1:-1, ns=nx.start?Math.min(room+2,nr.T.len*.4):Math.max(nr.T.len-room-2,nr.T.len*.6);
-          const nl=(!nr.ow&&nr.hw>5.5&&Math.random()<.5)?1:0; startTurn(t,nr,ns,nd,nl,false); continue; }
+          const nl=t.lane&&(nr.ow?(nr.mkN||nr.lanes||1)>1:nr.hw>5.5)?1:0; startTurn(t,nr,ns,nd,nl,false); continue; }
         if(!cjInView(t.x,t.z) && Math.hypot(t.x-B.x,t.z-B.z)>160 && !t.police && trafficRespawn(t,180,440,true)) continue;
         if(!cjInView(t.x,t.z) && trafficRespawn(t,180,440,true)) continue;      // a dead end: it goes elsewhere out of sight, never a U-turn on the spot in front of you
         if(!t.r.ow && T.len>30){ const ns2=clamp(t.s-t.dir*14,4,T.len-4); startTurn(t,t.r,ns2,-t.dir,0,true); t.turn.uturn=true; continue; }
