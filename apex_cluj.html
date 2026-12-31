@@ -7010,8 +7010,9 @@ function cjNextRoad(t){
   for(const o of N.list){ if(o.r===t.r||!o.r.traf||o.r.closed) continue; if(!o.start && o.r.ow) continue; if(o.r.T.len<3) continue;
     const T=o.r.T, i=o.start?Math.min(3,T.n-1):Math.max(0,T.n-4), h=T.hd[i]+(o.start?0:Math.PI);
     let d=h-hIn; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI;
-    if(Math.abs(d)>2.6) continue;
-    opts.push({o:o, w:(Math.abs(d)<.5?3:1)*(o.r.cls<=3?1.6:1)}); }
+    if(Math.abs(d)>2.2) continue;
+    const far=OW.J[o.start?o.r.jb:o.r.ja], dead=!far||far.deg<2;
+    opts.push({o:o, w:(Math.abs(d)<.5?3:1)*(o.r.cls<=3?1.6:1)*(dead?.03:1)}); }
   if(!opts.length) return null;
   let s=0; for(const p of opts) s+=p.w; let r=Math.random()*s; for(const p of opts){ r-=p.w; if(r<=0) return p.o; } return opts[0].o;
 }
@@ -7063,13 +7064,8 @@ function updateTraffic(dt0){
     { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>800*800 && !t.police; if(far){ if((OWS.tfN+ti)&1) continue; dt=dt0*2; } else dt=dt0; }     // half-rate only where nobody can see it stutter
     if(t.lane===undefined||t.lane>1) t.lane=0;
     const T=t.r.T;
-    const rebel=t.taxi&&ti%18===3; t.red=false;
-    let tgt=t.vt*(t.r.cls>=4?.75:1)*(rebel?1.5:1);
-    // taxi drivers, as met in real life: faster than the rest, through the red, past you on the wrong side, and a
-    // sudden stop wherever a client waves
-    if(t.taxi&&ti%18===3){ t.fare=(t.fare===undefined?12+Math.random()*30:t.fare)-dt;
-      if(t.fare<0 && !t.turn && !t.ov){ t.stop=Math.max(t.stop||0,3+Math.random()*3); t.fare=25+Math.random()*35; }
-      taxiPass(t,dt); }
+    t.red=false; t.ov=0;     // everyone, taxis included, keeps to their side and stops at the red
+    let tgt=t.vt*(t.r.cls>=4?.75:1);
     if(t.jx===undefined||Math.hypot(t.x-t.jx,t.z-t.jz)>3){ t.jx=t.x; t.jz=t.z; t.jam=0; } else if(!t.redWas) t.jam=(t.jam||0)+dt;     // standing on one spot (a red light does not count)
     if(t.jam>18) t.ignore=Math.max(t.ignore||0,2);
     if((t.jam>22&&!cjInView(t.x,t.z)) || t.jam>35){ t.jam=0; t.jx=undefined; if(trafficRespawn(t,180,440,true)) continue; }
@@ -7080,15 +7076,15 @@ function updateTraffic(dt0){
     let pBlock=false;
     if(ahead>0 && ahead<18+t.L && lat<2.05){ tgt=Math.min(tgt,Math.max(0,(ahead-4-t.L-2)*.8)); pBlock=tgt<.6; }
     if(pBlock && t.v<.4 && !t.r.ow && t.r.hw>5.5 && !t.turn){ t.held=(t.held||0)+dt;
-      if(t.held>2.5){ const nl=1-t.lane, clear=!OWS.traffic.some(u=>u!==t&&u.r===t.r&&u.dir===t.dir&&u.lane===nl&&Math.abs(u.s-t.s)<14); if(clear){ t.lane=nl; t.held=0; } } } else t.held=0;
-    if(t.lf===undefined) t.lf=t.lane; t.lf+=clamp(t.lane-t.lf,-.55*dt,.55*dt);
+      if(t.held>6){ const nl=1-t.lane, clear=!OWS.traffic.some(u=>u!==t&&u.r===t.r&&u.dir===t.dir&&u.lane===nl&&Math.abs(u.s-t.s)<24); if(clear){ t.lane=nl; t.held=0; } } } else t.held=0;
+    if(t.lf===undefined) t.lf=t.lane; t.lf+=clamp(t.lane-t.lf,-.3*dt,.3*dt)*(t.v>.5?1:0);
     const carT=trafficAhead(t,fx,fz), queue=TAH.queue;
     t.ignore=Math.max(0,(t.ignore||0)-dt);
     if(carT<.6 && t.v<.3 && !queue){ t.wait=(t.wait||0)+dt; if(t.wait>5+((t.vt*7)%3)){ t.ignore=2.2; t.wait=0; } } else t.wait=0;
     tgt=Math.min(tgt,carT);
     if(t.stop>0){ t.stop-=dt; tgt=0; }
     if(t.turn){
-      const q=t.turn; tgt=Math.min(tgt,(q.uturn?5:7)*(rebel?1.5:1));
+      const q=t.turn; tgt=Math.min(tgt,q.uturn?5:7);
       t.v=t.v<tgt?Math.min(tgt,t.v+3*dt):Math.max(tgt,t.v-7*dt);
       q.u=Math.min(1,q.u+t.v*dt/q.len); const u=q.u, w=1-u, P0=q.E, P1=q.C1||q.C, P2=q.C2||q.C, P3=q.X;
       t.x=w*w*w*P0.x+3*w*w*u*P1.x+3*w*u*u*P2.x+u*u*u*P3.x; t.z=w*w*w*P0.z+3*w*w*u*P1.z+3*w*u*u*P2.z+u*u*u*P3.z; t.y=(q.y0||0)*w+(q.y1||0)*u;
@@ -7099,9 +7095,9 @@ function updateTraffic(dt0){
     }
     // the junction at the end of this street
     const node=t.dir>0?t.r.jb:t.r.ja, N=OW.J[node], dEnd=t.dir>0?T.len-t.s:t.s;
-    if(N){ const room=N.deg>2?Math.min(N.rad+2.5,T.len*.3):3;
+    if(N){ const room=N.deg>2?Math.min(N.rad+2.5,T.len*.3):N.deg===2?Math.max(3,Math.min(10,T.len*.3)):3;
       if(N.light){ const L=lightState(Math.round(N.x),Math.round(N.z),cjAxis(t.r,t.dir<0)), stop=dEnd-room-2;
-        if(L!=="g" && stop>-.5){ if(rebel) tgt=Math.min(tgt,10); else if(!(L==="y" && stop<t.v*1.1)){ tgt=Math.min(tgt,Math.max(0,(stop-.5)*.8)); if(stop<14) t.red=true; } } }
+        if(L!=="g" && stop>-.5){ if(!(L==="y" && stop<t.v*1.1)){ tgt=Math.min(tgt,Math.max(0,(stop-.5)*.8)); if(stop<14) t.red=true; } } }
       else if(N.deg>2) tgt=Math.min(tgt,Math.max(5,dEnd*.6));
       if(N.deg<2) tgt=Math.min(tgt,Math.max(3,dEnd*.45));      // the street ends: slow down for it, don't stop dead
       if(dEnd<=room+.5){
@@ -7110,8 +7106,7 @@ function updateTraffic(dt0){
           const nl=t.lane&&(nr.ow?(nr.mkN||nr.lanes||1)>1:nr.hw>5.5)?1:0; startTurn(t,nr,ns,nd,nl,false); continue; }
         if(!cjInView(t.x,t.z) && Math.hypot(t.x-B.x,t.z-B.z)>160 && !t.police && trafficRespawn(t,180,440,true)) continue;
         if(!cjInView(t.x,t.z) && trafficRespawn(t,180,440,true)) continue;      // a dead end: it goes elsewhere out of sight, never a U-turn on the spot in front of you
-        if(!t.r.ow && T.len>30){ const ns2=clamp(t.s-t.dir*14,4,T.len-4); startTurn(t,t.r,ns2,-t.dir,0,true); t.turn.uturn=true; continue; }
-        if(!cjInView(t.x,t.z) && trafficRespawn(t,180,440,true)) continue; t.v=0; tgt=0; }
+        t.v=0; tgt=0; }     // end of the road: it waits, and is taken away once it can be
     }
     // the wanted speed changes smoothly (quicker down than up), so a car in a queue doesn't surge and brake by turns
     t.redWas=t.red;
@@ -17783,7 +17778,8 @@ startPursuit=function(){
 };
 function copEnd(msgText){
   const t=COP.t; COP=null; copWait=60; OWS.heat=0; heat();
-  const q=owNearestRoad(t.x,t.z,200); if(q){ t.mode="drive"; t.turn=null; t.jDone=null; t.lane=0; t.r=q.r; t.s=clamp(q.i*STEP,8,q.r.T.len-8); t.dir=q.r.ow||Math.cos(q.r.T.hd[q.i]-t.yaw)>=0?1:-1; }
+  const q=owNearestRoad(t.x,t.z,200); if(q){ const c=Math.cos(q.r.T.hd[q.i]-t.yaw); t.mode="drive"; t.turn=null; t.jDone=null; t.lane=0; t.r=q.r; t.s=clamp(q.i*STEP,8,q.r.T.len-8); t.dir=q.r.ow||c>=0?1:-1;
+    if(q.dist>q.r.hw||c*t.dir<.8){ t.v=0; t.free={vx:0,vz:0,vr:0,t:0,y:t.yaw}; } }     // not lined up: it stays where it stopped until you've gone
   if(msgText) owHint(msgText);
 }
 updatePolice=function(dt){
@@ -17984,7 +17980,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 23</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 24</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
