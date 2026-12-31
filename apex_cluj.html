@@ -6990,14 +6990,14 @@ function cjInView(x,z){ const c=W3.camera; if(!c) return false; const dx=x-c.pos
 function trafficRespawn(t,dmin,dmax,hidden){
   const B=G.P;
   for(let k=0;k<24;k++){ let a=Math.random()*Math.PI*2; const d=dmin+Math.random()*(dmax-dmin);
-    if(hidden && d<380){ const rel=a-B.yaw; if(Math.cos(rel)>-.2) a=B.yaw+Math.PI+(Math.random()-.5)*2.2; }     // nearer than the haze: only behind you
+    if(hidden && d<230){ const rel=a-B.yaw; if(Math.cos(rel)>-.2) a=B.yaw+Math.PI+(Math.random()-.5)*2.2; }     // nearer than the haze: only behind you
     const q=onrCore(B.x+Math.sin(a)*d,B.z+Math.cos(a)*d,40);
     if(!q||!q.r.traf||q.r.closed) continue; if(q.r.onRoute && OWS.event && Math.random()<.65) continue;     // a race route gets lighter traffic
     const r=q.r, T=r.T; if(T.len<30) continue;
     const s=clamp(q.i*STEP,8,T.len-8);
     if(Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<dmin*.8) continue;
     if(OWS.traffic.some(u=>u!==t&&u.r===r&&Math.abs(u.s-s)<22)) continue;      // spread out, not bunched
-    if(hidden && cjInView(T.x[q.i],T.z[q.i])) continue;                          // never where you can see it appear
+    if(hidden && Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<260 && cjInView(T.x[q.i],T.z[q.i])) continue;                          // never where you can see it appear
     t.r=r; t.s=s; t.dir=r.ow?1:(Math.random()<.5?1:-1); t.lane=(!r.ow&&r.hw>5.5&&Math.random()<.5)?1:0; t.lf=t.lane; t.v=t.vt*.8; t.stop=0; t.turn=null; t.jDone=null;
     placeOnRoad(t); return true; }
   return false;
@@ -7047,7 +7047,8 @@ function updateTraffic(dt0){
   // up on the street in front of you
   for(const t of OWS.traffic){ if(budget<=0) break; if(t.mode==="chase"||t.hidden||t.free) continue;
     if(!t.r){ if(trafficRespawn(t,180,440,true)) budget--; continue; }
-    const dd=Math.hypot(t.x-B.x,t.z-B.z); if(dd>430 && (dd>700 || !cjInView(t.x,t.z))){ if(trafficRespawn(t,110,400,true)) budget--; } }     // only leaves where you can't watch it go
+    const dd=Math.hypot(t.x-B.x,t.z-B.z); const back=(t.x-B.x)*Math.sin(B.yaw)+(t.z-B.z)*Math.cos(B.yaw)<0;
+    if((dd>430 && (dd>700 || !cjInView(t.x,t.z))) || (back && dd>240 && !cjInView(t.x,t.z))){ if(trafficRespawn(t,110,400,true)) budget--;  } }     // only leaves where you can't watch it go
   let ti=0;
   for(const t of OWS.traffic){
     ti++;
@@ -14781,8 +14782,10 @@ function cityLevel(){
   const S=2, P=32, patches=new Map();
   const at=(i,j)=>{ const a=Math.floor(i/P), b=Math.floor(j/P), k=(a+4096)*8192+(b+4096); let q=patches.get(k); if(!q){ q=new Float32Array(P*P).fill(NaN); patches.set(k,q); }
     const m=(j-b*P)*P+(i-a*P); let v=q[m]; if(v!==v) v=q[m]=exact(i*S,j*S); return v; };
-  CITY.terr=function(x,z){ const u=x/S, v=z/S, i=Math.floor(u), j=Math.floor(v), fx=u-i, fz=v-j;
+  const rd=function(x,z){ const u=x/S, v=z/S, i=Math.floor(u), j=Math.floor(v), fx=u-i, fz=v-j;
     return (at(i,j)*(1-fx)+at(i+1,j)*fx)*(1-fz)+(at(i,j+1)*(1-fx)+at(i+1,j+1)*fx)*fz; };
+  // averaged over a few metres around: a car must feel a change of slope, never a step
+  CITY.terr=function(x,z){ return (rd(x,z)*2+rd(x+4,z)+rd(x-4,z)+rd(x,z+4)+rd(x,z-4))/6; };
   // wherever the drawn ground would still come up through a street (a cutting, a hillside), it is dug down there
   const M0=CJ.meta, dry=CITY.terr;
   for(let pass=0;pass<2;pass++) for(const r of OW.roads){ const T=r.T; for(let i=0;i<T.n;i+=2) for(const d of [-1,0,1]){
@@ -14792,8 +14795,22 @@ function cityLevel(){
     for(const [n,w] of [[k,(1-fx)*(1-fz)],[k+1,fx*(1-fz)],[k+W,(1-fx)*fz],[k+W+1,fx*fz]]) if(w>.05) H[n]-=cut; } }
   patches.clear();
 }
+/* ramps and bridge decks come with corners in their height: eased here, joined streets together, the ground stays where it is */
+function cjSmoothDecks(){
+  const R=OW.roads, start=[]; let N=0; for(const r of R){ start.push(N); N+=r.T.n; }
+  let H=new Float32Array(N), B=new Float32Array(N); const X=new Float32Array(N), Z=new Float32Array(N), road=new Int32Array(N), end=new Uint8Array(N), grid=new Map(), key=(x,z)=>Math.floor(x/5)*100000+Math.floor(z/5), up=[];
+  R.forEach((r,ri)=>{ const T=r.T; for(let i=0;i<T.n;i++){ const k=start[ri]+i; X[k]=T.x[i]; Z[k]=T.z[i]; H[k]=T.y[i]; road[k]=ri; end[k]=(i===0||i===T.n-1)?1:0; const g=key(X[k],Z[k]); let l=grid.get(g); if(!l) grid.set(g,l=[]); l.push(k); } });
+  const J=new Int32Array(N).fill(-1);
+  for(let k=0;k<N;k++){ if(!end[k]) continue; let best=4; const a=Math.floor(X[k]/5), b=Math.floor(Z[k]/5);
+    for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const l=grid.get((a+u)*100000+b+v); if(!l) continue; for(const m of l){ if(road[m]===road[k]||Math.abs(H[m]-H[k])>1) continue; const d=Math.hypot(X[m]-X[k],Z[m]-Z[k]); if(d<best){ best=d; J[k]=m; } } } }
+  for(let k=0;k<N;k++) if(H[k]>.05||(J[k]>=0&&H[J[k]]>.05)) up.push(k);
+  for(let it=0;it<40;it++){ B.set(H);
+    for(const k of up){ const r=road[k], a=k>start[r]?k-1:-1, c=k<start[r]+R[r].T.n-1?k+1:-1, j=J[k]; let s=H[k]*2, n=2; if(a>=0){ s+=H[a]; n++; } if(c>=0){ s+=H[c]; n++; } if(j>=0){ s+=H[j]*2; n+=2; } B[k]=s/n; }
+    const t=H; H=B; B=t; }
+  R.forEach((r,ri)=>{ const T=r.T; for(let i=0;i<T.n;i++) T.y[i]=H[start[ri]+i]; });
+}
 const _cityData=buildOWData;
-buildOWData=function(){ const had=OW.ready; _cityData(); if(!had){ cityLevel(); CITY.index(); CITY.clear(); } };
+buildOWData=function(){ const had=OW.ready; _cityData(); if(!had){ cjSmoothDecks(); cityLevel(); CITY.index(); CITY.clear(); } };
 const _cityEnv=cjWeatherEnv;
 cjWeatherEnv=function(){ const E=_cityEnv(); E.fogN*=1.3; E.fogF*=(CJW===3?1.2:2.2); return E; };
 
@@ -17694,16 +17711,28 @@ function wheelsOut(m,hy){
   if(!m.wheels) return; m.root.updateMatrixWorld(true); let low=0;
   const off=G.P&&!cjOnAnyRoad(G.P.x,G.P.z,-.3)?offMeshes(G.P.x,G.P.z):null;
   for(const w of m.wheels){ if(!w.pivot||!w.r) continue; w.pivot.getWorldPosition(WP); const x=WP.x, z=-WP.z; let s=owSurfY(x,z,hy)+h(x,z); if(off&&off.length) s=Math.max(s,offTop(x,z,off)); const d=s-(WP.y-w.r); if(d>low && d<.8) low=d; }
+  // the nose, the tail and the sills too: on a change of slope they reach the road before a wheel does
+  for(const [a,b] of [[2,.6],[2,-.6],[-2,.6],[-2,-.6],[0,.85],[0,-.85]]){ WP.set(b,.16,-a); m.root.localToWorld(WP); const x=WP.x, z=-WP.z, d=owSurfY(x,z,hy)+h(x,z)+.03-WP.y; if(d>low && d<.5) low=d; }
   if(low>0){ m.root.position.y+=low; m.root.updateMatrixWorld(true); }
+}
+/* the drawn car follows the road softly: a slope is followed exactly, a jolt is spread over a tenth of a second */
+function calm(m,B){
+  const n=performance.now(), y=m.root.position.y, rx=m.root.rotation.x, rz=m.root.rotation.z; let S=A.sm;
+  if(!S||Math.abs(y-S.y)>1.2||Math.hypot(B.x-S.px,B.z-S.pz)>8) S=A.sm={y:y,v:0,rx:rx,rz:rz,t:n,px:B.x,pz:B.z};
+  const k=Math.min(.05,(n-S.t)/1000); S.t=n; S.px=B.x; S.pz=B.z;
+  if(k>0){ const a=1-Math.exp(-k*11), b=a*a/(2-a), p=S.y+S.v*k, r=y-p; S.y=p+a*r; S.v+=b*r/k; const q=1-Math.exp(-k*9); S.rx+=(rx-S.rx)*q; S.rz+=(rz-S.rz)*q; }
+  m.root.position.y=Math.max(S.y,y-.05); m.root.rotation.x=S.rx; m.root.rotation.z=S.rz; m.root.updateMatrixWorld(true);
 }
 const _present=present;
 present=function(scene,cam){
   if(driving()&&scene===W3.scene&&G.P){
     const B=G.P;
-    if(W3.player){ liftCar(W3.player,B.x,B.z,B.yaw); wheelsOut(W3.player,B._ly); }
+    if(W3.player){ liftCar(W3.player,B.x,B.z,B.yaw); wheelsOut(W3.player,B._ly); calm(W3.player,B); }
     (G.cars||[]).forEach((c,i)=>{ const m=W3.rivals[i]; if(m) liftCar(m,c.x,c.z,c.yaw); });
-    if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m||!m.visible) return; const fx=Math.sin(t.yaw), fz=Math.cos(t.yaw), c=(a,b)=>h(t.x+fx*a+fz*b,t.z+fz*a-fx*b), p=c(1.3,.75), q=c(1.3,-.75), u=c(-1.3,.75), v=c(-1.3,-.75);
-      m.position.y+=Math.max(h(t.x,t.z),(p+q+u+v)/4)+.012; m.rotation.order="YXZ"; m.rotation.x=Math.atan((p+q-u-v)/5.2); m.rotation.z=Math.atan((p+u-q-v)/3); });
+    if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m||!m.visible) return; const fx=Math.sin(t.yaw), fz=Math.cos(t.yaw), c=(a,b)=>h(t.x+fx*a+fz*b,t.z+fz*a-fx*b), p=c(1.3,.75), q=c(1.3,-.75), u=c(-1.3,.75), v=c(-1.3,-.75), mean=(p+q+u+v)/4, up=(p+q-u-v)/4, side=(p+u-q-v)/4;
+      let ramp=0; if(t.r&&!t.turn&&!t.free){ const T=t.r.T, at=s=>{ const k=clamp(s/STEP,0,T.n-1.001), n=k|0; return T.y[n]+(T.y[n+1]-T.y[n])*(k-n); }; ramp=(at(t.s+1.3*t.dir)-at(t.s-1.3*t.dir))/2.6; }
+      const over=Math.max(0,p-(mean+up+side),q-(mean+up-side),u-(mean-up+side),v-(mean-up-side));     // a twisted patch: up onto the highest corner
+      m.position.y+=Math.max(h(t.x,t.z),mean+over)+.015; m.rotation.order="YXZ"; m.rotation.x=Math.atan(up/1.3+ramp); m.rotation.z=Math.atan(side/.75); });
     for(const m of W3.markers){ m.grp.position.y=m.e.y+h(m.e.x,m.e.z); if(A.free) m.grp.visible=false; }
     liftOnce(W3.gate); if(CJ.bar) liftOnce(CJ.bar.mesh); for(const m of CJNAV.meshes) liftOnce(m);
     // the whole camera rig moves up with the car, and never goes under the hill behind it
@@ -17889,7 +17918,8 @@ const APXP={}, _parts=trafficGlbParts;
 trafficGlbParts=function(t){
   if(APXP[t]) return APXP[t]; const P=_parts(t); if(!P||!P.length) return P; const B=new Map();
   for(const q of P){ const k=q.mat.uuid+"|"+!!q.paint+"|"+apxSig(q.geo); let l=B.get(k); if(!l) B.set(k,l=[]); l.push(q); }
-  for(const q of P) if(q.mat.transparent&&q.mat.opacity>=.99){ q.mat.transparent=false; q.mat.depthWrite=true; if(q.mat.map) q.mat.alphaTest=.5; q.mat.needsUpdate=true; }
+  for(const q of P) if(q.mat.name==="exterior_transparent"){ q.paint=false; q.mat.color.set(0x1c2730); q.mat.map=null; q.mat.metalness=.5; q.mat.roughness=.12; q.mat.transparent=false; q.mat.depthWrite=true; q.mat.needsUpdate=true; }     // the Logan's windows: glass, not body paint
+  for(const q of P) if(q.paint&&q.mat.transparent&&q.mat.opacity>=.99){ q.mat.transparent=false; q.mat.depthWrite=true; if(q.mat.map) q.mat.alphaTest=.5; q.mat.needsUpdate=true; }
   return APXP[t]=[...B.values()].map(l=>l.length<2?l[0]:{geo:apxMergeGeos(l.map(q=>[q.geo,null])),mat:l[0].mat,paint:l[0].paint});
 };
 /* on a phone: fewer pixels, fewer cars and no live sun shadows, so the frames keep coming */
@@ -17945,7 +17975,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 20</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 22</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
