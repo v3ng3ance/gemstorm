@@ -809,7 +809,7 @@ const GEARTOP=[.24,.38,.52,.67,.83,1.00];
 const ASSIST=[.10,.04,0];              // grip help by difficulty (Legend is raw)
 const SURF={tarmac:1.06,coast:1.06,night:1.03,mountain:1.06,desert:.82,forest:.79,snow:.56,mud:.66};   // real road-tyre grip: ~1.05 g on dry asphalt (it was 1.3+, cars braked and cornered like race cars)
 const RALLYPAD=220;      // rally stages finish this far before the road ends, so there is room to stop
-const OWH={lock:1.6,rlim:1.15,gain:1,grip:1.05,catchK:1,rlim2:1.05,yawK:12,latK:.85,slipK:9};   // open-world handling
+const OWH={lock:1.6,rlim:1.2,gain:1.3,grip:1.13,catchK:1,rlim2:1.18,yawK:17,latK:.95,slipK:10};   // open-world handling
 const OFFMU={grass:.66,sand:.58,snow:.5};
 const RUNOFF={cluj:16,riviera:7,eiger:6,neon:2.6,dakar:22,pine:16,snow:20,mud:16,lago:20,hakone:8,costa:9,transfag:6,outback:22,ardennes:14};
 
@@ -920,7 +920,7 @@ function stepCar(B,C,inp,dt,T,theme){
   // quick at low speed, progressive at speed: a tap is a small correction, holding gives full lock
   const rate = SIM
     ? ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? lerp(9,4,clamp(au/40,0,1)) : lerp(9,5,clamp(au/40,0,1)))   // a steady hand at speed: a tap is a small correction
-    : ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? lerp(13,6.5,clamp(au/50,0,1)) : 15);   // Pro: a quicker rack
+    : ((Math.abs(st)>Math.abs(B.steer)&&Math.sign(st)===Math.sign(B.steer||st)) ? (G.ow?lerp(16,11,clamp(au/50,0,1)):lerp(13,6.5,clamp(au/50,0,1))) : 15);   // Pro: a quicker rack
   B.steer += clamp(st-B.steer,-rate*dt,rate*dt);
   B.delta = B.steer*dmax;
   // ---- drive & brakes
@@ -3642,7 +3642,7 @@ function render3d(dt){
   const mode=CAMS[G.cam%CAMS.length];
   if(W3.camYaw===undefined||!W3.camPos) W3.camYaw=B.yaw;
   let dy=B.yaw-W3.camYaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI;
-  W3.camYaw+=dy*(1-Math.exp(-dt*(mode.inside?20:(G.ow?6:4.2))));
+  W3.camYaw+=dy*(1-Math.exp(-dt*(mode.inside?20:(G.ow?10:4.2))));
   const cy=mode.inside?B.yaw:W3.camYaw;
   const fx=Math.sin(cy), fz=Math.cos(cy);
   // don't let a tree stand between the camera and the car: pull the camera in
@@ -4811,7 +4811,7 @@ function endEvent(){
 const VEH_LEN={dacia:2.2,sport:2.2,mustang:2.4,giulia:2.25,galant:2.3,hatch:2.05,sedan:2.4,wagon:2.4,coupe:2.2,rally:2.15,gt:2.2,super:2.2,taxi:2.15,suv:2.4,van:2.6,pickup:2.7,bus:5.6,truck:3.9};   // half lengths
 function spawnTraffic(){
   OWS.traffic=[]; OWS.trafInit=0;
-  const R=rng(9), n=COARSE?55:105;
+  const R=rng(9), n=COARSE?55:175;
   const roads=OW.roads.filter(r=>r.id!=="portlink");
   // everyday cars only (they are drawn with the real models); no box-shaped vans, buses or lorries
   const MIX=["sedan","hatch","wagon","suv","sedan","hatch","coupe","taxi","sedan","wagon","suv","hatch","sedan","hatch","suv","coupe","sedan","wagon","taxi","hatch","sedan","suv"];
@@ -5979,7 +5979,9 @@ function renderOW(dt){
   if(!W3.ok||!W3.scene) return;
   // traffic and police
   if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m) return;
-    m.visible=!t.hidden && (!G.P || Math.hypot(t.x-G.P.x,t.z-G.P.z)<1150); m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
+    m.visible=!t.hidden && (!G.P || Math.hypot(t.x-G.P.x,t.z-G.P.z)<(COARSE?350:520));
+    if(m.visible){ const sh=!G.P||Math.hypot(t.x-G.P.x,t.z-G.P.z)<80; if(m.userData.sh!==sh){ m.userData.sh=sh; m.traverse(q=>{ if(q.isMesh) q.castShadow=sh; }); } }
+    m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
     if(t.ry===undefined||t.ry!==t.ry||Math.hypot(t.x-(t.px||t.x),t.z-(t.pz||t.z))>4) t.ry=t.yaw;              // smooth heading (snap after a respawn)
     let dy=t.yaw-t.ry; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; t.ry+=dy*Math.min(1,dt*12); t.px=t.x; t.pz=t.z;
     m.rotation.set(0,-t.ry,0);
@@ -6969,6 +6971,13 @@ function laneOff(r,lane){
   const k=r.mkK||Math.max(1,r.lanes?Math.floor(r.lanes/2):(r.hw>=6.5?2:1)), i=Math.max(0,k-1-(lane|0)); return (i+.5)*r.hw/k;
 }
 function trafficJunctions(){ }
+function placeOnRoad(t){
+  if(t.lf===undefined) t.lf=t.lane; const f=frameAt(t.r.T,t.s), off=(t.r.street?lerp(laneOff(t.r,0),laneOff(t.r,1),t.lf):laneOff(t.r,0))*t.dir, e=t.ov||0, o=off*(1-2*e);
+  // the nose follows the sideways movement (a lane change, an overtake), it never slides over crabwise
+  let sl=0; const ds=Math.abs(t.s-(t.ps===undefined?t.s:t.ps));
+  if(t.pr===t.r && ds<3){ if(ds>.015) sl=clamp((o-t.po)/ds,-.35,.35); else sl=t.sl||0; }
+  t.sl=(t.sl||0)+(sl-(t.sl||0))*.25; t.pr=t.r; t.ps=t.s; t.po=o;
+  t.x=f.x+f.nx*o; t.z=f.z+f.nz*o; t.y=f.y; t.yaw=f.h+(t.dir<0?Math.PI:0)+t.dir*Math.atan(t.sl); }
 function cjAxis(r,atStart){ const T=r.T, i=atStart?Math.min(2,T.n-1):Math.max(0,T.n-3); const h=T.hd[i]; return Math.abs(Math.cos(h))>Math.abs(Math.sin(h)); }
 /* could the player see this spot? in front of the camera, nearer than the traffic is drawn */
 function cjInView(x,z){ const c=W3.camera; if(!c) return false; const dx=x-c.position.x, dz=-z-c.position.z, d=Math.hypot(dx,dz); if(d>1150) return false; if(d<25) return true;
@@ -6982,7 +6991,7 @@ function trafficRespawn(t,dmin,dmax,hidden){
     const r=q.r, T=r.T; if(T.len<30) continue;
     const s=clamp(q.i*STEP,8,T.len-8);
     if(Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<dmin*.8) continue;
-    if(OWS.traffic.some(u=>u!==t&&u.r===r&&Math.abs(u.s-s)<35)) continue;      // spread out, not bunched
+    if(OWS.traffic.some(u=>u!==t&&u.r===r&&Math.abs(u.s-s)<22)) continue;      // spread out, not bunched
     if(hidden && cjInView(T.x[q.i],T.z[q.i])) continue;                          // never where you can see it appear
     t.r=r; t.s=s; t.dir=r.ow?1:(Math.random()<.5?1:-1); t.lane=(!r.ow&&r.hw>5.5&&Math.random()<.5)?1:0; t.lf=t.lane; t.v=t.vt*.8; t.stop=0; t.turn=null; t.jDone=null;
     placeOnRoad(t); return true; }
@@ -7019,18 +7028,21 @@ function taxiPass(t,dt){
   let slow=false, coming=false;
   for(const u of OWS.traffic){ if(u===t||u.hidden||u.r!==t.r) continue; const d=(u.s-t.s)*t.dir;
     if(u.dir===t.dir){ if(d>-7 && d<(t.passing?14:24) && u.v<t.vt*1.2) slow=true; } else if(d>-5 && d<(t.passing?30:75)) coming=true; }
-  t.passing=slow && !coming && dEnd>(t.passing?22:45) && t.r.hw>=3;
-  t.ov=clamp((t.ov||0)+(t.passing?1.1:-1.6)*dt,0,1);
+  t.passT=Math.max(0,(t.passT||0)-dt);
+  if(coming||dEnd<22||t.r.hw<3) { t.passing=false; t.passT=0; }
+  else if(slow && dEnd>45 && t.v>3){ t.passing=true; t.passT=1.5; }
+  else if(t.passT<=0) t.passing=false;
+  t.ov=clamp((t.ov||0)+(t.passing?1:-1.3)*Math.min(.4,1.1/Math.max(1,Math.abs(laneOff(t.r,0))))*Math.min(1,t.v/8)*dt,0,1);      // sideways only while rolling
 }
 function updateTraffic(dt0){
   const B=G.P; OWS.tfN=(OWS.tfN||0)+1; let dt=dt0; cjRivalTraffic();
-  if(!OWS.trafInit){ OWS.trafInit=1; for(const t of OWS.traffic) if(!t.police) trafficRespawn(t,30,300); else { if(!trafficRespawn(t,60,300)) t.hidden=false; t.lane=0; t.turn=null; } }
+  if(!OWS.trafInit){ OWS.trafInit=1; for(const t of OWS.traffic) if(!t.police) trafficRespawn(t,25,320); else { if(!trafficRespawn(t,60,300)) t.hidden=false; t.lane=0; t.turn=null; } }
   let budget=3;
   // a car only leaves when it is far, and comes back out of sight (behind you, or far ahead in the haze), never popping
   // up on the street in front of you
   for(const t of OWS.traffic){ if(budget<=0) break; if(t.mode==="chase"||t.hidden||t.free) continue;
     if(!t.r){ if(trafficRespawn(t,180,440,true)) budget--; continue; }
-    const dd=Math.hypot(t.x-B.x,t.z-B.z); if(dd>520 && (dd>1150 || !cjInView(t.x,t.z))){ if(trafficRespawn(t,180,440,true)) budget--; } }     // only leaves where you can't watch it go
+    const dd=Math.hypot(t.x-B.x,t.z-B.z); if(dd>430 && (dd>700 || !cjInView(t.x,t.z))){ if(trafficRespawn(t,110,400,true)) budget--; } }     // only leaves where you can't watch it go
   let ti=0;
   for(const t of OWS.traffic){
     ti++;
@@ -7077,6 +7089,7 @@ function updateTraffic(dt0){
       if(N.light){ const L=lightState(Math.round(N.x),Math.round(N.z),cjAxis(t.r,t.dir<0)), stop=dEnd-room-2;
         if(L!=="g" && stop>-.5){ if(t.taxi) tgt=Math.min(tgt,10); else if(!(L==="y" && stop<t.v*1.1)) tgt=Math.min(tgt,Math.max(0,(stop-.5)*.8)); } }
       else if(N.deg>2) tgt=Math.min(tgt,Math.max(5,dEnd*.6));
+      if(N.deg<2) tgt=Math.min(tgt,Math.max(3,dEnd*.45));      // the street ends: slow down for it, don't stop dead
       if(dEnd<=room+.5){
         const nx=cjNextRoad(t);
         if(nx){ const nr=nx.r, nd=nx.start?1:-1, ns=nx.start?Math.min(room+2,nr.T.len*.4):Math.max(nr.T.len-room-2,nr.T.len*.6);
@@ -14701,6 +14714,23 @@ CITY.farUpdate=function(cam){
 /* reported from the ground: streets on the river bank and others stood askew. The height data dips into the river bed
    and follows every slope across a street, while real streets are built level from side to side. So the grid points by the
    water take their height from the land further back, and those along a street take the height of its middle */
+/* heights of all street samples smoothed together: along each street, through the joints between streets, and where
+   two streets cross or run side by side, so a junction is never a step */
+function cjSmoothStreets(land){
+  const R=OW.roads, start=[]; let N=0; for(const r of R){ start.push(N); N+=r.T.n; }
+  const X=new Float32Array(N), Z=new Float32Array(N); let H=new Float32Array(N), B=new Float32Array(N); const A=new Int32Array(N), C=new Int32Array(N), road=new Int32Array(N);
+  const grid=new Map(), key=(x,z)=>Math.floor(x/5)*100000+Math.floor(z/5);
+  R.forEach((r,ri)=>{ const T=r.T; for(let i=0;i<T.n;i++){ const k=start[ri]+i; X[k]=T.x[i]; Z[k]=T.z[i]; H[k]=land(T.x[i],T.z[i]); road[k]=ri; A[k]=i?k-1:-1; C[k]=i<T.n-1?k+1:-1;
+    const g=key(X[k],Z[k]); let l=grid.get(g); if(!l) grid.set(g,l=[]); l.push(k); } });
+  // the nearest sample of another street (ends reach further, to bridge the joint)
+  const J=new Int32Array(N).fill(-1);
+  for(let k=0;k<N;k++){ const end=A[k]<0||C[k]<0; let best=end?9:5, a=Math.floor(X[k]/5), b=Math.floor(Z[k]/5);
+    for(let u=-2;u<=2;u++) for(let v=-2;v<=2;v++){ const l=grid.get((a+u)*100000+b+v); if(!l) continue; for(const m of l){ if(road[m]===road[k]) continue; const d=Math.hypot(X[m]-X[k],Z[m]-Z[k]); if(d<best){ best=d; J[k]=m; } } } }
+  for(let it=0;it<260;it++){
+    for(let k=0;k<N;k++){ const a=A[k], c=C[k], j=J[k]; let s=H[k]*2, n=2; if(a>=0){ s+=H[a]; n++; } if(c>=0){ s+=H[c]; n++; } if(j>=0){ const w=(a<0||c<0)?2:.5; s+=H[j]*w; n+=w; } B[k]=s/n; }
+    const t=H; H=B; B=t; }
+  return R.map((r,ri)=>H.subarray(start[ri],start[ri]+r.T.n));
+}
 function cityLevel(){
   if(CITY.levelled) return; CITY.levelled=true;
   const M=CJ.meta, C=CITY.TC, W=CITY.TW, TH=CITY.TH, H=CITY.H;
@@ -14715,9 +14745,10 @@ function cityLevel(){
   for(let k=0;k<W*TH;k++) H[k]=Math.round(F[k]);
   // bring the grid close to the streets' heights first, so the ground beside them agrees
   const cell=40, hash=new Map(), key=(x,z)=>Math.floor(x/cell)*100000+Math.floor(z/cell);
+  const mids=cjSmoothStreets(CITY.terr);      // the streets' own heights first, then the ground is brought to them
   for(let it=0;it<3;it++){
     hash.clear();
-    for(const r of OW.roads){ const T=r.T; for(let i=0;i<T.n;i+=2){ const k=key(T.x[i],T.z[i]); let l=hash.get(k); if(!l) hash.set(k,l=[]); l.push(T.x[i],T.z[i],CITY.terr(T.x[i],T.z[i])); } }
+    for(let ri=0;ri<OW.roads.length;ri++){ const T=OW.roads[ri].T; for(let i=0;i<T.n;i+=2){ const k=key(T.x[i],T.z[i]); let l=hash.get(k); if(!l) hash.set(k,l=[]); l.push(T.x[i],T.z[i],mids[ri][i]); } }
     const out=Int16Array.from(H);
     for(let j=0;j<TH;j++) for(let i=0;i<W;i++){ const x=M.X0+i*C, z=M.Z0+j*C, a=Math.floor(x/cell), b=Math.floor(z/cell); let s=0, n=0;
       for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const l=hash.get((a+u)*100000+b+v); if(!l) continue; for(let p=0;p<l.length;p+=3){ const d=(l[p]-x)*(l[p]-x)+(l[p+1]-z)*(l[p+1]-z); if(d>1600) continue; const w=1/((d+40)*(d+40)); s+=l[p+2]*w; n+=w; } }
@@ -14728,9 +14759,8 @@ function cityLevel(){
      side to the other and only climbs along its length. Beyond the pavements it eases into the land; where streets meet
      they are blended. The drawn ground is set a little lower round the streets so it can't come up through them */
   const G=16, seg=new Map(), low=CITY.low=new Uint8Array(W*TH), land=CITY.terr;
-  for(const r of OW.roads){ const T=r.T, mid=[]; for(let i=0;i<T.n;i++) mid.push(land(T.x[i],T.z[i]));
-    for(let i=0;i<T.n;i++){ let s=0,n=0; for(let d=-6;d<=6;d++){ const k=i+d; if(k>=0&&k<T.n){ s+=mid[k]; n++; } }
-      const q={x:T.x[i],z:T.z[i],y:s/n,full:r.hw+4}, k=Math.floor(q.x/G)*100000+Math.floor(q.z/G); let l=seg.get(k); if(!l) seg.set(k,l=[]); l.push(q);
+  for(let ri=0;ri<OW.roads.length;ri++){ const r=OW.roads[ri], T=r.T, mid=mids[ri];
+    for(let i=0;i<T.n;i++){ const q={x:T.x[i],z:T.z[i],y:mid[i],full:r.hw+4}, k=Math.floor(q.x/G)*100000+Math.floor(q.z/G); let l=seg.get(k); if(!l) seg.set(k,l=[]); l.push(q);
       if(i%3===0){ const a=Math.round((q.x-M.X0)/C), b=Math.round((q.z-M.Z0)/C); for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const x=a+u, z=b+v; if(x>=0&&z>=0&&x<W&&z<TH && Math.hypot(M.X0+x*C-q.x,M.Z0+z*C-q.z)<C) low[z*W+x]=1; } } } }
   const exact=function(x,z){
     const a=Math.floor(x/G), b=Math.floor(z/G); let s=0, n=0, most=0;
@@ -14746,6 +14776,14 @@ function cityLevel(){
     const m=(j-b*P)*P+(i-a*P); let v=q[m]; if(v!==v) v=q[m]=exact(i*S,j*S); return v; };
   CITY.terr=function(x,z){ const u=x/S, v=z/S, i=Math.floor(u), j=Math.floor(v), fx=u-i, fz=v-j;
     return (at(i,j)*(1-fx)+at(i+1,j)*fx)*(1-fz)+(at(i,j+1)*(1-fx)+at(i+1,j+1)*fx)*fz; };
+  // wherever the drawn ground would still come up through a street (a cutting, a hillside), it is dug down there
+  const M0=CJ.meta, dry=CITY.terr;
+  for(let pass=0;pass<2;pass++) for(const r of OW.roads){ const T=r.T; for(let i=0;i<T.n;i+=2) for(const d of [-1,0,1]){
+    const x=T.x[i]+Math.cos(T.hd[i])*(r.hw+.5)*d, z=T.z[i]-Math.sin(T.hd[i])*(r.hw+.5)*d, u=(x-M0.X0)/C, v=(z-M0.Z0)/C, a=Math.floor(u), b=Math.floor(v); if(a<0||b<0||a>=W-1||b>=TH-1) continue;
+    const fx=u-a, fz=v-b, k=b*W+a, g=(n)=>H[n]/10-(low[n]?.25:0), over=(g(k)*(1-fx)+g(k+1)*fx)*(1-fz)+(g(k+W)*(1-fx)+g(k+W+1)*fx)*fz-.04-dry(x,z);
+    if(over<=0) continue; const cut=Math.ceil(over*10);
+    for(const [n,w] of [[k,(1-fx)*(1-fz)],[k+1,fx*(1-fz)],[k+W,(1-fx)*fz],[k+W+1,fx*fz]]) if(w>.05) H[n]-=cut; } }
+  patches.clear();
 }
 const _cityData=buildOWData;
 buildOWData=function(){ const had=OW.ready; _cityData(); if(!had){ cityLevel(); CITY.index(); CITY.clear(); } };
