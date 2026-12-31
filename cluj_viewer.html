@@ -14766,13 +14766,13 @@ function cityLevel(){
      they are blended. The drawn ground is set a little lower round the streets so it can't come up through them */
   const G=16, seg=new Map(), low=CITY.low=new Uint8Array(W*TH), land=CITY.terr;
   for(let ri=0;ri<OW.roads.length;ri++){ const r=OW.roads[ri], T=r.T, mid=mids[ri];
-    for(let i=0;i<T.n;i++){ const j=Math.min(i+1,T.n-1), sx=T.x[j]-T.x[i], sz=T.z[j]-T.z[i], q={x:T.x[i],z:T.z[i],y:mid[i],full:r.hw+4,dx:sx,dz:sz,dy:mid[j]-mid[i],inv:1/((sx*sx+sz*sz)||1)}, k=Math.floor(q.x/G)*100000+Math.floor(q.z/G); let l=seg.get(k); if(!l) seg.set(k,l=[]); l.push(q);
+    for(let i=0;i<T.n;i++){ const j=Math.min(i+1,T.n-1), sx=T.x[j]-T.x[i], sz=T.z[j]-T.z[i], q={x:T.x[i],z:T.z[i],y:mid[i],full:r.hw+4,deck:(r.bridge||r.raised)?r.hw+7:0,dx:sx,dz:sz,dy:mid[j]-mid[i],inv:1/((sx*sx+sz*sz)||1)}, k=Math.floor(q.x/G)*100000+Math.floor(q.z/G); let l=seg.get(k); if(!l) seg.set(k,l=[]); l.push(q);
       if(i%3===0){ const a=Math.round((q.x-M.X0)/C), b=Math.round((q.z-M.Z0)/C); for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const x=a+u, z=b+v; if(x>=0&&z>=0&&x<W&&z<TH && Math.hypot(M.X0+x*C-q.x,M.Z0+z*C-q.z)<C) low[z*W+x]=1; } } } }
   const exact=function(x,z){
     const a=Math.floor(x/G), b=Math.floor(z/G); let s=0, n=0, most=0;
     for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const l=seg.get((a+u)*100000+b+v); if(!l) continue;
       for(const q of l){      // the piece of street from this point to the next, its height read along it: points alone made ripples every 2 m on a slope
-        let t=((x-q.x)*q.dx+(z-q.z)*q.dz)*q.inv; t=t<0?0:t>1?1:t; const d=Math.hypot(q.x+q.dx*t-x,q.z+q.dz*t-z); if(d>=q.full+6) continue; const m=d<=q.full?1:(q.full+6-d)/6, w=m/Math.pow(d+.6,6); s+=(q.y+q.dy*t)*w; n+=w; if(m>most) most=m; } }
+        let t=((x-q.x)*q.dx+(z-q.z)*q.dz)*q.inv; t=t<0?0:t>1?1:t; const d=Math.hypot(q.x+q.dx*t-x,q.z+q.dz*t-z); if(d>=q.full+6) continue; const m=d<=q.full?1:(q.full+6-d)/6, w=m/Math.pow(d+.6,6)*(q.deck>d?Math.exp(7*Math.min(1,(q.deck-d)/6)):1); s+=(q.y+q.dy*t)*w; n+=w; if(m>most) most=m; } }
     if(!n) return land(x,z);
     return most>=1 ? s/n : land(x,z)*(1-most)+s/n*most;
   };

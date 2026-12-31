@@ -14766,13 +14766,13 @@ function cityLevel(){
      they are blended. The drawn ground is set a little lower round the streets so it can't come up through them */
   const G=16, seg=new Map(), low=CITY.low=new Uint8Array(W*TH), land=CITY.terr;
   for(let ri=0;ri<OW.roads.length;ri++){ const r=OW.roads[ri], T=r.T, mid=mids[ri];
-    for(let i=0;i<T.n;i++){ const j=Math.min(i+1,T.n-1), sx=T.x[j]-T.x[i], sz=T.z[j]-T.z[i], q={x:T.x[i],z:T.z[i],y:mid[i],full:r.hw+4,dx:sx,dz:sz,dy:mid[j]-mid[i],inv:1/((sx*sx+sz*sz)||1)}, k=Math.floor(q.x/G)*100000+Math.floor(q.z/G); let l=seg.get(k); if(!l) seg.set(k,l=[]); l.push(q);
+    for(let i=0;i<T.n;i++){ const j=Math.min(i+1,T.n-1), sx=T.x[j]-T.x[i], sz=T.z[j]-T.z[i], q={x:T.x[i],z:T.z[i],y:mid[i],full:r.hw+4,deck:(r.bridge||r.raised)?r.hw+7:0,dx:sx,dz:sz,dy:mid[j]-mid[i],inv:1/((sx*sx+sz*sz)||1)}, k=Math.floor(q.x/G)*100000+Math.floor(q.z/G); let l=seg.get(k); if(!l) seg.set(k,l=[]); l.push(q);
       if(i%3===0){ const a=Math.round((q.x-M.X0)/C), b=Math.round((q.z-M.Z0)/C); for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const x=a+u, z=b+v; if(x>=0&&z>=0&&x<W&&z<TH && Math.hypot(M.X0+x*C-q.x,M.Z0+z*C-q.z)<C) low[z*W+x]=1; } } } }
   const exact=function(x,z){
     const a=Math.floor(x/G), b=Math.floor(z/G); let s=0, n=0, most=0;
     for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const l=seg.get((a+u)*100000+b+v); if(!l) continue;
       for(const q of l){      // the piece of street from this point to the next, its height read along it: points alone made ripples every 2 m on a slope
-        let t=((x-q.x)*q.dx+(z-q.z)*q.dz)*q.inv; t=t<0?0:t>1?1:t; const d=Math.hypot(q.x+q.dx*t-x,q.z+q.dz*t-z); if(d>=q.full+6) continue; const m=d<=q.full?1:(q.full+6-d)/6, w=m/Math.pow(d+.6,6); s+=(q.y+q.dy*t)*w; n+=w; if(m>most) most=m; } }
+        let t=((x-q.x)*q.dx+(z-q.z)*q.dz)*q.inv; t=t<0?0:t>1?1:t; const d=Math.hypot(q.x+q.dx*t-x,q.z+q.dz*t-z); if(d>=q.full+6) continue; const m=d<=q.full?1:(q.full+6-d)/6, w=m/Math.pow(d+.6,6)*(q.deck>d?Math.exp(7*Math.min(1,(q.deck-d)/6)):1); s+=(q.y+q.dy*t)*w; n+=w; if(m>most) most=m; } }
     if(!n) return land(x,z);
     return most>=1 ? s/n : land(x,z)*(1-most)+s/n*most;
   };
@@ -17702,7 +17702,8 @@ present=function(scene,cam){
     const B=G.P;
     if(W3.player){ liftCar(W3.player,B.x,B.z,B.yaw); wheelsOut(W3.player,B._ly); }
     (G.cars||[]).forEach((c,i)=>{ const m=W3.rivals[i]; if(m) liftCar(m,c.x,c.z,c.yaw); });
-    if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m||!m.visible) return; m.position.y+=h(t.x,t.z); m.rotation.order="YXZ"; m.rotation.x=slope(t.x,t.z,t.yaw,1.4); });
+    if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m||!m.visible) return; const fx=Math.sin(t.yaw), fz=Math.cos(t.yaw), c=(a,b)=>h(t.x+fx*a+fz*b,t.z+fz*a-fx*b), p=c(1.3,.75), q=c(1.3,-.75), u=c(-1.3,.75), v=c(-1.3,-.75);
+      m.position.y+=Math.max(h(t.x,t.z),(p+q+u+v)/4)+.012; m.rotation.order="YXZ"; m.rotation.x=Math.atan((p+q-u-v)/5.2); m.rotation.z=Math.atan((p+u-q-v)/3); });
     for(const m of W3.markers){ m.grp.position.y=m.e.y+h(m.e.x,m.e.z); if(A.free) m.grp.visible=false; }
     liftOnce(W3.gate); if(CJ.bar) liftOnce(CJ.bar.mesh); for(const m of CJNAV.meshes) liftOnce(m);
     // the whole camera rig moves up with the car, and never goes under the hill behind it
@@ -17788,8 +17789,8 @@ renderOW=function(dt){
   if(A.built && !(A.lmT>performance.now())){ A.lmT=performance.now()+1500; apxLandmarks(); }
   const t0=performance.now(); if(W3.renderer) W3.renderer.info.autoReset=false;
   G0.render(dt);
-  { const n=performance.now(), I=W3.renderer&&W3.renderer.info.render; A.cpu=(A.cpu||0)+n-t0; if(I){ A.tri=I.triangles; A.calls=I.calls; W3.renderer.info.reset(); } A.fn=(A.fn||0)+1; if(!A.ft) A.ft=n; else if(n-A.ft>700){ let e=$("apxFps"); if(!e){ e=el("div",{id:"apxFps",style:"position:fixed;right:8px;top:64px;z-index:20;max-width:42vw;text-align:right;font:11px monospace;color:#cfe;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:5px;pointer-events:none"}); document.body.append(e); } if(!A.gpu){ const gl=W3.renderer.getContext(), x=gl.getExtension("WEBGL_debug_renderer_info"); A.gpu=String(x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):"?").replace(/^ANGLE \(|\)$/g,"").split(" (0x")[0].slice(0,44); }
-      const c=W3.renderer.domElement; e.textContent=Math.round(A.fn*1000/(n-A.ft))+" FPS · desen "+(A.cpu/A.fn).toFixed(0)+" ms · "+(A.tri/1e6).toFixed(1)+"M triunghiuri · "+A.calls+" apeluri · "+(performance.memory?Math.round(performance.memory.usedJSHeapSize/1e6)+" MB · ":"")+c.width+"×"+c.height+" · "+A.gpu; A.cpu=0; A.fn=0; A.ft=n; } }
+  { const n=performance.now(), I=W3.renderer&&W3.renderer.info.render; A.cpu=(A.cpu||0)+n-t0; if(I){ A.tri=I.triangles; A.calls=I.calls; W3.renderer.info.reset(); } A.fn=(A.fn||0)+1; if(!A.ft) A.ft=n; else if(n-A.ft>700){ let e=$("apxFps"); if(!apxStats()){ if(e) e.style.display="none"; A.cpu=0; A.fn=0; A.ft=n; } else { if(e) e.style.display=""; if(!e){ e=el("div",{id:"apxFps",style:"position:fixed;right:8px;top:64px;z-index:20;max-width:42vw;text-align:right;font:11px monospace;color:#cfe;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:5px;pointer-events:none"}); document.body.append(e); } if(!A.gpu){ const gl=W3.renderer.getContext(), x=gl.getExtension("WEBGL_debug_renderer_info"); A.gpu=String(x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):"?").replace(/^ANGLE \(|\)$/g,"").split(" (0x")[0].slice(0,44); }
+      const c=W3.renderer.domElement; e.textContent=Math.round(A.fn*1000/(n-A.ft))+" FPS · desen "+(A.cpu/A.fn).toFixed(0)+" ms · "+(A.tri/1e6).toFixed(1)+"M triunghiuri · "+A.calls+" apeluri · "+(performance.memory?Math.round(performance.memory.usedJSHeapSize/1e6)+" MB · ":"")+c.width+"×"+c.height+" · "+A.gpu; A.cpu=0; A.fn=0; A.ft=n; } } }
   const B=G.P; if(B&&W3.player){ const braking=((key.dn||G.assistBrk)&&!(B.u<-.5))||key.hb;
     W3.player.lights.emissive.setHex(braking?0xff2010:0x300000); W3.player.lights.emissiveIntensity=braking?2.6:1; revLights(W3.player,B.u<-.25||G.gear===-1); }
 };
@@ -17883,10 +17884,12 @@ function apxLandmarks(){
   // far landmarks are not drawn at all
   const c=W3.camera.position; for(const l of APXL) l.g.visible=Math.hypot(l.x-c.x,l.z-c.z)-l.r<1600;
 }
+const apxStats=()=>{ if(A.stats===undefined){ A.stats=false; try{ A.stats=localStorage.getItem("apexStats")==="1"; }catch(e){} } return A.stats; };
 const APXP={}, _parts=trafficGlbParts;
 trafficGlbParts=function(t){
   if(APXP[t]) return APXP[t]; const P=_parts(t); if(!P||!P.length) return P; const B=new Map();
   for(const q of P){ const k=q.mat.uuid+"|"+!!q.paint+"|"+apxSig(q.geo); let l=B.get(k); if(!l) B.set(k,l=[]); l.push(q); }
+  for(const q of P) if(q.mat.transparent&&q.mat.opacity>=.99){ q.mat.transparent=false; q.mat.depthWrite=true; if(q.mat.map) q.mat.alphaTest=.5; q.mat.needsUpdate=true; }
   return APXP[t]=[...B.values()].map(l=>l.length<2?l[0]:{geo:apxMergeGeos(l.map(q=>[q.geo,null])),mat:l[0].mat,paint:l[0].paint});
 };
 /* on a phone: fewer pixels, fewer cars and no live sun shadows, so the frames keep coming */
@@ -17942,7 +17945,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 19</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 20</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
@@ -17953,6 +17956,7 @@ function menu(){
   const r1=row(); setCar(); btn(r1,"🚘 "+(CARS.find(c=>c.id===carId)||CARS[0]).name+" — alege mașina și culoarea",garage);
   const lv=el("select"); LEVELS.forEach((l,i)=>lv.appendChild(el("option",{value:i},"Dificultate: "+l.name))); lv.value=G.level; lv.onchange=()=>setLevel(+lv.value); r1.appendChild(lv);
   const gq=el("select"); [["auto","Grafică: automată"],["low","Grafică: rapidă (mai multe FPS)"],["high","Grafică: maximă"]].forEach(([v,t])=>gq.appendChild(el("option",{value:v},t))); gq.value=GFX==="med"?"auto":GFX; gq.onchange=()=>setGfx(gq.value); r1.appendChild(gq);
+  { const l=el("label",{style:"display:inline-flex;gap:6px;align-items:center;cursor:pointer"}), c=el("input",{type:"checkbox"}); c.checked=apxStats(); c.onchange=()=>{ A.stats=c.checked; try{ localStorage.setItem("apexStats",c.checked?"1":"0"); }catch(e){} }; l.append(c,"Afișează FPS și statistici"); r1.appendChild(l); }
   title("Plimbare");
   const r2=row();
   btn(r2,"🚗 Cu mașina, liber",()=>setOff(),"go");
