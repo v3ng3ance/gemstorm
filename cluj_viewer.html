@@ -7676,13 +7676,13 @@ function cjSlice(ms){
 }
 function cjStream(force){
   if(!OW.tiles||!W3.scene) return;
-  { const c=W3.camera&&W3.camera.position; if(c && (CJ.sf||0)%2===0) for(const t of OW.tiles.values()){ if(!t.built||!t.lod) continue; const d=Math.hypot(Math.max(0,Math.abs(t.mx-c.x)-CJ_TILE/2),Math.max(0,Math.abs(t.mz+c.z)-CJ_TILE/2)), near=d<110, gn=d<45, far=d>450, st=near?2:far?0:1;   // to the tile's edge: full trees close by, grass closer still
+  { const c=W3.camera&&W3.camera.position; if(c && (CJ.sf||0)%2===0) for(const t of OW.tiles.values()){ if(!t.built||!t.lod) continue; const d=Math.hypot(Math.max(0,Math.abs(t.mx-c.x)-CJ_TILE/2),Math.max(0,Math.abs(t.mz+c.z)-CJ_TILE/2)), near=d<(t.lodNear===2?230:190), gn=d<(t.lodGrass?110:80), far=d>(t.lodNear===0?600:680), st=near?2:far?0:1;   // to the tile's edge: full trees close by, grass closer still
       if(t.lodGrass!==gn||t.lodNear===undefined){ t.lodGrass=gn; for(const q of t.lod) if(q.grass) q.hi.visible=gn; }
       if(t.lodNear!==st){ t.lodNear=st; for(const q of t.lod){ if(q.grass) continue; if(q.his){ for(const h of q.his) h.visible=near; if(q.lo) q.lo.visible=!near&&!far; } else { if(q.hi) q.hi.visible=near; if(q.lo) q.lo.visible=!near||!q.hi; } } } } }
   if(!force && CJ.job){ cjSlice(COARSE?7:6); CJ.sf=(CJ.sf||0)+1; return; }
   CJ.sf=(CJ.sf||0)+1; if(!force && CJ.sf%4) return;
   const held=CJ.hold&&CJ.hold();             // in a race the city along the route is already standing: nothing is torn down, and only a wrong turn builds
-  const cam=W3.camera.position, cx=cam.x, cz=-cam.z, LOAD=held?120:CJ.load||(typeof GFX!=="undefined"&&GFX==="high"?1050:700), DROP=held?1e9:LOAD+260;
+  const cam=W3.camera.position, cx=cam.x, cz=-cam.z, LOAD=held?120:CJ.load||(typeof GFX!=="undefined"&&GFX==="high"?1050:800), DROP=held?1e9:LOAD+260;
   const need=[];
   OW.tiles.forEach(t=>{ const d=Math.hypot(t.mx-cx,t.mz-cz)-CJ_TILE*.7;
     if(!t.built && d<LOAD) need.push([d,t]); else if(t.built && d>DROP) cjDropTile(t); });
@@ -14537,7 +14537,7 @@ CITY.load=async function(){
   CJ.B={n:nb,kind:kind,h:hgt,off:off,xy:new Float32Array(xy)}; CITY.col=col;
   const many=f=>{ const n=uv(), a=[]; for(let i=0;i<n;i++) a.push(f()); return a; };
   CITY.areas=many(()=>({t:raw[p++],p:ring()})); CITY.benches=many(ring); CITY.stops=many(ring); CITY.hedges=many(ring);
-  CJ.load=COARSE?480:(typeof GFX!=="undefined"&&GFX==="high"?1250:700); CITY.ready=true;
+  CJ.load=COARSE?480:(typeof GFX!=="undefined"&&GFX==="high"?1250:800); CITY.ready=true;
 };
 /* height of the ground: the same two triangles per cell as the mesh that is drawn */
 CITY.terr=function(x,z){
