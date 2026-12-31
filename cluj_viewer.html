@@ -5979,7 +5979,7 @@ function renderOW(dt){
   if(!W3.ok||!W3.scene) return;
   // traffic and police
   if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m) return;
-    m.visible=!t.hidden && (!G.P || Math.hypot(t.x-G.P.x,t.z-G.P.z)<(COARSE?350:520));
+    m.visible=!t.hidden && (!G.P || Math.hypot(t.x-G.P.x,t.z-G.P.z)<(COARSE?350:420));
     if(m.visible){ const sh=!G.P||Math.hypot(t.x-G.P.x,t.z-G.P.z)<80; if(m.userData.sh!==sh){ m.userData.sh=sh; m.traverse(q=>{ if(q.isMesh) q.castShadow=sh; }); } }
     m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
     if(t.ry===undefined||t.ry!==t.ry||Math.hypot(t.x-(t.px||t.x),t.z-(t.pz||t.z))>4) t.ry=t.yaw;              // smooth heading (snap after a respawn)

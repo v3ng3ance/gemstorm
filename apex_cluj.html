@@ -5979,7 +5979,7 @@ function renderOW(dt){
   if(!W3.ok||!W3.scene) return;
   // traffic and police
   if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m) return;
-    m.visible=!t.hidden && (!G.P || Math.hypot(t.x-G.P.x,t.z-G.P.z)<(COARSE?350:520));
+    m.visible=!t.hidden && (!G.P || Math.hypot(t.x-G.P.x,t.z-G.P.z)<(COARSE?350:420));
     if(m.visible){ const sh=!G.P||Math.hypot(t.x-G.P.x,t.z-G.P.z)<80; if(m.userData.sh!==sh){ m.userData.sh=sh; m.traverse(q=>{ if(q.isMesh) q.castShadow=sh; }); } }
     m.position.set(t.x,t.y+(t.r&&t.r.street?.06:.04),-t.z);
     if(t.ry===undefined||t.ry!==t.ry||Math.hypot(t.x-(t.px||t.x),t.z-(t.pz||t.z))>4) t.ry=t.yaw;              // smooth heading (snap after a respawn)
@@ -17760,6 +17760,7 @@ renderOW=function(dt){
   if(W3.camera.near!==.3){ W3.camera.near=.3; W3.camera.updateProjectionMatrix(); }   // the free camera's setting cut the road off under the car
   setCar(); document.body.classList.toggle("apexfree",!OWS.event);
   CITY.farUpdate(W3.camera);
+  if(A.built && !(A.lmT>performance.now())){ A.lmT=performance.now()+1500; apxLandmarks(); }
   G0.render(dt);
   { const n=performance.now(); A.fn=(A.fn||0)+1; if(!A.ft) A.ft=n; else if(n-A.ft>700){ let e=$("apxFps"); if(!e){ e=el("div",{id:"apxFps",style:"position:fixed;right:8px;top:64px;z-index:20;font:12px monospace;color:#cfe;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:5px;pointer-events:none"}); document.body.append(e); } e.textContent=Math.round(A.fn*1000/(n-A.ft))+" FPS"; A.fn=0; A.ft=n; } }
   const B=G.P; if(B&&W3.player){ const braking=((key.dn||G.assistBrk)&&!(B.u<-.5))||key.hb;
@@ -17823,6 +17824,44 @@ const km=e=>(e.T.len/1000*(e.closed?e.laps:1)).toFixed(1)+" km"+(e.closed?" · "
 /* the streets right round the car are built before you set off, not under the wheels */
 function nearTiles(){ const B=G.P; if(!driving()||!B) return; for(const t of OW.tiles.values()) if(!t.built&&Math.hypot(t.mx-B.x,t.mz-B.z)<350) cjBuildTile(t); }
 A.busy=()=>PREP>0||A.mode==="drive";
+/* ----- fewer draw calls: a landmark or a traffic car built of hundreds of pieces becomes one piece per material ----- */
+function apxMergeGeos(list){      // [[geometry, matrix or null]] with the same attributes -> one indexed geometry
+  const names=Object.keys(list[0][0].attributes); let nv=0, ni=0; for(const [g] of list){ nv+=g.attributes.position.count; ni+=g.index?g.index.count:g.attributes.position.count; }
+  const out=new THREE.BufferGeometry(), arr={}, size={}; for(const n of names){ size[n]=list[0][0].attributes[n].itemSize; arr[n]=new Float32Array(nv*size[n]); }
+  const idx=new Uint32Array(ni), v=new THREE.Vector3(), nm=new THREE.Matrix3(); let bv=0, bi=0;
+  for(const [g,m] of list){ const c=g.attributes.position.count, flip=m&&m.determinant()<0; if(m) nm.getNormalMatrix(m);
+    for(const n of names){ const a=g.attributes[n], z=size[n], d=arr[n];
+      for(let i=0;i<c;i++){ const o=(bv+i)*z;
+        if(m && z===3 && (n==="position"||n==="normal")){ v.fromBufferAttribute(a,i); if(n==="position") v.applyMatrix4(m); else v.applyMatrix3(nm).normalize(); d[o]=v.x; d[o+1]=v.y; d[o+2]=v.z; }
+        else { d[o]=a.getX(i); if(z>1) d[o+1]=a.getY(i); if(z>2) d[o+2]=a.getZ(i); if(z>3) d[o+3]=a.getW(i); } } }
+    const src=g.index, k=src?src.count:c; for(let i=0;i<k;i+=3){ const p=src?src.getX(i):i, q=src?src.getX(i+1):i+1, r=src?src.getX(i+2):i+2; idx[bi++]=bv+p; idx[bi++]=bv+(flip?r:q); idx[bi++]=bv+(flip?q:r); }
+    bv+=c; }
+  for(const n of names) out.setAttribute(n,new THREE.BufferAttribute(arr[n],size[n]));
+  out.setIndex(new THREE.BufferAttribute(idx,1)); out.computeBoundingSphere(); out.computeBoundingBox(); return out;
+}
+const apxSig=g=>Object.keys(g.attributes).sort().map(n=>n+g.attributes[n].itemSize).join();
+function apxMergeGroup(grp){
+  grp.updateMatrixWorld(true); const inv=grp.matrixWorld.clone().invert(), B=new Map();
+  grp.traverseVisible(o=>{ if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||Array.isArray(o.material)||o.children.length||o.onBeforeRender!==THREE.Object3D.prototype.onBeforeRender) return;
+    const g=o.geometry; if(!g||!g.attributes.position||g.morphAttributes.position||g.drawRange.count!==Infinity) return;
+    const k=o.material.uuid+"|"+o.castShadow+o.receiveShadow+o.renderOrder+"|"+apxSig(g); let l=B.get(k); if(!l) B.set(k,l=[]); l.push(o); });
+  for(const l of B.values()){ if(l.length<2) continue; const o=l[0];
+    const m=new THREE.Mesh(apxMergeGeos(l.map(q=>[q.geometry,new THREE.Matrix4().multiplyMatrices(inv,q.matrixWorld)])),o.material);
+    m.castShadow=o.castShadow; m.receiveShadow=o.receiveShadow; m.renderOrder=o.renderOrder; grp.add(m); for(const q of l) q.parent.remove(q); }
+}
+const APXL=[];
+function apxLandmarks(){
+  for(const g of W3.scene.children){ if(!g.isGroup||!g.name||g.userData.merged) continue; let n=0; g.traverse(o=>{ if(o.isMesh) n++; }); if(n<8) continue;
+    g.userData.merged=true; apxMergeGroup(g); const bb=new THREE.Box3().setFromObject(g); if(bb.isEmpty()) continue; const s=bb.getBoundingSphere(new THREE.Sphere()); APXL.push({g:g,x:s.center.x,z:s.center.z,r:s.radius}); }
+  // far landmarks are not drawn at all
+  const c=W3.camera.position; for(const l of APXL) l.g.visible=Math.hypot(l.x-c.x,l.z-c.z)-l.r<1600;
+}
+const APXP={}, _parts=trafficGlbParts;
+trafficGlbParts=function(t){
+  if(APXP[t]) return APXP[t]; const P=_parts(t); if(!P||!P.length) return P; const B=new Map();
+  for(const q of P){ const k=q.mat.uuid+"|"+!!q.paint+"|"+apxSig(q.geo); let l=B.get(k); if(!l) B.set(k,l=[]); l.push(q); }
+  return APXP[t]=[...B.values()].map(l=>l.length<2?l[0]:{geo:apxMergeGeos(l.map(q=>[q.geo,null])),mat:l[0].mat,paint:l[0].paint});
+};
 /* on a phone: fewer pixels, fewer cars and no live sun shadows, so the frames keep coming */
 if(COARSE){ const _pr=gfxPixelRatio; gfxPixelRatio=()=>GFX==="auto"?Math.min(window.devicePixelRatio||1,1):_pr(); }
 function lighten(){
@@ -17876,7 +17915,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 13</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 14</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
@@ -17886,6 +17925,7 @@ function menu(){
   title("Mașina");
   const r1=row(); setCar(); btn(r1,"🚘 "+(CARS.find(c=>c.id===carId)||CARS[0]).name+" — alege mașina și culoarea",garage);
   const lv=el("select"); LEVELS.forEach((l,i)=>lv.appendChild(el("option",{value:i},"Dificultate: "+l.name))); lv.value=G.level; lv.onchange=()=>setLevel(+lv.value); r1.appendChild(lv);
+  const gq=el("select"); [["auto","Grafică: automată"],["low","Grafică: rapidă (mai multe FPS)"],["high","Grafică: maximă"]].forEach(([v,t])=>gq.appendChild(el("option",{value:v},t))); gq.value=GFX==="med"?"auto":GFX; gq.onchange=()=>setGfx(gq.value); r1.appendChild(gq);
   title("Plimbare");
   const r2=row();
   btn(r2,"🚗 Cu mașina, liber",()=>setOff(),"go");
