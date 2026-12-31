@@ -6976,6 +6976,7 @@ function laneOff(r,lane){
   const k=r.mkK||Math.max(1,r.lanes?Math.floor(r.lanes/2):(r.hw>=6.5?2:1)), i=Math.max(0,k-1-(lane|0)); return (i+.5)*r.hw/k;
 }
 function trafficJunctions(){ }
+function cjSlope(T,s,d){ const L=(T.n-1.001)*STEP, a=clamp(s-1.3,0,L), b=clamp(s+1.3,0,L), at=v=>{ const k=v/STEP, n=k|0; return T.y[n]+(T.y[Math.min(T.n-1,n+1)]-T.y[n])*(k-n); }; return b>a?(at(b)-at(a))/(b-a)*d:0; }
 function placeOnRoad(t){
   if(t.lf===undefined) t.lf=t.lane; const f=frameAt(t.r.T,t.s), off=(t.r.street?lerp(laneOff(t.r,0),laneOff(t.r,1),t.lf):laneOff(t.r,0))*t.dir, e=t.ov||0, o=off*(1-2*e);
   // the nose follows the sideways movement (a lane change, an overtake), it never slides over crabwise
@@ -6998,7 +6999,7 @@ function trafficRespawn(t,dmin,dmax,hidden){
     if(Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<dmin*.8) continue;
     if(OWS.traffic.some(u=>u!==t&&u.r===r&&Math.abs(u.s-s)<22)) continue;      // spread out, not bunched
     { let c=0; for(const u of OWS.traffic) if(u!==t&&u.r&&!u.hidden&&Math.abs(u.x-T.x[q.i])<45&&Math.abs(u.z-T.z[q.i])<45) c++; if(c>2) continue; }
-    if(hidden && Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<260 && cjInView(T.x[q.i],T.z[q.i])) continue;                          // never where you can see it appear
+    if(hidden && Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<390 && cjInView(T.x[q.i],T.z[q.i])) continue;                          // never where you can see it appear
     t.r=r; t.s=s; t.dir=r.ow?1:(Math.random()<.5?1:-1); t.lane=(!r.ow&&r.hw>5.5&&Math.random()<.5)?1:0; t.lf=t.lane; t.v=t.vt*.8; t.stop=0; t.turn=null; t.jDone=null;
     placeOnRoad(t); return true; }
   return false;
@@ -7045,7 +7046,7 @@ function updateTraffic(dt0){
   const B=G.P; OWS.tfN=(OWS.tfN||0)+1; let dt=dt0; cjRivalTraffic();
   if(!OWS.trafInit){ OWS.trafInit=1; for(const t of OWS.traffic) if(!t.police) trafficRespawn(t,25,320); else { if(!trafficRespawn(t,60,300)) t.hidden=false; t.lane=0; t.turn=null; } }
   let budget=3;
-  { const k=typeof key!=="undefined"&&(key.up||key.dn); OWS.boxed=(k&&Math.abs(B.u||0)<1.5)?(OWS.boxed||0)+dt0:0; }
+  { const k=typeof key!=="undefined"&&key.up; OWS.boxed=(k&&Math.abs(B.u||0)<1.5)?(OWS.boxed||0)+dt0:0; }
   // a car only leaves when it is far, and comes back out of sight (behind you, or far ahead in the haze), never popping
   // up on the street in front of you
   for(const t of OWS.traffic){ if(budget<=0) break; if(t.mode==="chase"||t.hidden||t.free) continue;
@@ -7068,9 +7069,9 @@ function updateTraffic(dt0){
     let tgt=t.vt*(t.r.cls>=4?.75:1);
     if(t.jx===undefined||Math.hypot(t.x-t.jx,t.z-t.jz)>3){ t.jx=t.x; t.jz=t.z; t.jam=0; } else if(!t.redWas) t.jam=(t.jam||0)+dt;     // standing on one spot (a red light does not count)
     if(t.jam>18) t.ignore=Math.max(t.ignore||0,2);
-    if((t.jam>22&&!cjInView(t.x,t.z)) || t.jam>35){ t.jam=0; t.jx=undefined; if(trafficRespawn(t,180,440,true)) continue; }
+    if((t.jam>22&&!cjInView(t.x,t.z)) || t.jam>40){ t.jam=0; t.jx=undefined; if(trafficRespawn(t,180,440,true)) continue; }
     // you, boxed in: pressing the pedal and going nowhere, the standing cars around you are cleared away
-    if(OWS.boxed>3.5 && t.v<1 && Math.hypot(t.x-B.x,t.z-B.z)<10){ if(trafficRespawn(t,180,440,true)) continue; }
+    if(OWS.boxed>3.5 && t.v<1 && Math.hypot(t.x-B.x,t.z-B.z)<7){ if(trafficRespawn(t,180,440,true)) continue; }
     const fx=Math.sin(t.yaw), fz=Math.cos(t.yaw);
     const dx=B.x-t.x, dz=B.z-t.z, ahead=dx*fx+dz*fz, lat=Math.abs(dx*fz-dz*fx);
     let pBlock=false;
@@ -7087,7 +7088,11 @@ function updateTraffic(dt0){
       const q=t.turn; tgt=Math.min(tgt,q.uturn?5:7);
       t.v=t.v<tgt?Math.min(tgt,t.v+3*dt):Math.max(tgt,t.v-7*dt);
       q.u=Math.min(1,q.u+t.v*dt/q.len); const u=q.u, w=1-u, P0=q.E, P1=q.C1||q.C, P2=q.C2||q.C, P3=q.X;
-      t.x=w*w*w*P0.x+3*w*w*u*P1.x+3*w*u*u*P2.x+u*u*u*P3.x; t.z=w*w*w*P0.z+3*w*w*u*P1.z+3*w*u*u*P2.z+u*u*u*P3.z; t.y=(q.y0||0)*w+(q.y1||0)*u;
+      t.x=w*w*w*P0.x+3*w*w*u*P1.x+3*w*u*u*P2.x+u*u*u*P3.x; t.z=w*w*w*P0.z+3*w*w*u*P1.z+3*w*u*u*P2.z+u*u*u*P3.z; 
+      { if(q.g0===undefined){ q.g0=clamp(cjSlope(t.r.T,t.s,t.dir),-.15,.15); q.g1=clamp(cjSlope(q.nr.T,q.ns,q.nd),-.15,.15); }
+        const a=q.y0||0, b=q.y1||0, m0=q.g0*q.len, m1=q.g1*q.len, u2=u*u, u3=u2*u;
+        t.y=(2*u3-3*u2+1)*a+(u3-2*u2+u)*m0+(3*u2-2*u3)*b+(u3-u2)*m1;
+        t.tg=((6*u2-6*u)*a+(3*u2-4*u+1)*m0+(6*u-6*u2)*b+(3*u2-2*u)*m1)/q.len; }
       const tx=3*w*w*(P1.x-P0.x)+6*w*u*(P2.x-P1.x)+3*u*u*(P3.x-P2.x), tz=3*w*w*(P1.z-P0.z)+6*w*u*(P2.z-P1.z)+3*u*u*(P3.z-P2.z);
       if(tx*tx+tz*tz>1e-6) t.yaw=Math.atan2(tx,tz);
       if(u>=1){ t.ov=0; t.passing=false; t.r=q.nr; t.s=q.ns; t.dir=q.nd; t.lane=q.nl; t.lf=q.nl; t.turn=null; t.jDone=null; placeOnRoad(t); }
@@ -17734,9 +17739,10 @@ present=function(scene,cam){
     if(W3.player){ liftCar(W3.player,B.x,B.z,B.yaw); wheelsOut(W3.player,B._ly); calm(W3.player,B); }
     (G.cars||[]).forEach((c,i)=>{ const m=W3.rivals[i]; if(m) liftCar(m,c.x,c.z,c.yaw); });
     if(W3.trafficMeshes) OWS.traffic.forEach((t,i)=>{ const m=W3.trafficMeshes[i]; if(!m||!m.visible) return; const fx=Math.sin(t.yaw), fz=Math.cos(t.yaw), c=(a,b)=>h(t.x+fx*a+fz*b,t.z+fz*a-fx*b), p=c(1.3,.75), q=c(1.3,-.75), u=c(-1.3,.75), v=c(-1.3,-.75), mean=(p+q+u+v)/4, up=(p+q-u-v)/4, side=(p+u-q-v)/4;
-      let ramp=0; if(t.r&&!t.turn&&!t.free){ const T=t.r.T, at=s=>{ const k=clamp(s/STEP,0,T.n-1.001), n=k|0; return T.y[n]+(T.y[n+1]-T.y[n])*(k-n); }; ramp=(at(t.s+1.3*t.dir)-at(t.s-1.3*t.dir))/2.6; }
+      const ramp=t.free?0:t.turn?(t.tg||0):t.r?cjSlope(t.r.T,t.s,t.dir):0;
       const over=Math.max(0,p-(mean+up+side),q-(mean+up-side),u-(mean-up+side),v-(mean-up-side));     // a twisted patch: up onto the highest corner
-      m.position.y+=Math.max(h(t.x,t.z),mean+over)+.015; m.rotation.order="YXZ"; m.rotation.x=Math.atan(up/1.3+ramp); m.rotation.z=Math.atan(side/.75); });
+      m.position.y+=Math.max(h(t.x,t.z),mean+over)+.015; m.rotation.order="YXZ"; const U=m.userData, far=U.lx===undefined||Math.hypot(t.x-U.lx,t.z-U.lz)>3, k=far?1:.25; U.lx=t.x; U.lz=t.z;
+      U.rx=far?Math.atan(up/1.3+ramp):U.rx+(Math.atan(up/1.3+ramp)-U.rx)*k; U.rz=far?Math.atan(side/.75):U.rz+(Math.atan(side/.75)-U.rz)*k; m.rotation.x=U.rx; m.rotation.z=U.rz; });
     for(const m of W3.markers){ m.grp.position.y=m.e.y+h(m.e.x,m.e.z); if(A.free) m.grp.visible=false; }
     liftOnce(W3.gate); if(CJ.bar) liftOnce(CJ.bar.mesh); for(const m of CJNAV.meshes) liftOnce(m);
     // the whole camera rig moves up with the car, and never goes under the hill behind it
@@ -17980,7 +17986,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 24</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 25</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
