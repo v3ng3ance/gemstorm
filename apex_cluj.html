@@ -3851,7 +3851,7 @@ function sunFollow(B,cam){
 /* reflections of the real surroundings: every few seconds a small cube map is shot from the car's position,
    prefiltered, and used as the scene's environment, so paint, glass and towers mirror the street around them */
 function envProbe(B){
-  if(COARSE||!W3.renderer||!W3.scene||window.__noProbe) return;
+  if(COARSE||!W3.renderer||!W3.scene||window.__noProbe||GFX!=="high") return;
   const now=W3.clock, r=W3.renderer, S=W3.scene;
   if(!W3.cubeRT){ W3.cubeRT=new THREE.WebGLCubeRenderTarget(96,{type:THREE.HalfFloatType}); W3.cubeCam=new THREE.CubeCamera(1,900,W3.cubeRT); W3.pmrem=new THREE.PMREMGenerator(r); }
   if(W3.probeScene!==W3.scene){ W3.probeScene=W3.scene; W3.skyEnv=S.environment; W3.probeFace=-1; W3.probeT=-99; }
@@ -7645,7 +7645,7 @@ function cjBanks(t){
 function cjDropTile(t){
   if(!t.built) return;
   W3.scene.remove(t.grp);
-  t.grp.traverse(c=>{ if(c.geometry && !c.geometry.__keep) c.geometry.dispose(); });
+  t.grp.traverse(c=>{ if(c.geometry && !c.geometry.__keep) c.geometry.dispose(); if(c.isInstancedMesh) c.dispose(); });
   if(t.tileEntries){ const s=new Set(t.tileEntries); W3.tiles=W3.tiles.filter(e=>!s.has(e)); }
   if(t.objs){ const s=new Set(t.objs); for(const o of t.objs){ const k=Math.floor(o.x/20)+","+Math.floor(o.z/20), l=G.objGrid.get(k); if(l){ const f=l.filter(q=>!s.has(q)); if(f.length) G.objGrid.set(k,f); else G.objGrid.delete(k); } }
     if(W3.tlamps) W3.tlamps.list=W3.tlamps.list.filter(q=>!s.has(q)); }
@@ -7682,7 +7682,7 @@ function cjStream(force){
   if(!force && CJ.job){ cjSlice(COARSE?7:6); CJ.sf=(CJ.sf||0)+1; return; }
   CJ.sf=(CJ.sf||0)+1; if(!force && CJ.sf%4) return;
   const held=CJ.hold&&CJ.hold();             // in a race the city along the route is already standing: nothing is torn down, and only a wrong turn builds
-  const cam=W3.camera.position, cx=cam.x, cz=-cam.z, LOAD=held?120:CJ.load||(COARSE?700:1050), DROP=held?1e9:LOAD+260;
+  const cam=W3.camera.position, cx=cam.x, cz=-cam.z, LOAD=held?120:CJ.load||(typeof GFX!=="undefined"&&GFX==="high"?1050:700), DROP=held?1e9:LOAD+260;
   const need=[];
   OW.tiles.forEach(t=>{ const d=Math.hypot(t.mx-cx,t.mz-cz)-CJ_TILE*.7;
     if(!t.built && d<LOAD) need.push([d,t]); else if(t.built && d>DROP) cjDropTile(t); });
@@ -14537,7 +14537,7 @@ CITY.load=async function(){
   CJ.B={n:nb,kind:kind,h:hgt,off:off,xy:new Float32Array(xy)}; CITY.col=col;
   const many=f=>{ const n=uv(), a=[]; for(let i=0;i<n;i++) a.push(f()); return a; };
   CITY.areas=many(()=>({t:raw[p++],p:ring()})); CITY.benches=many(ring); CITY.stops=many(ring); CITY.hedges=many(ring);
-  CJ.load=COARSE?480:1250; CITY.ready=true;
+  CJ.load=COARSE?480:(typeof GFX!=="undefined"&&GFX==="high"?1250:700); CITY.ready=true;
 };
 /* height of the ground: the same two triangles per cell as the mesh that is drawn */
 CITY.terr=function(x,z){
@@ -17765,7 +17765,7 @@ renderOW=function(dt){
   const t0=performance.now(); if(W3.renderer) W3.renderer.info.autoReset=false;
   G0.render(dt);
   { const n=performance.now(), I=W3.renderer&&W3.renderer.info.render; A.cpu=(A.cpu||0)+n-t0; if(I){ A.tri=I.triangles; A.calls=I.calls; W3.renderer.info.reset(); } A.fn=(A.fn||0)+1; if(!A.ft) A.ft=n; else if(n-A.ft>700){ let e=$("apxFps"); if(!e){ e=el("div",{id:"apxFps",style:"position:fixed;right:8px;top:64px;z-index:20;max-width:42vw;text-align:right;font:11px monospace;color:#cfe;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:5px;pointer-events:none"}); document.body.append(e); } if(!A.gpu){ const gl=W3.renderer.getContext(), x=gl.getExtension("WEBGL_debug_renderer_info"); A.gpu=String(x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):"?").replace(/^ANGLE \(|\)$/g,"").split(" (0x")[0].slice(0,44); }
-      const c=W3.renderer.domElement; e.textContent=Math.round(A.fn*1000/(n-A.ft))+" FPS · desen "+(A.cpu/A.fn).toFixed(0)+" ms · "+(A.tri/1e6).toFixed(1)+"M triunghiuri · "+A.calls+" apeluri · "+c.width+"×"+c.height+" · "+A.gpu; A.cpu=0; A.fn=0; A.ft=n; } }
+      const c=W3.renderer.domElement; e.textContent=Math.round(A.fn*1000/(n-A.ft))+" FPS · desen "+(A.cpu/A.fn).toFixed(0)+" ms · "+(A.tri/1e6).toFixed(1)+"M triunghiuri · "+A.calls+" apeluri · "+(performance.memory?Math.round(performance.memory.usedJSHeapSize/1e6)+" MB · ":"")+c.width+"×"+c.height+" · "+A.gpu; A.cpu=0; A.fn=0; A.ft=n; } }
   const B=G.P; if(B&&W3.player){ const braking=((key.dn||G.assistBrk)&&!(B.u<-.5))||key.hb;
     W3.player.lights.emissive.setHex(braking?0xff2010:0x300000); W3.player.lights.emissiveIntensity=braking?2.6:1; revLights(W3.player,B.u<-.25||G.gear===-1); }
 };
@@ -17918,7 +17918,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 15</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 16</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
