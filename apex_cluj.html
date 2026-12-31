@@ -4811,7 +4811,7 @@ function endEvent(){
 const VEH_LEN={dacia:2.2,sport:2.2,mustang:2.4,giulia:2.25,galant:2.3,hatch:2.05,sedan:2.4,wagon:2.4,coupe:2.2,rally:2.15,gt:2.2,super:2.2,taxi:2.15,suv:2.4,van:2.6,pickup:2.7,bus:5.6,truck:3.9};   // half lengths
 function spawnTraffic(){
   OWS.traffic=[]; OWS.trafInit=0;
-  const R=rng(9), n=COARSE?55:175;
+  const R=rng(9), n=COARSE?45:90;
   const roads=OW.roads.filter(r=>r.id!=="portlink");
   // everyday cars only (they are drawn with the real models); no box-shaped vans, buses or lorries
   const MIX=["sedan","hatch","wagon","suv","sedan","hatch","coupe","taxi","sedan","wagon","suv","hatch","sedan","hatch","suv","coupe","sedan","wagon","taxi","hatch","sedan","suv"];
@@ -6997,6 +6997,7 @@ function trafficRespawn(t,dmin,dmax,hidden){
     const s=clamp(q.i*STEP,8,T.len-8);
     if(Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<dmin*.8) continue;
     if(OWS.traffic.some(u=>u!==t&&u.r===r&&Math.abs(u.s-s)<22)) continue;      // spread out, not bunched
+    { let c=0; for(const u of OWS.traffic) if(u!==t&&u.r&&!u.hidden&&Math.abs(u.x-T.x[q.i])<45&&Math.abs(u.z-T.z[q.i])<45) c++; if(c>2) continue; }
     if(hidden && Math.hypot(T.x[q.i]-B.x,T.z[q.i]-B.z)<260 && cjInView(T.x[q.i],T.z[q.i])) continue;                          // never where you can see it appear
     t.r=r; t.s=s; t.dir=r.ow?1:(Math.random()<.5?1:-1); t.lane=(!r.ow&&r.hw>5.5&&Math.random()<.5)?1:0; t.lf=t.lane; t.v=t.vt*.8; t.stop=0; t.turn=null; t.jDone=null;
     placeOnRoad(t); return true; }
@@ -7043,6 +7044,7 @@ function updateTraffic(dt0){
   const B=G.P; OWS.tfN=(OWS.tfN||0)+1; let dt=dt0; cjRivalTraffic();
   if(!OWS.trafInit){ OWS.trafInit=1; for(const t of OWS.traffic) if(!t.police) trafficRespawn(t,25,320); else { if(!trafficRespawn(t,60,300)) t.hidden=false; t.lane=0; t.turn=null; } }
   let budget=3;
+  { const k=typeof key!=="undefined"&&(key.up||key.dn); OWS.boxed=(k&&Math.abs(B.u||0)<1.5)?(OWS.boxed||0)+dt0:0; }
   // a car only leaves when it is far, and comes back out of sight (behind you, or far ahead in the haze), never popping
   // up on the street in front of you
   for(const t of OWS.traffic){ if(budget<=0) break; if(t.mode==="chase"||t.hidden||t.free) continue;
@@ -7061,12 +7063,18 @@ function updateTraffic(dt0){
     { const fx0=t.x-B.x, fz0=t.z-B.z, far=fx0*fx0+fz0*fz0>800*800 && !t.police; if(far){ if((OWS.tfN+ti)&1) continue; dt=dt0*2; } else dt=dt0; }     // half-rate only where nobody can see it stutter
     if(t.lane===undefined||t.lane>1) t.lane=0;
     const T=t.r.T;
-    let tgt=t.vt*(t.r.cls>=4?.75:1)*(t.taxi?1.5:1);
+    const rebel=t.taxi&&ti%18===3; t.red=false;
+    let tgt=t.vt*(t.r.cls>=4?.75:1)*(rebel?1.5:1);
     // taxi drivers, as met in real life: faster than the rest, through the red, past you on the wrong side, and a
     // sudden stop wherever a client waves
-    if(t.taxi){ t.fare=(t.fare===undefined?12+Math.random()*30:t.fare)-dt;
+    if(t.taxi&&ti%18===3){ t.fare=(t.fare===undefined?12+Math.random()*30:t.fare)-dt;
       if(t.fare<0 && !t.turn && !t.ov){ t.stop=Math.max(t.stop||0,3+Math.random()*3); t.fare=25+Math.random()*35; }
       taxiPass(t,dt); }
+    if(t.jx===undefined||Math.hypot(t.x-t.jx,t.z-t.jz)>3){ t.jx=t.x; t.jz=t.z; t.jam=0; } else if(!t.redWas) t.jam=(t.jam||0)+dt;     // standing on one spot (a red light does not count)
+    if(t.jam>18) t.ignore=Math.max(t.ignore||0,2);
+    if((t.jam>22&&!cjInView(t.x,t.z)) || t.jam>35){ t.jam=0; t.jx=undefined; if(trafficRespawn(t,180,440,true)) continue; }
+    // you, boxed in: pressing the pedal and going nowhere, the standing cars around you are cleared away
+    if(OWS.boxed>3.5 && t.v<1 && Math.hypot(t.x-B.x,t.z-B.z)<10){ if(trafficRespawn(t,180,440,true)) continue; }
     const fx=Math.sin(t.yaw), fz=Math.cos(t.yaw);
     const dx=B.x-t.x, dz=B.z-t.z, ahead=dx*fx+dz*fz, lat=Math.abs(dx*fz-dz*fx);
     let pBlock=false;
@@ -7080,7 +7088,7 @@ function updateTraffic(dt0){
     tgt=Math.min(tgt,carT);
     if(t.stop>0){ t.stop-=dt; tgt=0; }
     if(t.turn){
-      const q=t.turn; tgt=Math.min(tgt,(q.uturn?5:7)*(t.taxi?1.5:1));
+      const q=t.turn; tgt=Math.min(tgt,(q.uturn?5:7)*(rebel?1.5:1));
       t.v=t.v<tgt?Math.min(tgt,t.v+3*dt):Math.max(tgt,t.v-7*dt);
       q.u=Math.min(1,q.u+t.v*dt/q.len); const u=q.u, w=1-u, P0=q.E, P1=q.C1||q.C, P2=q.C2||q.C, P3=q.X;
       t.x=w*w*w*P0.x+3*w*w*u*P1.x+3*w*u*u*P2.x+u*u*u*P3.x; t.z=w*w*w*P0.z+3*w*w*u*P1.z+3*w*u*u*P2.z+u*u*u*P3.z; t.y=(q.y0||0)*w+(q.y1||0)*u;
@@ -7093,7 +7101,7 @@ function updateTraffic(dt0){
     const node=t.dir>0?t.r.jb:t.r.ja, N=OW.J[node], dEnd=t.dir>0?T.len-t.s:t.s;
     if(N){ const room=N.deg>2?Math.min(N.rad+2.5,T.len*.3):3;
       if(N.light){ const L=lightState(Math.round(N.x),Math.round(N.z),cjAxis(t.r,t.dir<0)), stop=dEnd-room-2;
-        if(L!=="g" && stop>-.5){ if(t.taxi) tgt=Math.min(tgt,10); else if(!(L==="y" && stop<t.v*1.1)) tgt=Math.min(tgt,Math.max(0,(stop-.5)*.8)); } }
+        if(L!=="g" && stop>-.5){ if(rebel) tgt=Math.min(tgt,10); else if(!(L==="y" && stop<t.v*1.1)){ tgt=Math.min(tgt,Math.max(0,(stop-.5)*.8)); if(stop<14) t.red=true; } } }
       else if(N.deg>2) tgt=Math.min(tgt,Math.max(5,dEnd*.6));
       if(N.deg<2) tgt=Math.min(tgt,Math.max(3,dEnd*.45));      // the street ends: slow down for it, don't stop dead
       if(dEnd<=room+.5){
@@ -7106,6 +7114,7 @@ function updateTraffic(dt0){
         if(!cjInView(t.x,t.z) && trafficRespawn(t,180,440,true)) continue; t.v=0; tgt=0; }
     }
     // the wanted speed changes smoothly (quicker down than up), so a car in a queue doesn't surge and brake by turns
+    t.redWas=t.red;
     t.ts=t.ts===undefined?tgt:t.ts+(tgt-t.ts)*Math.min(1,dt*(tgt<t.ts?5:1.2));
     const want=tgt<.3?tgt:t.ts;
     t.v=t.v<want?Math.min(want,t.v+2.5*dt):Math.max(want,t.v-7*dt);
@@ -7115,7 +7124,7 @@ function updateTraffic(dt0){
   // no two cars in one place: the one behind waits and is set back on its lane
   { const L=OWS.traffic, cell=new Map();
     for(const t of L){ if(t.hidden||!t.r||t.free) continue; const k=(Math.floor(t.x/8)+5000)*10000+Math.floor(t.z/8)+5000; let c=cell.get(k); if(!c) cell.set(k,c=[]); c.push(t); }
-    for(const t of L){ if(t.hidden||!t.r||t.free) continue; const gx=Math.floor(t.x/8), gz=Math.floor(t.z/8);
+    for(const t of L){ if(t.hidden||!t.r||t.free||t.ignore>0) continue; const gx=Math.floor(t.x/8), gz=Math.floor(t.z/8);
       for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){ const c=cell.get((gx+a+5000)*10000+gz+b+5000); if(!c) continue;
         for(const u of c){ if(u===t) continue; const dx=u.x-t.x, dz=u.z-t.z, d=Math.hypot(dx,dz), need=((t.L||2.1)+(u.L||2.1))*.5+.6; if(d>=need) continue;
           // t is behind u if u lies ahead along t's heading
@@ -17975,7 +17984,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 22</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 23</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
