@@ -7168,7 +7168,7 @@ function cjMaterials(){
   CJM.mdash=new THREE.MeshStandardMaterial({map:lineTex(true),transparent:true,roughness:.7});
   // the flat layers (asphalt, junction patches, markings) are drawn in a fixed order on top of the ground instead of
   // fighting over depth: overlapping by millimetres they flickered, most of all with the camera still (the countdown)
-  for(const k of ["road","gravel","pave","mark","msol","mdash"]){ const m=CJM[k]; m.depthWrite=false; m.polygonOffset=true; m.polygonOffsetFactor=-2; m.polygonOffsetUnits=-4; }
+  for(const k of ["road","gravel","pave","mark","msol","mdash"]){ const m=CJM[k]; m.depthWrite=false; m.polygonOffset=true; m.polygonOffsetFactor=-.25; m.polygonOffsetUnits=-2; }
   const fm=(st,o)=>{ const m=new THREE.MeshStandardMaterial(Object.assign({map:st==="glass"?glassTexture():facadeTexture(st),vertexColors:true,roughness:.8},o||{}));
     m.map.anisotropy=W3.renderer?Math.min(8,W3.renderer.capabilities.getMaxAnisotropy()):1; m.normalMap=normalFromHeight(m.map.image,st==="brick"?2.2:st==="stone"?2:st==="glass"?.6:1.4); return m; };
   CJM.fac={classic:fm("classic"), block:fm("panel",{roughness:.9}), panel:fm("panel",{roughness:.9}), panel2:fm("panel2",{roughness:.9}), panel3:fm("panel3",{roughness:.9}), shop:fm("shop",{roughness:.55}), office:fm("office",{roughness:.6,metalness:0}), brick:fm("brick",{roughness:.9}),
@@ -7669,7 +7669,9 @@ function cjBanks(t){
     let wide=2; while(wide<48&&cjLU(p[0]+ux*(wide+3),p[1]+uz*(wide+3))===6) wide+=2;
     const D=Math.min(8,Math.max(1.5,wide*.24)), lv=CITY.waterAt(x+ux*D,z+uz*D), top=CITY.terr(x,z)+.04, walk=Math.min(top,lv+.9);
     const at=(d,y)=>[x+ux*d,y,-(z+uz*d)];
-    v={back:at(-7,CITY.terr(x-ux*7,z-uz*7)-.07), top:at(-.3,top), foot:at(D*.6,walk), edge:at(D,walk), low:at(D,Math.min(walk,lv)-1.2), rail:at(D-.15,walk+1.0), base:at(D-.15,walk), drop:top-walk};
+    v={back:at(-7,CITY.terr(x-ux*7,z-uz*7)-.14), top:at(-.3,top), foot:at(D*.6,walk), edge:at(D,walk), low:at(D,Math.min(walk,lv)-1.2), rail:at(D-.15,walk+1.0), base:at(D-.15,walk), drop:top-walk};
+    // nothing of the bank may lie over a street or its pavement: there it goes under the asphalt
+    for(const key2 in v){ const q=v[key2]; if(Array.isArray(q) && cjOnAnyRoad(q[0],-q[2],3.2)){ q[1]=Math.min(q[1],CITY.terr(q[0],-q[2])-.2); v.street=true; } }
     done.set(k,v); return v; };
   const P=[], C=[], I=[]; let n=0;
   const quad=(a,b,c,d,col)=>{ P.push(...a,...b,...c,...d); for(let i=0;i<4;i++) C.push(...col); I.push(n,n+1,n+2,n,n+2,n+3); n+=4; };
@@ -7679,7 +7681,8 @@ function cjBanks(t){
     quad(a.back,b.back,b.top,a.top,verge);      // ground behind the edge, just under the streets: no gap to see the water through
     // a high bank keeps a retaining wall under the street, so the slope below it stays gentle enough to be grass
     const keep=s=>s.drop>4.5?[s.top[0]+(s.foot[0]-s.top[0])*.12, s.foot[1]+4, s.top[2]+(s.foot[2]-s.top[2])*.12]:null, ka=keep(a), kb=keep(b);
-    if(ka||kb){ const A=ka||a.top, B=kb||b.top; quad(a.top,b.top,B,A,wall); quad(A,B,b.foot,a.foot,grass); } else quad(a.top,b.top,b.foot,a.foot,grass);
+    if(a.street&&b.street) {} else if(ka||kb){ const A=ka||a.top, B=kb||b.top; quad(a.top,b.top,B,A,wall); quad(A,B,b.foot,a.foot,grass); } else quad(a.top,b.top,b.foot,a.foot,grass);
+    if(a.street&&b.street) quad(a.top,b.top,b.foot,a.foot,grass);
     quad(a.foot,b.foot,b.edge,a.edge,concrete);
     quad(a.edge,b.edge,b.low,a.low,wall);
     // the railing: a hand rail and posts every 2 m
@@ -14810,6 +14813,12 @@ function cityLevel(){
     if(!set.length) break; for(const [k,v] of set){ F[k]=Math.max(v,F[k]); todo[k]=0; } }
   for(let pass=0;pass<6;pass++){ const S=Float32Array.from(F); for(let j=1;j<TH-1;j++) for(let i=1;i<W-1;i++){ const k=j*W+i; if(wet[k]) F[k]=(S[k-1]+S[k+1]+S[k-W]+S[k+W]+4*S[k])/8; } }
   for(let k=0;k<W*TH;k++) H[k]=Math.round(F[k]);
+  /* the two sides of the river at one level: near the water no ground stands much above the low bank. It rises again
+     further back (Cetățuia stays a hill, but no longer a wall above the quay) */
+  { const WY=cityWater(), from=new Int32Array(W*TH).fill(-1), q=[]; for(let k=0;k<W*TH;k++) if(WY[k]===WY[k]){ from[k]=k; q.push(k); }
+    const far=Math.ceil(320/C), dist=(k,s)=>Math.hypot(k%W-s%W,((k/W)|0)-((s/W)|0));
+    for(let h=0;h<q.length;h++){ const k=q[h], s=from[k], a=k%W, b=(k/W)|0; for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){ const x=a+u, z=b+v; if(x<0||z<0||x>=W||z>=TH) continue; const n=z*W+x; if(from[n]<0 ? dist(n,s)<=far : dist(n,s)<dist(n,from[n])-.01){ from[n]=s; q.push(n); } } }
+    for(let k=0;k<W*TH;k++){ const s=from[k]; if(s<0) continue; const d=dist(k,s)*C, cap=(WY[s]+2.4+1.2+Math.max(0,d-55)*.11)*10; if(H[k]>cap) H[k]=Math.round(cap); } }
   // bring the grid close to the streets' heights first, so the ground beside them agrees
   const cell=40, hash=new Map(), key=(x,z)=>Math.floor(x/cell)*100000+Math.floor(z/cell);
   const mids=cjSmoothStreets(CITY.terr);      // the streets' own heights first, then the ground is brought to them
