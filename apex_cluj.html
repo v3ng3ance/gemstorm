@@ -7420,7 +7420,10 @@ function cjRibbons(runs,jn,mruns){
             B.p.push(l[0],ya,-l[1], r_[0],ya,-r_[1], r2[0],yb2,-r2[1], l2[0],yb2,-l2[1]); B.u.push(0,0,1,0,1,.3,0,.3); B.i.push(n,n+1,n+2,n,n+2,n+3); B.n+=4; }
           // a string course under the parapet
           for(const sg of [-1,1]){ const d=sg*(e+.12); strip(B,T,p0,p1,d,d,lift-.2,lift-.55,0,.1,6); }
-          for(const sg of [-1,1]){ const d=sg*(r.hw+.45); strip(A.brg,T,p0,p1,d-.15,d-.15,lift,1.05,0,.2,6); strip(A.brg,T,p0,p1,d+.15,d+.15,lift,1.05,0,.2,6); strip(A.brg,T,p0,p1,d-.15,d+.15,1.05,1.05,0,.05,6); } }
+          for(const sg of [-1,1]){ const d=sg*(r.hw+.45); let s0=-1;
+            for(let i=p0;i<=p1+1;i++){ const h=i<=p1?T.hd[i]:0, open=i<=p1 && !cjJoins(ri,T.x[i]+Math.cos(h)*d,T.z[i]-Math.sin(h)*d,T.y[i]);
+              if(open&&s0<0) s0=i;
+              if(!open&&s0>=0){ const q1=Math.min(p1,i); if(q1>s0){ strip(A.brg,T,s0,q1,d-.15,d-.15,lift,1.05,0,.2,6); strip(A.brg,T,s0,q1,d+.15,d+.15,lift,1.05,0,.2,6); strip(A.brg,T,s0,q1,d-.15,d+.15,1.05,1.05,0,.05,6); } s0=-1; } } } }
         a=-1; } } }
   // overpasses and their ramps: a deck edge down to the ground (or 1.4 m of beam over the gap), parapets, piers
   for(const [ri,i0,i1] of runs){ const r=OW.roads[ri]; if(!r.raised||r.hump) continue; const T=r.T, e=r.hw+.6; let a=-1;
@@ -7639,6 +7642,10 @@ function cjBuildTile(t){
   W3.tiles.push(...t.tileEntries);
   S.add(grp); t.grp=grp; t.built=true;
 }
+/* another street runs through this spot at this height: no parapet may stand there */
+function cjJoins(ri,x,z,y){ const r0=OW.roads[ri];
+  for(const o of [r0.ja,r0.jb]){ const N=OW.J[o]; if(!N||N.deg<3) continue; for(const a of N.list){ if(a.r===r0) continue; const T=a.r.T; for(let k=0;k<Math.min(T.n,14);k++){ const i=a.start?k:T.n-1-k; if(Math.abs(T.y[i]-y)<1 && Math.hypot(T.x[i]-x,T.z[i]-z)<a.r.hw+.3) return true; } } }
+  return false; }
 /* the river banks: stone walls down to the water along the edge of the water (marching squares on the land-use grid,
    the same edge the ground's cut-out follows), so the Someș runs between embankments 2.5 m below the streets */
 function cjBanks(t){
@@ -14843,8 +14850,21 @@ function cjSmoothDecks(){
     const t=H; H=B; B=t; }
   R.forEach((r,ri)=>{ const T=r.T; for(let i=0;i<T.n;i++) T.y[i]=H[start[ri]+i]; });
 }
+/* the map's water is drawn in 8 m squares and spilled under the streets on the banks: holes in the asphalt, walls across
+   the road. Under every street that is not a bridge (and its pavement) there is ground */
+function cjDryRoads(){
+  const M=CJ.meta, C=M.CELL, dry=new Uint8Array(M.GW*M.GH), wet=(x,z)=>cjLU(x,z)===6;
+  for(const [list,side] of [[OW.roads,3],[OW.minor||[],0]]) for(const r of list){ if(r.bridge||r.raised||r.flyover) continue; const T=r.T, R=r.hw+side+C*.7;
+    // a path that really crosses the river (water far out on both sides for more than 20 m) is left over the water
+    const over=new Uint8Array(T.n); for(let i=0;i<T.n;i++){ const nx=Math.cos(T.hd[i]), nz=-Math.sin(T.hd[i]), d=r.hw+12; over[i]=wet(T.x[i],T.z[i])&&wet(T.x[i]+nx*d,T.z[i]+nz*d)&&wet(T.x[i]-nx*d,T.z[i]-nz*d)?1:0; }
+    for(let i=0;i<T.n;){ let j=i; while(j<T.n&&over[j]) j++; if((j-i)*STEP<=20) for(let k=i;k<=Math.min(j,T.n-1);k++){
+          const c0=Math.floor((T.x[k]-R-M.X0)/C), c1=Math.floor((T.x[k]+R-M.X0)/C), r0=Math.floor((M.Z1-T.z[k]-R)/C), r1=Math.floor((M.Z1-T.z[k]+R)/C);
+          for(let q=r0;q<=r1;q++) for(let c=c0;c<=c1;c++){ if(c<0||q<0||c>=M.GW||q>=M.GH) continue; if(Math.hypot(M.X0+(c+.5)*C-T.x[k],M.Z1-(q+.5)*C-T.z[k])<=R) dry[q*M.GW+c]=1; } }
+      i=j+1; } }
+  for(let k=0;k<dry.length;k++) if(dry[k]&&CJ.LU[k]===6) CJ.LU[k]=0;     // changed after the tests above, so a street doesn't dry its own neighbours' test
+}
 const _cityData=buildOWData;
-buildOWData=function(){ const had=OW.ready; _cityData(); if(!had){ cjSmoothDecks(); cityLevel(); CITY.index(); CITY.clear(); } };
+buildOWData=function(){ const had=OW.ready; _cityData(); if(!had){ cjSmoothDecks(); cjDryRoads(); cityLevel(); CITY.index(); CITY.clear(); } };
 const _cityEnv=cjWeatherEnv;
 cjWeatherEnv=function(){ const E=_cityEnv(); E.fogN*=1.3; E.fogF*=(CJW===3?1.2:2.2); return E; };
 
@@ -18011,7 +18031,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 28</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 29</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
