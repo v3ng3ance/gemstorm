@@ -7629,7 +7629,8 @@ function cjBuildTile(t){
   if(t.blds.length){ const bg=cjBuildingGeos(t.blds);
     for(const k in bg){ if(!bg[k]) continue; const m=new THREE.Mesh(bg[k],k==="roof"?M.roof:M.fac[k]); m.castShadow=true; m.receiveShadow=true; grp.add(m); }
     // their shadows, laid on the ground for the whole city (the sun's shadow map only reaches 60 m round the car)
-    const sg=cjShadowGeo(t.blds); if(sg){ if(!CJM.shadow){ CJM.shadow=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:0x0a0c14,transparent:true,opacity:(W3.E&&W3.E.shadowOp!==undefined)?W3.E.shadowOp:.55,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-8});
+    const sg=null;      // the laid-on building shadows showed as patches on the asphalt that vanished as you drove up
+    if(sg){ if(!CJM.shadow){ CJM.shadow=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:0x0a0c14,transparent:true,opacity:(W3.E&&W3.E.shadowOp!==undefined)?W3.E.shadowOp:.55,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-8});
         // near you the sun's real shadows take over: the laid-on ones fade in only beyond their reach
         CJM.shadow.onBeforeCompile=sh=>{ sh.uniforms.uNear={value:CJ.shR||90}; CJM.shadow.userData.sh=sh;
           sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vWp;").replace("#include <project_vertex>","#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.0)).xyz;");
@@ -17818,6 +17819,9 @@ present=function(scene,cam){
       U.rx=far?Math.atan(up/1.3+ramp):U.rx+(Math.atan(up/1.3+ramp)-U.rx)*k; U.rz=far?Math.atan(side/.75):U.rz+(Math.atan(side/.75)-U.rz)*k; m.rotation.x=U.rx; m.rotation.z=U.rz; });
     for(const m of W3.markers){ m.grp.position.y=m.e.y+h(m.e.x,m.e.z); if(A.free) m.grp.visible=false; }
     liftOnce(W3.gate); if(CJ.bar) liftOnce(CJ.bar.mesh); for(const m of CJNAV.meshes) liftOnce(m);
+    // where you are, as Google Maps writes it: to report a bad spot
+    let W_=$("apxPos"); if(!W_){ W_=document.createElement("div"); W_.id="apxPos"; W_.style.cssText="position:fixed;left:12px;top:44%;z-index:6;font:12px monospace;color:#dfe7f0;background:rgba(10,16,26,.6);padding:3px 7px;pointer-events:none"; document.body.appendChild(W_); }
+    W_.textContent=(46.7697+B.z/111167.5).toFixed(6)+", "+(23.5897+B.x/76353.5).toFixed(6);
     // the whole camera rig moves up with the car, and never goes under the hill behind it
     const dy=hillPose(B.x,B.z,B.yaw).y; cam.position.y=Math.max(cam.position.y+dy, h(cam.position.x,-cam.position.z)+1.1);
     cam.updateMatrixWorld();
@@ -18110,7 +18114,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 32</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 33</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
