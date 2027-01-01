@@ -7635,7 +7635,7 @@ function cjBuildTile(t){
           sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vWp;").replace("#include <project_vertex>","#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.0)).xyz;");
           sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vWp; uniform float uNear;").replace("vec4 diffuseColor = vec4( diffuse, opacity );","float dn=distance(vWp.xz,cameraPosition.xz); vec4 diffuseColor = vec4( diffuse, opacity*smoothstep(uNear*.8,uNear,dn) );"); }; }
       const m=new THREE.Mesh(sg,CJM.shadow); m.renderOrder=3.5; grp.add(m); } }
-  { const bk=cjBanks(t); if(bk){ const m=new THREE.Mesh(bk,M.brg); m.receiveShadow=true; grp.add(m); } }
+  { const bk=cjBanks(t); if(bk){ const m=new THREE.Mesh(bk,cjBankMat()); m.receiveShadow=true; grp.add(m); } }
   t.objs=cjScenery(t,grp);
   for(const o of t.objs){ const k=Math.floor(o.x/20)+","+Math.floor(o.z/20); let l=G.objGrid.get(k); if(!l) G.objGrid.set(k,l=[]); l.push(o); }
   t.tileEntries=W3.tiles.splice(t0);                      // the instanced scenery's own LOD entries, kept with the tile
@@ -7646,26 +7646,50 @@ function cjBuildTile(t){
 function cjJoins(ri,x,z,y){ const r0=OW.roads[ri];
   for(const o of [r0.ja,r0.jb]){ const N=OW.J[o]; if(!N||N.deg<3) continue; for(const a of N.list){ if(a.r===r0) continue; const T=a.r.T; for(let k=0;k<Math.min(T.n,14);k++){ const i=a.start?k:T.n-1-k; if(Math.abs(T.y[i]-y)<1 && Math.hypot(T.x[i]-x,T.z[i]-z)<a.r.hw+.3) return true; } } }
   return false; }
-/* the river banks: stone walls down to the water along the edge of the water (marching squares on the land-use grid,
-   the same edge the ground's cut-out follows), so the Someș runs between embankments 2.5 m below the streets */
+/* the river banks as the Someș is embanked in town: a grassy slope from street level down to a concrete walk just above
+   the water, a low quay wall into the river and a railing. Laid over the edge of the water (marching squares on the
+   land-use grid, the same edge the ground's cut-out follows), so nothing of the ground has to be dug */
 function cjBanks(t){
   const M=CJ.meta, [tx,tz]=t.k.split(",").map(Number), x0=tx*CJ_TILE, z0=tz*CJ_TILE;
   const c0=Math.floor((x0-M.X0)/M.CELL-.5), c1=Math.ceil((x0+CJ_TILE-M.X0)/M.CELL-.5), r0=Math.floor((M.Z1-(z0+CJ_TILE))/M.CELL-.5), r1=Math.ceil((M.Z1-z0)/M.CELL-.5);
   const W=(c,r)=>{ if(c<0||r<0||c>=M.GW||r>=M.GH) return 0; return CJ.LU[r*M.GW+c]===6?1:0; };
-  const P=[], U=[], I=[]; let n=0;
-  const X=c=>M.X0+(c+.5)*M.CELL, Z=r=>M.Z1-(r+.5)*M.CELL;
-  const top=(x,z)=>CITY.terr(x,z), foot=(x,z)=>Math.min(top(x,z)-6,CITY.waterAt(x,z)-1);
-  const wall=(ax,az,bx,bz)=>{ const L=Math.hypot(bx-ax,bz-az); if(L<.05) return; P.push(ax,top(ax,az),-az, bx,top(bx,bz),-bz, bx,foot(bx,bz),-bz, ax,foot(ax,az),-az); U.push(0,0,L/3,0,L/3,1,0,1); I.push(n,n+1,n+2,n,n+2,n+3); n+=4; };
-  let any=false;
-  for(let r=r0;r<r1;r++) for(let c=c0;c<c1;c++){
-    const a=W(c,r), b=W(c+1,r), d=W(c,r+1), e=W(c+1,r+1), k=a|(b<<1)|(e<<2)|(d<<3); if(k===0||k===15) continue; any=true;
-    const xa=X(c), xb=X(c+1), za=Z(r), zb=Z(r+1), mx=(xa+xb)/2, mz=(za+zb)/2;
-    const T=[mx,za], R=[xb,mz], B=[mx,zb], L=[xa,mz];
-    const segs={1:[[L,T]],2:[[T,R]],3:[[L,R]],4:[[R,B]],5:[[L,T],[R,B]],6:[[T,B]],7:[[L,B]],8:[[B,L]],9:[[B,T]],10:[[T,R],[B,L]],11:[[B,R]],12:[[R,L]],13:[[R,T]],14:[[T,L]]}[k];
-    for(const [p,q] of segs) wall(p[0],p[1],q[0],q[1]); }
-  if(!any) return null;
-  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(U,2)); g.setIndex(I); g.computeVertexNormals(); g.userData.set=true; return g;      // already at their heights
+  const X=c=>M.X0+(c+.5)*M.CELL, Z=r=>M.Z1-(r+.5)*M.CELL, key=p=>Math.round(p[0]*2)+","+Math.round(p[1]*2);
+  const segs=[], near=new Map(), link=(a,b)=>{ const k=key(a); let l=near.get(k); if(!l) near.set(k,l=new Map()); l.set(key(b),b); };
+  for(let r=r0-3;r<r1+3;r++) for(let c=c0-3;c<c1+3;c++){
+    const a=W(c,r), b=W(c+1,r), d=W(c,r+1), e=W(c+1,r+1), k=a|(b<<1)|(e<<2)|(d<<3); if(k===0||k===15) continue;
+    const xa=X(c), xb=X(c+1), za=Z(r), zb=Z(r+1), mx=(xa+xb)/2, mz=(za+zb)/2, T=[mx,za], R=[xb,mz], B=[mx,zb], L=[xa,mz];
+    for(const [p,q] of {1:[[L,T]],2:[[T,R]],3:[[L,R]],4:[[R,B]],5:[[L,T],[R,B]],6:[[T,B]],7:[[L,B]],8:[[B,L]],9:[[B,T]],10:[[T,R],[B,L]],11:[[B,R]],12:[[R,L]],13:[[R,T]],14:[[T,L]]}[k]){
+      link(p,q); link(q,p); if(r>=r0&&r<r1&&c>=c0&&c<c1) segs.push([p,q]); } }
+  if(!segs.length) return null;
+  // the cross-section at a point of the edge: the edge eased out of its 8 m zigzag, which way the water lies, how wide
+  const done=new Map(), sect=p=>{ const k=key(p); let v=done.get(k); if(v) return v;
+    let x=p[0], z=p[1]; const n=near.get(k); if(n&&n.size===2){ const [a,b]=[...n.values()]; x=(2*x+a[0]+b[0])/4; z=(2*z+a[1]+b[1])/4; }
+    let ux=0, uz=0; for(let i=0;i<16;i++){ const a=i*Math.PI/8, sx=Math.cos(a), sz=Math.sin(a); for(const d of [6,12]) if(cjLU(p[0]+sx*d,p[1]+sz*d)===6){ ux+=sx; uz+=sz; } }
+    const l=Math.hypot(ux,uz)||1; ux/=l; uz/=l;
+    let wide=2; while(wide<48&&cjLU(p[0]+ux*(wide+3),p[1]+uz*(wide+3))===6) wide+=2;
+    const D=Math.min(8,Math.max(1.5,wide*.24)), lv=CITY.waterAt(x+ux*D,z+uz*D), top=CITY.terr(x,z)+.04, walk=Math.min(top,lv+.9);
+    const at=(d,y)=>[x+ux*d,y,-(z+uz*d)];
+    v={back:at(-7,CITY.terr(x-ux*7,z-uz*7)-.07), top:at(-.3,top), foot:at(D*.6,walk), edge:at(D,walk), low:at(D,Math.min(walk,lv)-1.2), rail:at(D-.15,walk+1.0), base:at(D-.15,walk), drop:top-walk};
+    done.set(k,v); return v; };
+  const P=[], C=[], I=[]; let n=0;
+  const quad=(a,b,c,d,col)=>{ P.push(...a,...b,...c,...d); for(let i=0;i<4;i++) C.push(...col); I.push(n,n+1,n+2,n,n+2,n+3); n+=4; };
+  const mix=(a,b,f)=>[a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f, a[2]+(b[2]-a[2])*f];
+  const verge=[.22,.30,.10], grass=[.17,.25,.07], concrete=[.52,.49,.43], wall=[.36,.34,.30], metal=[.22,.24,.26];
+  for(const [p,q] of segs){ if(Math.hypot(q[0]-p[0],q[1]-p[1])<.05) continue; const a=sect(p), b=sect(q);
+    quad(a.back,b.back,b.top,a.top,verge);      // ground behind the edge, just under the streets: no gap to see the water through
+    // a high bank keeps a retaining wall under the street, so the slope below it stays gentle enough to be grass
+    const keep=s=>s.drop>4.5?[s.top[0]+(s.foot[0]-s.top[0])*.12, s.foot[1]+4, s.top[2]+(s.foot[2]-s.top[2])*.12]:null, ka=keep(a), kb=keep(b);
+    if(ka||kb){ const A=ka||a.top, B=kb||b.top; quad(a.top,b.top,B,A,wall); quad(A,B,b.foot,a.foot,grass); } else quad(a.top,b.top,b.foot,a.foot,grass);
+    quad(a.foot,b.foot,b.edge,a.edge,concrete);
+    quad(a.edge,b.edge,b.low,a.low,wall);
+    // the railing: a hand rail and posts every 2 m
+    quad(a.rail,b.rail,[b.rail[0],b.rail[1]-.09,b.rail[2]],[a.rail[0],a.rail[1]-.09,a.rail[2]],metal);
+    const L=Math.hypot(b.base[0]-a.base[0],b.base[2]-a.base[2]), m=Math.max(1,Math.round(L/2));
+    for(let i=0;i<m;i++){ const u=mix(a.base,b.base,i/m), v=mix(a.base,b.base,(i+.05)/m); quad(u,v,[v[0],v[1]+1,v[2]],[u[0],u[1]+1,u[2]],metal); } }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); g.setAttribute("color",new THREE.Float32BufferAttribute(C,3)); g.setIndex(I); g.computeVertexNormals(); g.userData.set=true; return g;      // already at their heights
 }
+let BANKMAT=null;
+function cjBankMat(){ if(!BANKMAT){ BANKMAT=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}); BANKMAT.__keep=true; } return BANKMAT; }
 function cjDropTile(t){
   if(!t.built) return;
   W3.scene.remove(t.grp);
@@ -14740,20 +14764,15 @@ CITY.farUpdate=function(cam){
    the ground under it. For each body of water: the lowest ground in every north-south column, eased along the river */
 function cityWater(){
   if(CITY.WY) return CITY.WY;
-  const M=CJ.meta, C=CITY.TC, W=CITY.TW, TH=CITY.TH, H=CITY.H, cell=new Uint8Array(W*TH), WY=CITY.WY=new Float32Array(W*TH).fill(NaN);
-  for(let j=0;j<TH-1;j++) for(let i=0;i<W-1;i++){ const x=M.X0+i*C, z=M.Z0+j*C; let wet=false; for(let u=0;u<=C&&!wet;u+=8) for(let v=0;v<=C;v+=8) if(cjLU(x+u,z+v)===6){ wet=true; break; } if(wet) cell[j*W+i]=1; }
-  const seen=new Uint8Array(W*TH), R=Math.max(2,Math.ceil(60/C));
-  for(let s=0;s<W*TH;s++){ if(!cell[s]||seen[s]) continue;
-    const body=[s]; seen[s]=1;      // cells that touch (also at a corner) are the same water
-    for(let n=0;n<body.length;n++){ const k=body[n], a=k%W, b=(k/W)|0; for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++){ const x=a+u, z=b+v; if(x<0||z<0||x>=W||z>=TH) continue; const q=z*W+x; if(cell[q]&&!seen[q]){ seen[q]=1; body.push(q); } } }
-    let x0=W, x1=0; for(const k of body){ x0=Math.min(x0,k%W); x1=Math.max(x1,k%W); }
-    x1++; const n=x1-x0+1, col=[]; for(let c=0;c<n;c++) col.push([]);
-    for(const k of body) for(const q of [k,k+1,k+W,k+W+1]){ const c=q%W-x0; if(c>=0&&c<n) col[c].push(H[q]/10); }
-    // the usual low bank over a stretch of river (not the single lowest point, which made a canyon of the centre)
-    const Rc=Math.max(2,Math.ceil(90/C)), low=col.map((_,c)=>{ const a=[]; for(let d=Math.max(0,c-Rc);d<=Math.min(n-1,c+Rc);d++) for(const v of col[d]) a.push(v); a.sort((p,q)=>p-q); return a.length?a[(a.length*.15)|0]:1e9; });
-    const lv=low.map((_,c)=>{ let t=0, m=0; for(let d=c-R;d<=c+R;d++){ const v=low[Math.max(0,Math.min(n-1,d))]; if(v<1e8){ t+=v; m++; } } return t/m-2.2; });
-    for(const k of body) for(const q of [k,k+1,k+W,k+W+1]){ const c=q%W-x0; if(c>=0&&c<n) WY[q]=lv[c]; }
-  }
+  const M=CJ.meta, C=CITY.TC, W=CITY.TW, TH=CITY.TH, H=CITY.H, wet=new Uint8Array(W*TH), WY=CITY.WY=new Float32Array(W*TH).fill(NaN);
+  for(let j=0;j<TH-1;j++) for(let i=0;i<W-1;i++){ const x=M.X0+i*C, z=M.Z0+j*C; let w=false; for(let u=0;u<=C&&!w;u+=8) for(let v=0;v<=C;v+=8) if(cjLU(x+u,z+v)===6){ w=true; break; }
+    if(w){ const k=j*W+i; wet[k]=wet[k+1]=wet[k+W]=wet[k+W+1]=1; } }
+  // the level at a spot: the usual low bank within 100 m of it (along the river and across it), then eased over the water
+  const R=Math.max(2,Math.ceil(100/C)), list=[]; for(let k=0;k<W*TH;k++) if(wet[k]) list.push(k);
+  let L=new Float32Array(W*TH), B=new Float32Array(W*TH);
+  for(const k of list){ const a=k%W, b=(k/W)|0, q=[]; for(let v=-R;v<=R;v++){ const z=b+v; if(z<0||z>=TH) continue; for(let u=-R;u<=R;u++){ const x=a+u; if(x>=0&&x<W&&wet[z*W+x]&&u*u+v*v<=R*R) q.push(H[z*W+x]); } } q.sort((m,n)=>m-n); L[k]=q[(q.length*.2)|0]/10; }
+  for(let it=0;it<40;it++){ for(const k of list){ let s=L[k], n=1; for(const q of [k-1,k+1,k-W,k+W]) if(wet[q]){ s+=L[q]; n++; } B[k]=s/n; } const t=L; L=B; B=t; }
+  for(const k of list) WY[k]=L[k]-2.4;
   return WY;
 }
 CITY.waterAt=function(x,z){ const M=CJ.meta, C=CITY.TC, W=CITY.TW, WY=cityWater(), i=Math.round((x-M.X0)/C), j=Math.round((z-M.Z0)/C);
