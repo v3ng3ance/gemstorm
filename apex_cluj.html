@@ -18022,43 +18022,54 @@ trafficGlbParts=function(t){
 };
 /* ----- the traffic's wheels turn: close to you each car is drawn as a body and four wheels cut out of the same model ----- */
 const WSPLIT=new Map(), WHUB={};
+/* the wheels of each traffic model, measured on a side view of it: how far from the middle the axles are (nose is -z),
+   and the tyre's radius. The models' own wheels are lopsided or broken, so near you they are swapped for round ones */
+const WMEAS={t_logan:[-1.353,1.277,.320], t_superb:[-1.540,1.307,.305], t_zafira:[-1.357,1.345,.305], t_sandero:[-1.284,1.335,.305,.04]};      // 4th: how much beyond the radius the old tyre's scraps reach
 function apxHubs(type,parts){
-  if(WHUB[type]) return WHUB[type]; const hubs=[];
-  for(const sx of [-1,1]) for(const sz of [-1,1]){ let z0=9,z1=-9,xm=0;      // what touches the road in this corner is the tyre
-    for(const q of parts){ const P=q.geo.attributes.position; for(let i=0;i<P.count;i++){ const x=P.getX(i)*sx, y=P.getY(i), z=P.getZ(i); if(x>.4&&y<.05&&z*sz>.5){ z0=Math.min(z0,z); z1=Math.max(z1,z); xm=Math.max(xm,x); } } }
-    if(z1<z0) return (WHUB[type]=[]); const zc=(z0+z1)/2, low=new Map();     // the underside of the tyre, and the circle that fits it
-    for(const q of parts){ const P=q.geo.attributes.position; for(let i=0;i<P.count;i++){ const x=P.getX(i)*sx, y=P.getY(i), z=P.getZ(i)-zc; if(x>xm-.14&&y<.3&&Math.abs(z)<.3){ const b=Math.round(z/.02); if(!low.has(b)||y<low.get(b)[1]) low.set(b,[z,y]); } } }
-    let cz=0, r=.31; { let best=1e9; for(let a=-.06;a<=.061;a+=.005) for(let rr=.26;rr<=.40;rr+=.005){ let e=0,n=0; for(const [z,y] of low.values()){ const d=z-a; if(Math.abs(d)>rr*.85) continue; e+=Math.min(.03,Math.abs(y-(rr-Math.sqrt(rr*rr-d*d)))); n++; } if(n>5&&e/n<best){ best=e/n; cz=a; r=rr; } } }
-    hubs.push({sx:sx,z:zc+cz,x:xm,r:r}); }
-  const R=hubs.reduce((s,h)=>s+h.r,0)/hubs.length; for(const h of hubs) h.r=R;      // one size of wheel on a car
+  if(WHUB[type]) return WHUB[type]; const M=WMEAS[type], hubs=[]; if(!M) return (WHUB[type]=hubs);
+  for(const sx of [-1,1]) for(const z of [M[0],M[1]]){ let xm=0;      // how far out the tyre reaches
+    for(const q of parts){ const P=q.geo.attributes.position; for(let i=0;i<P.count;i++){ const x=P.getX(i)*sx; if(P.getY(i)<.03 && Math.abs(P.getZ(i)-z)<.3 && x>xm && x<1.1) xm=x; } }
+    hubs.push({sx:sx,z:z,x:xm||.8,r:M[2],m:M[3]||.012}); }
   return (WHUB[type]=hubs);
 }
 function apxSplit(geo,hubs){
-  let S=WSPLIT.get(geo); if(S) return S; const g=geo.index?geo.toNonIndexed():geo, P=g.attributes.position, sets=[[],[],[],[],[]];
-  for(let t=0;t+2<P.count;t+=3){ let w=4;
-    for(let h=0;h<hubs.length;h++){ const H=hubs[h]; let inside=true; for(let k=t;k<t+3&&inside;k++){ const x=P.getX(k)*H.sx, dy=P.getY(k)-H.r, dz=P.getZ(k)-H.z; inside=x>H.x-.3 && x<H.x+.12 && dy*dy+dz*dz<(H.r+.012)*(H.r+.012); } if(inside){ w=h; break; } }
-    sets[w].push(t); }
-  const cut=(ids,H)=>{ if(!ids.length) return null; const n=new THREE.BufferGeometry();
-    for(const name in g.attributes){ const A=g.attributes[name], s=A.itemSize, arr=new Float32Array(ids.length*3*s); let q=0; for(const t of ids) for(let k=0;k<3;k++) for(let c=0;c<s;c++) arr[q++]=c===0?A.getX(t+k):c===1?A.getY(t+k):c===2?A.getZ(t+k):A.getW(t+k); n.setAttribute(name,new THREE.BufferAttribute(arr,s)); }
-    if(H) n.translate(-H.sx*(H.x-.1),-H.r,-H.z); n.computeBoundingSphere(); n.__keep=true; return n; };
-  S={body:cut(sets[4],null)||geo, wheels:hubs.map((H,h)=>cut(sets[h],H))}; WSPLIT.set(geo,S); return S;
+  let S=WSPLIT.get(geo); if(S) return S; const g=geo.index?geo.toNonIndexed():geo, P=g.attributes.position, keep=[];
+  for(let t=0;t+2<P.count;t+=3){ let wheel=false;
+    for(const H of hubs){ let inside=true; for(let k=t;k<t+3&&inside;k++){ const x=P.getX(k)*H.sx, dy=P.getY(k)-H.r, dz=P.getZ(k)-H.z; inside=x>H.x-.27 && x<H.x+.1 && dy*dy+dz*dz<(H.r+H.m)*(H.r+H.m); } if(inside){ wheel=true; break; } }
+    if(!wheel) keep.push(t); }
+  const n=new THREE.BufferGeometry();
+  for(const name in g.attributes){ const A=g.attributes[name], s=A.itemSize, arr=new Float32Array(keep.length*3*s); let q=0; for(const t of keep) for(let k=0;k<3;k++) for(let c=0;c<s;c++) arr[q++]=c===0?A.getX(t+k):c===1?A.getY(t+k):c===2?A.getZ(t+k):A.getW(t+k); n.setAttribute(name,new THREE.BufferAttribute(arr,s)); }
+  n.computeBoundingSphere(); n.__keep=true; S={body:n}; WSPLIT.set(geo,S); return S;
+}
+/* one round wheel, radius 1, axle along x, its face towards +x: tyre, rim, five spokes, hub cap */
+let WGEO=null, WMAT=null; const WWELL=new THREE.MeshBasicMaterial({color:0x08080a,side:THREE.DoubleSide}); WWELL.__keep=true;
+function apxWheelGeo(){
+  if(WGEO) return WGEO; const P=[], N=[], C=[];
+  const add=(g,col,x)=>{ const q=g.index?g.toNonIndexed():g; q.translate(x,0,0); const p=q.attributes.position, n=q.attributes.normal; for(let i=0;i<p.count;i++){ P.push(p.getX(i),p.getY(i),p.getZ(i)); N.push(n.getX(i),n.getY(i),n.getZ(i)); C.push(...col); } };
+  const cyl=(r,w,seg,col,x)=>{ const g=new THREE.CylinderGeometry(r,r,w,seg); g.rotateZ(-Math.PI/2); add(g,col,x); };
+  const black=[.018,.018,.02], silver=[.55,.57,.6], dark=[.05,.05,.06];
+  cyl(1,.6,28,black,0); cyl(.68,.04,28,silver,.3); cyl(.57,.04,28,dark,.315);
+  for(let k=0;k<5;k++){ const g=new THREE.BoxGeometry(.05,.56,.17); g.translate(0,.3,0); g.rotateX(k*Math.PI*2/5); add(g,silver,.34); }
+  cyl(.17,.06,16,silver,.35);
+  WGEO=new THREE.BufferGeometry(); WGEO.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); WGEO.setAttribute("normal",new THREE.Float32BufferAttribute(N,3)); WGEO.setAttribute("color",new THREE.Float32BufferAttribute(C,3)); WGEO.__keep=true;
+  WMAT=new THREE.MeshLambertMaterial({vertexColors:true}); WMAT.__keep=true; return WGEO;
 }
 function apxWheelCars(){
   if(!W3.trafficMeshes) return;
   W3.trafficMeshes.forEach((grp,i)=>{ const t=OWS.traffic[i]; if(!t||!t.glb||!grp.isGroup||grp.userData.wh) return; const parts=trafficGlbParts(t.glb), hubs=apxHubs(t.glb,parts); if(!hubs.length) return;
-    const body=[], wheels=hubs.map(H=>{ const w=new THREE.Group(); w.position.set(H.sx*(H.x-.1),H.r,H.z); w.visible=false; grp.add(w); return w; });
-    for(const m of grp.children.slice()){ if(!m.isMesh||!parts.some(q=>q.geo===m.geometry)) continue; const S=apxSplit(m.geometry,hubs); body.push({m:m,full:m.geometry,cut:S.body});
-      S.wheels.forEach((g,h)=>{ if(!g) return; const q=new THREE.Mesh(g,m.material); q.castShadow=false; wheels[h].add(q); }); }
-    grp.userData.wh={body:body,wheels:wheels,near:false,a:0}; });
+    const body=[], wells=[], wheels=hubs.map(H=>{ const w=new THREE.Group(), q=new THREE.Mesh(apxWheelGeo(),WMAT); q.scale.set(H.sx*.3,H.r,H.r); q.material.side=THREE.DoubleSide; w.add(q); w.position.set(H.sx*(H.x-.1),H.r,H.z); w.visible=false; grp.add(w);
+      const well=new THREE.Mesh(new THREE.CircleGeometry(H.r+.04,20),WWELL); well.rotation.y=Math.PI/2; well.position.set(H.sx*(H.x-.27),H.r,H.z); well.visible=false; grp.add(well); wells.push(well);      /* the dark of the wheel arch */ return w; });
+    for(const m of grp.children.slice()){ if(!m.isMesh||!parts.some(q=>q.geo===m.geometry)) continue; body.push({m:m,full:m.geometry,cut:apxSplit(m.geometry,hubs).body}); }
+    grp.userData.wh={body:body,wheels:wheels,wells:wells,near:false,a:0}; });
 }
 const _btm=buildTrafficMeshes;
 buildTrafficMeshes=function(){ _btm(); apxWheelCars(); };
 const _rOW=renderOW;
 renderOW=function(dt){
   if(W3.trafficMeshes&&G.P) W3.trafficMeshes.forEach((grp,i)=>{ const W=grp.userData.wh, t=OWS.traffic[i]; if(!W||!t) return;
-    const near=!t.hidden&&Math.hypot(t.x-G.P.x,t.z-G.P.z)<(W.near?32:26);
-    if(near!==W.near){ W.near=near; for(const b of W.body) b.m.geometry=near?b.cut:b.full; for(const w of W.wheels) w.visible=near; }
-    if(near){ W.a=(W.a-(t.mode==="chase"?t.cv:t.free?0:t.v||0)*dt/.32)%(2*Math.PI); for(const w of W.wheels) w.rotation.x=W.a; } });
+    const near=!t.hidden&&Math.hypot(t.x-G.P.x,t.z-G.P.z)<(W.near?60:52);
+    if(near!==W.near){ W.near=near; for(const b of W.body) b.m.geometry=near?b.cut:b.full; for(const w of W.wheels) w.visible=near; for(const w of W.wells) w.visible=near; }
+    if(near){ W.a=(W.a-(t.mode==="chase"?t.cv:t.free?0:t.v||0)*dt/.31)%(2*Math.PI); for(const w of W.wheels) w.rotation.x=W.a; } });
   _rOW(dt);
 };
 /* on a phone: fewer pixels, fewer cars and no live sun shadows, so the frames keep coming */
@@ -18114,7 +18125,7 @@ function garage(){
 function menu(){
   const running=OWS.event||A.free;
   show("menu");
-  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 33</div>";
+  inner.innerHTML="<h1>APEX CLUJ</h1><div style='opacity:.75'>Curse și plimbare pe străzile din Cluj-Napoca · versiunea 34</div>";
   const row=()=>{ const d=el("div"); inner.appendChild(d); return d; }, title=t=>inner.appendChild(el("h2",{},t));
   const btn=(p,t,f,cls)=>{ const b=el("button",{className:cls||""},t); b.onclick=f; p.appendChild(b); return b; };
   if(running){ title(OWS.event?OWS.event.name:"Checkpoint liber"); const r=row(); btn(r,"▶ Continuă",()=>show("drive"),"go"); btn(r,"✖ Abandonează",()=>{ quit(); menu(); }); }
